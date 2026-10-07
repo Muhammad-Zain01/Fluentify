@@ -1,3 +1,7 @@
 backend/.venv/
+backend/.env
+frontend/.env.local
 frontend/node_modules/
 frontend/dist/
+backend/models/
+__pycache__/
