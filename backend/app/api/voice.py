@@ -1,18 +1,20 @@
 from __future__ import annotations
 
-import json
-from collections.abc import AsyncIterator
+import asyncio
+import contextlib
+import logging
+from functools import partial
 
 from fastapi import APIRouter, File, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app.controllers.voice_controller import (
-    VoiceConversation,
-    stream_speech,
-    transcribe_audio,
-)
+from app import audio, protocol, settings
+from app.controllers.voice_session import SESSIONS, SocketWriter, VoiceSession
+from app.services import providers
+
+logger = logging.getLogger("english_tutor.voice")
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
 
@@ -33,8 +35,11 @@ class SpeakRequest(BaseModel):
 
 
 @router.post("/transcribe", response_model=TranscriptionResponse)
-async def transcribe_upload(audio: UploadFile = File(...)) -> TranscriptionResponse:
-    result = await run_in_threadpool(transcribe_audio, await audio.read())
+async def transcribe_upload(audio_file: UploadFile = File(..., alias="audio")) -> TranscriptionResponse:
+    batch = providers.create_batch_stt()
+    result = await run_in_threadpool(
+        partial(batch.transcribe, await audio_file.read(), content_type=audio_file.content_type)
+    )
     return TranscriptionResponse(
         text=result.text,
         segments=[
@@ -45,101 +50,76 @@ async def transcribe_upload(audio: UploadFile = File(...)) -> TranscriptionRespo
 
 
 @router.post("/speak")
-async def speak(payload: SpeakRequest) -> StreamingResponse:
-    return StreamingResponse(_stream_audio(payload.text), media_type="audio/wav")
+async def speak(payload: SpeakRequest) -> Response:
+    """Complete text -> one valid WAV, using the configured TTS provider."""
+    tts = providers.create_streaming_tts()
+    pcm, sample_rate = await tts.synthesize(payload.text)
+    if not pcm:
+        return Response(status_code=502, content=b"the speech provider returned no audio")
+    return Response(content=audio.pcm16_to_wav(pcm, sample_rate), media_type="audio/wav")
 
 
 @router.websocket("/ws")
 async def voice_socket(websocket: WebSocket) -> None:
+    origin = websocket.headers.get("origin")
+    if origin is not None and not _origin_allowed(origin):
+        await websocket.close(code=4403)
+        return
     await websocket.accept()
-    conversation = VoiceConversation()
-    await websocket.send_json({"type": "ready"})
-
+    deps = getattr(websocket.app.state, "voice_deps", None) or providers.VoiceDeps()
+    registry = getattr(websocket.app.state, "session_registry", SESSIONS)
+    writer = SocketWriter(websocket)
+    session = VoiceSession(
+        session_id=protocol.new_id(),
+        writer=writer,
+        deps=deps,
+        close_socket=websocket.close,
+        registry=registry,
+    )
+    writer.on_failure = lambda reason: asyncio.get_running_loop().create_task(session.request_close())
+    registry.register(session)
     try:
-        while True:
+        while not session.closed:
             message = await websocket.receive()
             if message["type"] == "websocket.disconnect":
                 break
             if message.get("bytes") is not None:
-                try:
-                    await _handle_turn(websocket, conversation, message["bytes"])
-                except (WebSocketDisconnect, RuntimeError):
-                    break
+                await session.handle_binary(message["bytes"])
             elif message.get("text") is not None:
-                try:
-                    payload = json.loads(message["text"])
-                    text = payload.get("text") if isinstance(payload, dict) else None
-                    if (
-                        not isinstance(payload, dict)
-                        or payload.get("type") != "text"
-                        or not isinstance(text, str)
-                        or not 1 <= len(text.strip()) <= 2000
-                    ):
-                        await websocket.send_json(
-                            {"type": "error", "message": "Send a text message between 1 and 2000 characters."}
-                        )
-                        continue
-                    conversation.add_message(text.strip())
-                    await _handle_reply(websocket, conversation)
-                except json.JSONDecodeError:
-                    await websocket.send_json({"type": "error", "message": "Invalid message format."})
-                except (WebSocketDisconnect, RuntimeError):
-                    break
+                await session.handle_text(message["text"])
     except WebSocketDisconnect:
         pass
+    except Exception:
+        logger.warning("voice socket failed", exc_info=True)
+    finally:
+        await session.on_disconnect()
+        await writer.close()
+        registry.drop_session(session)
+        with contextlib.suppress(Exception):
+            await websocket.close()
 
 
-async def _stream_audio(text: str) -> AsyncIterator[bytes]:
-    iterator = stream_speech(text)
-    while True:
-        chunk = await run_in_threadpool(next, iterator, None)
-        if chunk is None:
-            break
-        yield chunk
+def _origin_allowed(origin: str) -> bool:
+    if "*" in settings.FRONTEND_ORIGINS:
+        return True
+    if origin in settings.FRONTEND_ORIGINS:
+        return True
+    # Vite can be opened through either loopback hostname. Keep the port and
+    # scheme identical and do not extend this exception to remote origins.
+    from urllib.parse import urlsplit
 
-
-async def _handle_turn(websocket: WebSocket, conversation: VoiceConversation, audio: bytes) -> None:
-    await websocket.send_json({"type": "status", "state": "transcribing"})
-    try:
-        transcript = await run_in_threadpool(conversation.transcribe, audio)
-    except Exception as error:
-        await websocket.send_json({"type": "error", "message": str(error)})
-        return
-
-    if not transcript.text:
-        await websocket.send_json(
-            {"type": "empty", "message": "I didn't catch that — try recording again and speak a little louder."}
-        )
-        return
-
-    await websocket.send_json({"type": "transcript", "text": transcript.text})
-    await _handle_reply(websocket, conversation)
-
-
-async def _handle_reply(websocket: WebSocket, conversation: VoiceConversation) -> None:
-    await websocket.send_json({"type": "status", "state": "thinking"})
-
-    try:
-        reply = await run_in_threadpool(conversation.respond)
-    except Exception as error:
-        await websocket.send_json({"type": "error", "message": str(error)})
-        return
-
-    if not reply:
-        await websocket.send_json({"type": "empty", "message": "No reply came back — please try again."})
-        return
-
-    await websocket.send_json({"type": "reply", "text": reply})
-    await websocket.send_json({"type": "status", "state": "speaking"})
-
-    index = 0
-    try:
-        async for chunk in _stream_audio(reply):
-            await websocket.send_json({"type": "audio", "format": "wav", "index": index})
-            await websocket.send_bytes(chunk)
-            index += 1
-    except Exception as error:
-        await websocket.send_json({"type": "error", "message": str(error)})
-        return
-
-    await websocket.send_json({"type": "audio_end"})
+    requested = urlsplit(origin)
+    for allowed in settings.FRONTEND_ORIGINS:
+        configured = urlsplit(allowed)
+        if (
+            requested.hostname in ("localhost", "127.0.0.1", "::1")
+            and configured.hostname in ("localhost", "127.0.0.1", "::1")
+            and requested.scheme == configured.scheme
+            and requested.port == configured.port
+            and not requested.path
+            and not requested.query
+            and not requested.fragment
+            and not requested.username
+        ):
+            return True
+    return False

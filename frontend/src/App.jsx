@@ -20,7 +20,8 @@ function ChatMessage({ item, chat, unavailable }) {
         {isUser ? 'You' : 'Mira'}{item.voice ? ' · Voice message' : ''}
       </Typography.Text>
       <Card size="small" variant="borderless" styles={{ body: { background: isUser ? token.colorPrimaryBg : token.colorFillQuaternary, borderRadius: token.borderRadiusLG } }}>
-        <Typography.Paragraph className="message-text">{item.text}</Typography.Paragraph>
+        <Typography.Paragraph className="message-text">{item.text || 'Preparing voice reply…'}</Typography.Paragraph>
+        {item.incomplete && <Typography.Text type="secondary">Reply incomplete</Typography.Text>}
       </Card>
       {item.audio?.length > 0 && <Button
         type="text"

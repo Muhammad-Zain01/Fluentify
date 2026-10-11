@@ -3,7 +3,11 @@ uvicorn[standard]
 python-dotenv
 python-multipart
 openai
+httpx
+websockets>=14,<18
 faster-whisper
 av<19
 kokoro-onnx
 numpy
+websockets>=17,<18
+pytest

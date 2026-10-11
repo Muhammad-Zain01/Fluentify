@@ -1,0 +1,291 @@
+import asyncio
+import json
+import struct
+import unittest
+from types import SimpleNamespace
+
+import httpx
+from fastapi.testclient import TestClient
+
+from app import audio, protocol
+from app.api.voice import _origin_allowed
+from app.controllers.voice_session import SessionRegistry, SocketWriter
+from app.main import create_app
+from app.services import providers
+from app.services.llm import Completed, TextDelta
+from app.services.openrouter_tts import OpenRouterStreamingTts
+from app.services.stt import Transcription
+from app.services.tts import TtsAudio, TtsConnectionError, TtsFlushed
+
+
+class ByteStream(httpx.AsyncByteStream):
+    async def __aiter__(self):
+        # Deliberately split a PCM sample over HTTP chunk boundaries.
+        yield b'\x01'
+        await asyncio.sleep(0.001)
+        yield b'\x00' * 2399
+
+
+class FakeLlm:
+    def __init__(self, calls):
+        self.calls = calls
+
+    async def stream_chat(self, history):
+        self.calls.append(('llm_start', list(history)))
+        yield TextDelta('That sounds good. ')
+        await asyncio.sleep(0.03)
+        self.calls.append(('llm_done', None))
+        yield TextDelta('Tell me more.')
+        yield Completed('stop', None)
+
+
+class FakeBatch:
+    def transcribe(self, recording, *, content_type=None):
+        assert recording == b'fake recorded audio'
+        assert content_type == 'audio/webm;codecs=opus'
+        return Transcription(text='I enjoyed my day.', segments=[])
+
+
+def make_deps(calls, status=200):
+    def handle(request):
+        body = json.loads(request.content)
+        calls.append(('tts_request', body))
+        if status != 200:
+            return httpx.Response(status, json={'error': 'secret upstream body'})
+        return httpx.Response(200, headers={'content-type': 'audio/pcm'}, stream=ByteStream())
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    return providers.VoiceDeps(
+        create_llm=lambda: FakeLlm(calls),
+        create_streaming_tts=lambda: OpenRouterStreamingTts(
+            api_key='test', model='elevenlabs/eleven-flash-v2.5', voice='sarah', client=client),
+        create_batch_stt=lambda: FakeBatch(), live_stt_available=lambda: False,
+        batch_stt_available=lambda: True,
+    ), client
+
+
+def receive_until(ws, target):
+    result = []
+    for _ in range(100):
+        frame = ws.receive()
+        if frame.get('bytes') is not None:
+            result.append(protocol.decode_audio_frame(frame['bytes']))
+        elif frame.get('text'):
+            event = json.loads(frame['text'])
+            result.append(event)
+            if event['type'] == target:
+                return result
+        else:
+            raise AssertionError(f'unexpected socket close: {frame}')
+    raise AssertionError('too many events')
+
+
+def start(ws, resume_token=None):
+    ws.send_json({'type': 'session.start', 'protocol_version': 1, 'resume_token': resume_token})
+    return ws.receive_json()
+
+
+class WriterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_idle_writer_survives_then_sends(self):
+        sent = []
+        socket = SimpleNamespace(send_json=self.sender(sent), send_bytes=self.sender(sent))
+        writer = SocketWriter(socket)
+        await asyncio.sleep(0.01)
+        self.assertFalse(writer.closed)
+        await writer.send_control({'type': 'session.ready'})
+        await writer.drain()
+        self.assertEqual(sent, [{'type': 'session.ready'}])
+        await writer.close()
+        self.assertTrue(writer._task.done())
+
+    @staticmethod
+    def sender(sent):
+        async def send(value):
+            await asyncio.sleep(0)
+            sent.append(value)
+        return send
+
+    async def test_terminal_events_follow_all_audio(self):
+        sent = []
+        socket = SimpleNamespace(send_json=self.sender(sent), send_bytes=self.sender(sent))
+        writer = SocketWriter(socket)
+        await writer.send_control({'type': 'audio.start', 'turn_id': 'a'})
+        await writer.send_audio('a', b'first')
+        await writer.send_audio('a', b'last')
+        await writer.send_control({'type': 'audio.end', 'turn_id': 'a'})
+        await writer.drain()
+        self.assertEqual(sent[1:3], [b'first', b'last'])
+        self.assertEqual(sent[3]['type'], 'audio.end')
+        await writer.close()
+
+    async def test_cancellation_drops_queued_audio_and_text(self):
+        sent = []
+        socket = SimpleNamespace(send_json=self.sender(sent), send_bytes=self.sender(sent))
+        writer = SocketWriter(socket)
+        await writer.send_audio('a', b'old')
+        await writer.send_control({'type': 'assistant.text.delta', 'turn_id': 'a'})
+        writer.cancel_turn('a')
+        await writer.send_control({'type': 'turn.cancelled', 'turn_id': 'a'})
+        await writer.drain()
+        self.assertEqual(sent, [{'type': 'turn.cancelled', 'turn_id': 'a'}])
+        await writer.close()
+
+
+class TtsTests(unittest.IsolatedAsyncioTestCase):
+    async def test_early_segment_keeps_partial_word_for_next_request(self):
+        calls = []
+        deps, client = make_deps(calls)
+        tts = deps.create_streaming_tts()
+        await tts.connect()
+        await tts.send_text('Hello there par')
+        await tts.flush(final=False)
+        await tts.send_text('t.')
+        final = await tts.flush(final=True)
+        async with asyncio.timeout(2):
+            async for event in tts.events():
+                if isinstance(event, TtsFlushed) and event.flush_id == final:
+                    break
+        self.assertEqual([body['input'] for name, body in calls], ['Hello there ', 'part.'])
+        await tts.close()
+        await client.aclose()
+
+    async def test_pcm_is_streamed_and_voice_uses_openrouter(self):
+        calls = []
+        deps, client = make_deps(calls)
+        tts = deps.create_streaming_tts()
+        pcm, rate = await tts.synthesize('Hello there.')
+        self.assertEqual(rate, 24000)
+        self.assertEqual(len(pcm), 2400)
+        self.assertEqual(calls[0][1]['voice'], 'sarah')
+        self.assertEqual(calls[0][1]['response_format'], 'pcm')
+        await client.aclose()
+
+    async def test_account_error_is_actionable_not_pcm(self):
+        deps, client = make_deps([], status=402)
+        with self.assertRaisesRegex(TtsConnectionError, 'insufficient credit'):
+            await deps.create_streaming_tts().synthesize('Hello.')
+        await client.aclose()
+
+    async def test_empty_terminal_flush_is_ordered_barrier(self):
+        deps, client = make_deps([])
+        tts = deps.create_streaming_tts()
+        await tts.connect()
+        await tts.send_text('Hello.')
+        early = await tts.flush(final=False)
+        final = await tts.flush(final=True)
+        seen = []
+        async with asyncio.timeout(2):
+            async for event in tts.events():
+                seen.append(event)
+                if isinstance(event, TtsFlushed) and event.flush_id == final:
+                    break
+        self.assertIsInstance(seen[0], TtsAudio)
+        self.assertEqual([e.flush_id for e in seen if isinstance(e, TtsFlushed)], [early, final])
+        await tts.close()
+        await client.aclose()
+
+    async def test_clear_cancels_http_and_discards_old_audio(self):
+        started = asyncio.Event()
+        stopped = asyncio.Event()
+        class SlowStream(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                started.set()
+                try:
+                    await asyncio.sleep(10)
+                    yield b'\x00\x00'
+                finally:
+                    stopped.set()
+        client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(
+            200, headers={'content-type': 'audio/pcm'}, stream=SlowStream())))
+        tts = OpenRouterStreamingTts(api_key='test', model='test', voice='sarah', client=client)
+        await tts.connect()
+        await tts.send_text('Old response.')
+        await tts.flush(final=True)
+        await asyncio.wait_for(started.wait(), 1)
+        await tts.clear()
+        self.assertTrue(stopped.is_set())
+        self.assertTrue(tts._events.empty())
+        await tts.close()
+        await client.aclose()
+
+
+class SocketTests(unittest.TestCase):
+    def make_client(self, calls, status=200):
+        app = create_app()
+        deps, http_client = make_deps(calls, status)
+        app.state.voice_deps = deps
+        app.state.session_registry = SessionRegistry()
+        self.addCleanup(lambda: asyncio.run(http_client.aclose()))
+        # No lifespan context: selected local speech models are not loaded.
+        return TestClient(app)
+
+    def test_text_reply_streams_before_llm_finishes(self):
+        calls = []
+        client = self.make_client(calls)
+        with client.websocket_connect('/api/voice/ws', headers={'origin': 'http://127.0.0.1:5173'}) as ws:
+            ready = start(ws)
+            self.assertEqual(ready['type'], 'session.ready')
+            ws.send_json({'type': 'user.text', 'text': 'Hello'})
+            events = receive_until(ws, 'turn.completed')
+            audio_frames = [e for e in events if isinstance(e, protocol.AudioFrame)]
+            self.assertTrue(audio_frames)
+            self.assertEqual(audio_frames[0].payload[:2], b'\x01\x00')
+            end_index = next(i for i, e in enumerate(events) if isinstance(e, dict) and e['type'] == 'audio.end')
+            self.assertTrue(all(i < end_index for i, e in enumerate(events) if isinstance(e, protocol.AudioFrame)))
+            names = [c[0] for c in calls]
+            self.assertLess(names.index('tts_request'), names.index('llm_done'))
+
+    def test_batch_recording_protocol(self):
+        client = self.make_client([])
+        with client.websocket_connect('/api/voice/ws') as ws:
+            start(ws)
+            capture = protocol.new_id()
+            ws.send_json({'type': 'capture.start', 'capture_id': capture, 'mode': 'batch', 'mime_type': 'audio/webm;codecs=opus'})
+            ws.send_bytes(protocol.encode_audio_frame(kind=2, stream_id=capture, sequence=0,
+                sample_offset=0, payload=b'fake recorded audio'))
+            events = receive_until(ws, 'turn.completed')
+            transcript = next(e for e in events if isinstance(e, dict) and e['type'] == 'transcript.final')
+            self.assertEqual(transcript['text'], 'I enjoyed my day.')
+
+    def test_provider_failure_reaches_frontend(self):
+        client = self.make_client([], status=402)
+        with client.websocket_connect('/api/voice/ws') as ws:
+            start(ws)
+            ws.send_json({'type': 'user.text', 'text': 'Hello'})
+            events = receive_until(ws, 'turn.error')
+            self.assertEqual(events[-1]['stage'], 'tts')
+            self.assertIn('insufficient credit', events[-1]['message'])
+
+    def test_history_resumes_from_the_app_registry(self):
+        client = self.make_client([])
+        with client.websocket_connect('/api/voice/ws') as ws:
+            ready = start(ws)
+            ws.send_json({'type': 'user.text', 'text': 'Hello'})
+            receive_until(ws, 'turn.completed')
+        with client.websocket_connect('/api/voice/ws') as ws:
+            resumed = start(ws, ready['resume_token'])
+            self.assertTrue(resumed['restored'])
+            self.assertEqual(resumed['history'][0]['text'], 'Hello')
+
+    def test_handshake_error_is_sent_before_close(self):
+        client = self.make_client([])
+        with client.websocket_connect('/api/voice/ws') as ws:
+            ws.send_json({'type': 'session.start', 'protocol_version': 999})
+            self.assertEqual(ws.receive_json()['type'], 'session.error')
+
+
+class FormatTests(unittest.TestCase):
+    def test_loopback_origin_and_remote_rejection(self):
+        self.assertTrue(_origin_allowed('http://127.0.0.1:5173'))
+        self.assertTrue(_origin_allowed('http://localhost:5173'))
+        self.assertFalse(_origin_allowed('https://evil.example'))
+        self.assertFalse(_origin_allowed('http://127.0.0.1:5174'))
+
+    def test_resampler_does_not_index_past_last_sample(self):
+        pcm = struct.pack('<hhhh', 0, 100, 200, 300)
+        self.assertTrue(audio.LinearResampler(48000, 16000).process(pcm))
+        self.assertTrue(audio.LinearResampler(16000, 48000).process(pcm))
+
+
+if __name__ == '__main__':
+    unittest.main()
