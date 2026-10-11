@@ -79,13 +79,19 @@ test('short reply drains after end-of-generation; cancellation prevents callback
   assert.deepEqual(events, ['started', 'ended'])
 })
 
-async function loadHook({ microphoneError, detectorGate } = {}) {
+async function loadHook({ microphoneError, detectorGate, replayError } = {}) {
   const states = []
   const refs = []
   let effects = []
   const sent = []
   const sockets = []
   const detectors = []
+  const audios = []
+  class Audio {
+    constructor() { audios.push(this) }
+    pause() { this.paused = true }
+    play() { return replayError ? Promise.reject(new Error(replayError)) : Promise.resolve() }
+  }
   let stoppedTracks = 0
   class WebSocket {
     static OPEN = 1
@@ -100,7 +106,7 @@ async function loadHook({ microphoneError, detectorGate } = {}) {
     receive(payload) { this.onmessage?.({ data: payload instanceof ArrayBuffer ? payload : JSON.stringify(payload) }) }
     close() { this.readyState = 3; queueMicrotask(() => this.onclose?.()) }
   }
-  const context = vm.createContext({ window: { AudioContext, MediaRecorder: function () {} }, WebSocket,
+  const context = vm.createContext({ window: { AudioContext, MediaRecorder: function () {} }, WebSocket, Audio,
     navigator: { mediaDevices: { getUserMedia: async () => { if (microphoneError) throw microphoneError; return { getTracks: () => [{ stop: () => { stoppedTracks++ } }] } } } },
     URL, Blob, crypto, performance, console, setTimeout, clearTimeout, setInterval, clearInterval, ArrayBuffer, DataView, Float32Array })
   const react = new vm.SyntheticModule(['useState', 'useRef', 'useEffect'], function () {
@@ -128,7 +134,7 @@ async function loadHook({ microphoneError, detectorGate } = {}) {
   const notices = []
   const notify = Object.fromEntries(['info', 'warning'].map(key => [key, message => notices.push(message)]))
   const hook = module.namespace.default(notify)
-  return { hook, states, sockets, sent, notices, detectors, get stoppedTracks() { return stoppedTracks }, cleanup: () => effects.forEach(fn => fn?.()) }
+  return { hook, states, sockets, sent, notices, detectors, audios, get stoppedTracks() { return stoppedTracks }, cleanup: () => effects.forEach(fn => fn?.()) }
 }
 
 test('frontend sends handshake then user.text, renders streamed speech and preserves replay', async () => {
@@ -346,17 +352,21 @@ test('Silero frame processor rejects short noise and waits through learner pause
 
 test('detector uses local assets and releases ONNX resources if audio startup fails', async () => {
   for (const failure of [false, true]) {
-    let options, released = 0, stopped = 0
+    let options, instance, finishInference, released = 0, stopped = 0
+    const lifecycle = []
+    const inference = new Promise(resolve => { finishInference = resolve })
     const context = vm.createContext({})
     const dependency = new vm.SyntheticModule(['MicVAD'], function () {
       this.setExport('MicVAD', { new: async value => {
         options = value
-        return {
-          start: async () => { if (failure) throw new Error('worklet failed') },
-          pause: async () => {},
+        instance = {
+          processFrame: async () => { lifecycle.push('frame'); await inference },
+          start: async () => { lifecycle.push('start'); if (failure) throw new Error('worklet failed') },
+          pause: async () => { lifecycle.push('pause') },
           destroy: async () => { if (failure) throw new Error('audio nodes not initialized'); released++ },
           model: { release: async () => { released++ } },
         }
+        return instance
       } })
     }, { context })
     const module = new vm.SourceTextModule(await readFile(new URL('../src/voiceDetector.js', import.meta.url), 'utf8'), {
@@ -371,6 +381,20 @@ test('detector uses local assets and releases ONNX resources if audio startup fa
       assert.ok(stopped > 0)
     } else {
       const detector = await promise
+      const frame = instance.processFrame(new Float32Array(512))
+      await instance.processFrame(new Float32Array(512))
+      const pausing = detector.setSuppressed(true)
+      await delay(0)
+      assert.deepEqual(lifecycle, ['start', 'frame'])
+      finishInference()
+      await frame
+      await pausing
+      assert.deepEqual(lifecycle, ['start', 'frame', 'pause'])
+      await options.pauseStream()
+      assert.equal(stopped, 0)
+      assert.equal(await options.resumeStream(), await options.getStream())
+      await detector.setSuppressed(false)
+      assert.deepEqual(lifecycle, ['start', 'frame', 'pause', 'start'])
       await detector.destroy()
       await detector.destroy()
     }
@@ -383,4 +407,54 @@ test('detector uses local assets and releases ONNX resources if audio startup fa
     options.ortConfig(ort)
     assert.equal(ort.env.wasm.numThreads, 1)
   }
+})
+
+test('replay has the same echo protection on completion, manual stop, and autoplay failure', async () => {
+  for (const outcome of ['ended', 'stopped', 'failed']) {
+    const app = await loadHook({ replayError: outcome === 'failed' ? 'Playback blocked' : '' })
+    try {
+      await app.hook.startConversation()
+      const vad = app.detectors[0].options
+      const item = { id, audio: ['blob:reply'] }
+      app.hook.replay(item)
+      await delay(0)
+      const before = app.sent.length
+      vad.onSpeechRealStart()
+      await vad.onSpeechEnd(new Float32Array(8000))
+      assert.equal(app.sent.length, before)
+      if (outcome === 'ended') app.audios[0].onended()
+      if (outcome === 'stopped') app.hook.replay(item)
+      assert.equal(app.states[2], 'resuming')
+      await delay(550)
+      assert.equal(app.states[2], 'listening')
+      assert.deepEqual(app.detectors[0].suppression, [true, false])
+      vad.onSpeechRealStart()
+      await vad.onSpeechEnd(new Float32Array(8000))
+      assert.equal(app.sent.filter(x => x instanceof ArrayBuffer).length, 1)
+      if (outcome === 'failed') assert.equal(app.notices.length, 1)
+    } finally { app.cleanup() }
+  }
+})
+
+test('a new replay cancels the old resume timer and reset cannot restart detection', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.startConversation()
+    const vad = app.detectors[0].options
+    app.hook.replay({ id: 'first', audio: ['blob:1'] })
+    await delay(0)
+    app.audios[0].onended()
+    app.hook.replay({ id: 'second', audio: ['blob:2'] })
+    await delay(550)
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array(8000))
+    assert.equal(app.sent.filter(x => x instanceof ArrayBuffer).length, 0)
+    assert.deepEqual(app.detectors[0].suppression, [true, true])
+    app.audios[1].onended()
+    app.hook.reset()
+    await delay(550)
+    assert.equal(app.states[3], false)
+    assert.equal(app.detectors[0].destroyed, true)
+    assert.deepEqual(app.detectors[0].suppression, [true, true])
+  } finally { app.cleanup() }
 })

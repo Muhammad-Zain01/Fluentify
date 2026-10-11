@@ -27,14 +27,34 @@ export async function createVoiceDetector({ stream, audioContext, ...callbacks }
     resumeStream: async () => stream,
   })
   let destroyed = false
+  let inputSuppressed = false
+  let desiredSuppression = false
+  let processing = false
+  let inFlight = Promise.resolve()
+  const processFrame = vad.processFrame
+  vad.processFrame = async frame => {
+    // Worklet callbacks can overlap on slower devices. Bound inference to one
+    // frame and drain it before resetting a segment or releasing the model.
+    if (destroyed || inputSuppressed || processing) return
+    processing = true
+    inFlight = Promise.resolve().then(() => processFrame(frame))
+    try { await inFlight } finally { processing = false }
+  }
   let operations = Promise.resolve()
   function setSuppressed(suppressed) {
+    desiredSuppression = suppressed
+    if (suppressed) inputSuppressed = true
     // Serialize pause/resume/destroy: a delayed pause must not disconnect a
     // freshly resumed input. pause() also discards the buffered speech segment.
     operations = operations.catch(() => {}).then(async () => {
       if (destroyed) return
-      if (suppressed) await vad.pause()
-      else await vad.start()
+      if (suppressed) {
+        await inFlight.catch(() => {})
+        await vad.pause()
+      } else {
+        await vad.start()
+        if (!desiredSuppression) inputSuppressed = false
+      }
     })
     return operations
   }
@@ -42,6 +62,7 @@ export async function createVoiceDetector({ stream, audioContext, ...callbacks }
     if (destroyed) return
     destroyed = true
     await operations.catch(() => {})
+    await inFlight.catch(() => {})
     try { await vad.destroy() } catch {
       // In pinned vad-web 0.0.31, destroy() requires initialized audio nodes.
       // A failed/cancelled worklet startup still owns an ONNX session.

@@ -58,6 +58,7 @@ export default function useVoiceChat(notify) {
     playerRef.current = null
     if (audioRef.current) {
       audioRef.current.onended = null
+      audioRef.current.onerror = null
       audioRef.current.pause()
       audioRef.current = null
     }
@@ -466,13 +467,14 @@ export default function useVoiceChat(notify) {
 
   function replay(item) {
     if (busyRef.current || startingRef.current) return
-    if (audioRef.current && playingId === item.id) {
+    if (audioRef.current?.replyId === item.id) {
       stopPlayback()
       setStatus(voiceActiveRef.current ? 'resuming' : 'ready')
       return
     }
     stopPlayback()
     const audio = new Audio(item.audio[0])
+    audio.replyId = item.id
     audioRef.current = audio
     setPlayingId(item.id)
     // Replay uses HTMLAudio rather than PcmPlayer and needs the same echo gate.
