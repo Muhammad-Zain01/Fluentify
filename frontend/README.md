@@ -1,6 +1,6 @@
 # Fluent — English conversation POC
 
-A React + Ant Design practice screen with text chat, microphone recording, live reply status, streamed voice playback, replay, and a voice-replies toggle. Conversation history is kept only for the current session.
+A minimal React + Ant Design chat with text messages, microphone recording, reply status, streamed voice playback, replay, and a voice-replies toggle. Conversation history is kept only for the current session. Frontend UI conventions are documented in [AGENTS.md](../AGENTS.md).
 
 ## Run
 
@@ -12,7 +12,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The frontend connects when you send a message or click the microphone. Click the microphone to record; click it again to send. Recordings stop automatically after 60 seconds. Enter sends text; Shift + Enter inserts a new line. “New conversation” clears the UI and starts a fresh backend conversation.
+Open http://localhost:5173. The frontend connects when you send a message or click “Record”. Click “Send recording” when you finish speaking. Recordings stop automatically after 60 seconds. Enter sends text; Shift + Enter inserts a new line. “New conversation” clears the UI and starts a fresh backend conversation.
 
 Microphone access needs localhost or HTTPS and browser permission. Voice replies play automatically when the browser permits it; use “Play reply” to listen again or if autoplay is blocked.
 
