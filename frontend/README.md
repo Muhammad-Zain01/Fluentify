@@ -6,7 +6,7 @@ The main tutor instructions live in [backend/prompt.md](../backend/prompt.md). T
 
 ## Run
 
-Start the existing backend on port 8000 with its Whisper transcription model and OpenRouter key configured. Speech replies use `elevenlabs/eleven-flash-v2.5` with the female `sarah` voice through OpenRouter; no local TTS model is loaded. Configure these with `OPENROUTER_TTS_MODEL` and `OPENROUTER_TTS_VOICE`. `OPENROUTER_API_KEY` defaults to the existing `LLM_API_KEY`.
+Start the backend and its local Kokoro-FastAPI speech service using the commands in [backend/README.md](../backend/README.md). Configure the Whisper transcription model and OpenRouter LLM key in the backend. Speech replies use the local female `af_heart` voice; ElevenLabs is no longer needed. The combined launcher waits for speech readiness before starting the backend on port 8000.
 
 Then:
 
@@ -32,7 +32,7 @@ The WebSocket at `/api/voice/ws` uses protocol version 1. The frontend sends `se
 
 Assistant text arrives in `assistant.text.delta` events. Audio is played continuously with scheduled Web Audio buffers. Text becomes visible when playback starts; this is onset synchronization, not word alignment. A completed reply is wrapped into one WAV for replay. `audio.end` means generation finished; the UI waits for playback to drain before returning to ready. Provider and connection errors remain visible.
 
-OpenRouter's speech endpoint accepts fixed text per HTTP request and streams the response audio. The backend submits a short initial segment while the LLM is still streaming, then the remaining text. It does not use a bidirectional provider TTS WebSocket. Transcription remains batch-based: each VAD utterance is sent as a complete mono 16 kHz WAV. The microphone is continuous in the browser; STT does not stream partial transcripts.
+Kokoro-FastAPI accepts text per HTTP request and streams the response audio. The backend progressively submits complete phrases while OpenRouter streams the LLM reply, with a deadline for flushing safe word boundaries during text pauses. It does not use a bidirectional provider TTS WebSocket. Transcription remains batch-based: each VAD utterance is sent as a complete mono 16 kHz WAV. The microphone is continuous in the browser; STT does not stream partial transcripts.
 
 ```sh
 npm run lint
@@ -42,7 +42,7 @@ npm run build
 
 ## Voice detection and interruption
 
-`src/voiceDetector.js` lazy-loads `@ricky0123/vad-web` and ONNX Runtime when a voice conversation starts. Vite serves and copies the Silero v5 model, worklet, and matching WASM/MJS files under `/vad/`; there is no runtime CDN dependency. WASM uses one thread and does not require cross-origin isolation. This local model detects speech only; speech synthesis still uses OpenRouter.
+`src/voiceDetector.js` lazy-loads `@ricky0123/vad-web` and ONNX Runtime when a voice conversation starts. Vite serves and copies the Silero v5 model, worklet, and matching WASM/MJS files under `/vad/`; there is no runtime CDN dependency. WASM uses one thread and does not require cross-origin isolation. This local model detects speech only; speech synthesis uses Kokoro-FastAPI.
 
 Detection uses speech probability thresholds of 0.5/0.35, 400 ms of confirmed speech, 300 ms of leading audio, and 1,200 ms of silence before submitting. Short detections are discarded. These values are in `voiceDetector.js` and can be tuned for your microphone and speaking pace. Echo cancellation, noise suppression, and automatic gain control are requested from the browser. VAD cannot identify the speaker or decide whether a thought is complete. Browser echo cancellation alone is insufficient to prevent speaker feedback, so playback suppression is enforced even if echo cancellation is available.
 

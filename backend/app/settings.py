@@ -30,7 +30,6 @@ FRONTEND_ORIGINS = [
 
 MODELS_DIR = Path(__file__).resolve().parents[2] / "models"
 WHISPER_DIR = MODELS_DIR / "whisper"
-KOKORO_DIR = MODELS_DIR / "kokoro"
 
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "large-v3-turbo")
 WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "cpu")
@@ -43,7 +42,8 @@ WHISPER_INITIAL_PROMPT = os.getenv(
 
 KOKORO_VOICE = os.getenv("KOKORO_VOICE", "af_heart")
 KOKORO_SPEED = float(os.getenv("KOKORO_SPEED", "1.0"))
-KOKORO_LANG = os.getenv("KOKORO_LANG", "en-us")
+KOKORO_MODEL = os.getenv("KOKORO_MODEL", "kokoro")
+KOKORO_BASE_URL = os.getenv("KOKORO_BASE_URL", "http://127.0.0.1:8880/v1").rstrip("/")
 
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
@@ -51,21 +51,14 @@ LLM_MODEL = os.getenv("LLM_MODEL", "google/gemini-2.5-flash-lite")
 LLM_MAX_HISTORY = int(os.getenv("LLM_MAX_HISTORY", "20"))
 LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
 
-# STT supports local/Deepgram; spoken output uses OpenRouter only.
+# STT supports local/Deepgram; spoken output uses local Kokoro-FastAPI.
 STT_PROVIDER = os.getenv("STT_PROVIDER", "local").strip().lower()
-TTS_PROVIDER = os.getenv("TTS_PROVIDER", "openrouter").strip().lower()
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "") or LLM_API_KEY
-OPENROUTER_TTS_MODEL = os.getenv("OPENROUTER_TTS_MODEL", "elevenlabs/eleven-flash-v2.5")
-OPENROUTER_TTS_VOICE = os.getenv("OPENROUTER_TTS_VOICE", "sarah")
-OPENROUTER_TTS_SPEED = float(os.getenv("OPENROUTER_TTS_SPEED", "1.0"))
+TTS_PROVIDER = os.getenv("TTS_PROVIDER", "kokoro_fastapi").strip().lower()
 
 DEEPGRAM_API_KEY = os.getenv("DEEPGRAM_API_KEY", "")
 DEEPGRAM_STT_MODEL = os.getenv("DEEPGRAM_STT_MODEL", "nova-3")
-DEEPGRAM_TTS_MODEL = os.getenv("DEEPGRAM_TTS_MODEL", "aura-2-thalia-en")
 DEEPGRAM_STT_LANGUAGE = os.getenv("DEEPGRAM_STT_LANGUAGE", "en-US")
-DEEPGRAM_TTS_SAMPLE_RATE = _env_int("DEEPGRAM_TTS_SAMPLE_RATE", 24000)
 DEEPGRAM_STT_URL = "wss://api.deepgram.com/v1/listen"
-DEEPGRAM_TTS_URL = "wss://api.deepgram.com/v1/speak"
 DEEPGRAM_BATCH_URL = "https://api.deepgram.com/v1/listen"
 
 # Voice pipeline tuning. VOICE_ENDPOINTING_MS deliberately tolerates learner
@@ -77,7 +70,6 @@ VOICE_UTTERANCE_END_MS = _env_int("VOICE_UTTERANCE_END_MS", 1000)
 VOICE_MAX_UTTERANCE_SECONDS = _env_int("VOICE_MAX_UTTERANCE_SECONDS", 120)
 VOICE_PLAYBACK_PREBUFFER_MS = _env_int("VOICE_PLAYBACK_PREBUFFER_MS", 120)
 VOICE_TTS_FIRST_FLUSH_WAIT_MS = _env_int("VOICE_TTS_FIRST_FLUSH_WAIT_MS", 700)
-VOICE_TTS_MAX_FLUSHES_PER_MINUTE = _env_int("VOICE_TTS_MAX_FLUSHES_PER_MINUTE", 18)
 VOICE_SESSION_IDLE_TIMEOUT_SECONDS = _env_int("VOICE_SESSION_IDLE_TIMEOUT_SECONDS", 60)
 VOICE_MAX_SESSIONS = _env_int("VOICE_MAX_SESSIONS", 32)
 VOICE_MAX_TEXT_CHARS = _env_int("VOICE_MAX_TEXT_CHARS", 2000)
@@ -92,7 +84,7 @@ VOICE_STT_FINALIZE_TIMEOUT_SECONDS = float(os.getenv("VOICE_STT_FINALIZE_TIMEOUT
 
 SUPPORTED_INPUT_SAMPLE_RATES = (8000, 16000, 24000, 32000, 48000)
 VALID_STT_PROVIDERS = ("local", "deepgram")
-VALID_TTS_PROVIDERS = ("openrouter",)
+VALID_TTS_PROVIDERS = ("kokoro_fastapi",)
 
 
 def config_problems() -> list[str]:
@@ -105,15 +97,13 @@ def config_problems() -> list[str]:
         problems.append(
             f"TTS_PROVIDER must be one of {', '.join(VALID_TTS_PROVIDERS)} (got {TTS_PROVIDER!r})."
         )
-    if "deepgram" in (STT_PROVIDER, TTS_PROVIDER) and not DEEPGRAM_API_KEY:
+    if STT_PROVIDER == "deepgram" and not DEEPGRAM_API_KEY:
         problems.append(
-            "DEEPGRAM_API_KEY is required when STT_PROVIDER or TTS_PROVIDER is 'deepgram'. "
+            "DEEPGRAM_API_KEY is required when STT_PROVIDER is 'deepgram'. "
             "Add your Deepgram key to backend/.env (Deepgram billing is separate from OpenRouter)."
         )
-    if TTS_PROVIDER == "openrouter" and not OPENROUTER_API_KEY:
-        problems.append("Set OPENROUTER_API_KEY or LLM_API_KEY in backend/.env for speech replies.")
-    if VOICE_TTS_MAX_FLUSHES_PER_MINUTE < 1:
-        problems.append("VOICE_TTS_MAX_FLUSHES_PER_MINUTE must be at least 1.")
+    if not KOKORO_BASE_URL.startswith(("http://", "https://")):
+        problems.append("KOKORO_BASE_URL must be an HTTP(S) URL for local Kokoro-FastAPI.")
     if VOICE_INPUT_SAMPLE_RATE not in SUPPORTED_INPUT_SAMPLE_RATES:
         problems.append(
             f"VOICE_INPUT_SAMPLE_RATE must be one of {', '.join(map(str, SUPPORTED_INPUT_SAMPLE_RATES))}."

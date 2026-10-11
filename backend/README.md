@@ -1,0 +1,124 @@
+# Backend setup
+
+The backend uses OpenRouter for streamed LLM replies and a separate local
+Kokoro-FastAPI service for speech. The backend does not download Kokoro weights
+or fall back to a paid TTS provider. Existing files in `models/kokoro/` belong
+to the older ONNX runtime. Kokoro-FastAPI uses different PyTorch model assets,
+so those ONNX files cannot replace its setup.
+
+## Start Kokoro-FastAPI
+
+For native macOS (including Apple Silicon), install `uv`, then run these
+commands from `backend/` using the existing backend virtual environment:
+
+```sh
+brew install uv # only if uv is not already installed
+.venv/bin/python scripts/kokoro_service.py setup
+.venv/bin/python scripts/start_voice_backend.py
+```
+
+Setup pins Kokoro-FastAPI to `v0.8.2`, installs its English language dependencies
+in a separate virtual environment, and downloads its public model assets. The
+installer limits Misaki's optional language extras to English; the upstream
+API and model code stay intact. The checkout,
+models, and caches live under the ignored `backend/.runtime/` directory.
+Apple Silicon uses MPS; other machines use CPU. The female voice is `af_heart`.
+
+The launcher waits for the speech service on port 8880 before starting the
+backend on port 8000. It reuses an already available speech service and stops
+only processes it started when you press Ctrl+C. Use `--port 8001` if you need
+a separate backend port. Setup is needed once; use the launcher on later runs.
+The first model warm-up can take longer than subsequent starts.
+
+To manage speech separately:
+
+```sh
+.venv/bin/python scripts/kokoro_service.py start
+# In another terminal, from backend/:
+.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Starting the backend directly requires Kokoro to be running already.
+`All connection attempts failed` at `/v1/audio/voices` means the configured
+speech service is unreachable; starting the backend alone cannot load it.
+
+### Docker alternative
+
+Use the upstream CPU deployment on CPU-only machines or the documented GPU
+deployment on supported hardware. Pin the upstream repository to release
+`v0.8.2`, then follow its `docker/cpu` or `docker/gpu` Compose instructions:
+
+```sh
+git clone --branch v0.8.2 https://github.com/remsky/Kokoro-FastAPI.git
+cd Kokoro-FastAPI/docker/cpu
+docker compose up --build
+```
+
+The first upstream service start/build downloads the public Kokoro model and
+voice files. Kokoro-FastAPI warms its configured default voice at service
+startup; set `DEFAULT_VOICE=af_heart` in its Compose environment if that release
+does not already use it. The English female voice `af_heart` is verified in the
+upstream voice configuration. Keep the service local and expose port 8880 only
+to loopback for this single-user development setup.
+
+Verify `http://127.0.0.1:8880/v1/audio/voices` includes `af_heart`, then set
+`KOKORO_BASE_URL=http://127.0.0.1:8880/v1` in `backend/.env` (see
+`.env.example`). Backend startup checks service availability and voice
+availability. If either check fails, startup reports the local service error;
+it never switches to cloud TTS.
+
+Kokoro-FastAPI returns mono signed 16-bit PCM at 24 kHz. The backend streams
+phrase-sized requests in order and forwards PCM chunks while later LLM text is
+still being generated. Its model stays warm in the long-running Kokoro service,
+not in each websocket or phrase request.
+
+## Events and transport ownership
+
+- `OpenRouterLlm.stream_chat()` yields typed text/tool/completion events. It is
+  the only LLM adapter dispatch point and still uses the configured `LLM_MODEL`.
+- `TextSegmenter.feed()` and `.finish()` yield complete phrases from partial LLM
+  deltas. `ReplyStreamService.stream_reply()` also flushes safe word boundaries
+  on an independent deadline, even while waiting for the next LLM delta.
+- `VoiceTurnService._run_response()` coordinates LLM and speech generation,
+  completion, tool argument validation, and conversation history commits.
+- `KokoroFastApiTts._run()` consumes queued phrase jobs;
+  `_stream_phrase()` emits `TtsAudio` and `TtsFlushed` events to the service's
+  TTS event loop. No provider adapter writes to a WebSocket.
+- `VoiceSession.handle_text()` dispatches decoded client commands to
+  `handle_event()`; `handle_binary()` dispatches version-1 audio frames.
+- `VoiceTurnService._tts_events_loop()` consumes TTS provider events and
+  `_on_audio()` assigns frame sequence/sample offsets. The service emits typed
+  domain events through `VoiceEventDispatcher.dispatch()`, which maps them to
+  the existing WebSocket protocol.
+- `SocketWriter.send_control()` / `.send_audio()` enqueue outbound frames;
+  `SocketWriter._run()` is the only function that calls
+  `websocket.send_json()` or `websocket.send_bytes()`.
+- `protocol.event()` creates a versioned control-event dictionary; it does not
+  send it. The existing binary audio frame remains 38-byte-header version 1.
+
+## Latency logging
+
+Voice events use the shared `AppLogger` through `app.lib.logger`; the
+`observability.log_event` function remains a compatibility helper backed by that
+same instance. Structured events include STT duration, LLM first-text and
+generation timing, Kokoro first PCM and segment duration, and total turn timing.
+`audio_bytes` and the writer enqueue boundary are logged without logging audio
+content or provider response bodies.
+
+The application logger installs one JSON output handler so INFO-level timings
+are visible under Uvicorn's default logging configuration. Repeated setup does
+not duplicate output. Speech cancellation is bounded by
+`VOICE_TTS_CLEAR_TIMEOUT_SECONDS`; an adapter that exceeds the deadline is
+retired before another turn can use it.
+
+`VoiceProviderRuntime` owns the shared LLM and HTTP clients for one application
+lifespan and injects bound factories into sessions. Startup failures and shutdown
+close those clients; separate application instances do not share module-global
+provider clients. Explicit `LLM_MODEL` settings remain in effect; the fallback
+default remains `google/gemini-2.5-flash-lite`.
+
+Run backend tests from this directory with:
+
+```sh
+.venv/bin/python -m unittest discover -s tests -v
+```

@@ -1,0 +1,117 @@
+"""Typed events that cross service boundaries."""
+
+from dataclasses import dataclass
+from typing import Any
+from typing import Protocol
+
+
+@dataclass(frozen=True)
+class TranscriptFinal:
+    capture_id: str
+    text: str
+
+
+@dataclass(frozen=True)
+class AssistantTextDelta:
+    turn_id: str
+    sequence: int
+    text: str
+
+
+@dataclass(frozen=True)
+class AudioPcm:
+    turn_id: str
+    sequence: int
+    sample_offset: int
+    pcm: bytes
+    sample_rate: int
+
+
+@dataclass(frozen=True)
+class TurnStarted:
+    turn_id: str
+    input_id: str | None = None
+
+
+@dataclass(frozen=True)
+class TurnCompleted:
+    turn_id: str
+    finish_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class TurnCancelled:
+    turn_id: str
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class TurnFailed:
+    turn_id: str
+    stage: str
+    message: str
+
+
+@dataclass(frozen=True)
+class AssistantTextDone:
+    turn_id: str
+    text: str
+
+
+@dataclass(frozen=True)
+class AudioStarted:
+    turn_id: str
+    sample_rate: int
+
+
+@dataclass(frozen=True)
+class AudioEnded:
+    turn_id: str
+
+
+@dataclass(frozen=True)
+class VoiceStatus:
+    state: str
+    message: str | None = None
+
+
+@dataclass(frozen=True)
+class ReplyText:
+    text: str
+
+
+@dataclass(frozen=True)
+class SpeechPhrase:
+    text: str
+
+
+@dataclass(frozen=True)
+class ReplyTools:
+    calls: list[Any]
+
+
+@dataclass(frozen=True)
+class ReplyComplete:
+    finish_reason: str | None
+    usage: dict[str, Any] | None
+
+
+@dataclass(frozen=True)
+class ReplyFailed:
+    message: str
+    stage: str
+
+
+VoiceEvent = (TranscriptFinal | AssistantTextDelta | AssistantTextDone | AudioPcm |
+              AudioStarted | AudioEnded | VoiceStatus | TurnStarted | TurnCompleted |
+              TurnCancelled | TurnFailed)
+
+
+class VoiceTransportError(RuntimeError):
+    """The transport cannot safely deliver more reply events."""
+
+
+class VoiceEventSink(Protocol):
+    async def dispatch(self, event: VoiceEvent) -> None: ...
+    def cancel_turn(self, turn_id: str) -> None: ...
+    def forget_turn(self, turn_id: str) -> None: ...

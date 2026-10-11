@@ -10,13 +10,16 @@ from fastapi.testclient import TestClient
 
 from app import audio, protocol
 from app.api.voice import _origin_allowed
-from app.controllers.voice_session import SessionRegistry, SocketWriter, VoiceSession
+from app.controllers.session_registry import SessionRegistry
+from app.lib.socket_writer import SocketWriter
+from app.controllers.voice_session import VoiceSession
 from app.main import create_app
-from app.services import providers
+from app.services import dependencies
 from app.services.llm import Completed, TextDelta
-from app.services.openrouter_tts import OpenRouterStreamingTts
+from app.lib.tts.kokoro_fastapi import KokoroFastApiTts
 from app.services.stt import Transcription
-from app.services.tts import TtsAudio, TtsConnectionError, TtsFlushed
+from app.services.tts import TtsAudio, TtsConfigError, TtsConnectionError, TtsFlushed
+from app.services.text_segmenter import TextSegmenter
 
 
 class ByteStream(httpx.AsyncByteStream):
@@ -49,17 +52,20 @@ class FakeBatch:
 
 def make_deps(calls, status=200):
     def handle(request):
+        if request.method == 'GET':
+            calls.append(('voices', request.url.path))
+            return httpx.Response(200, json={'voices': ['af_heart', 'af_bella']})
         body = json.loads(request.content)
         calls.append(('tts_request', body))
         if status != 200:
-            return httpx.Response(status, json={'error': 'secret upstream body'})
+            return httpx.Response(status, json={'error': 'local service detail'})
         return httpx.Response(200, headers={'content-type': 'audio/pcm'}, stream=ByteStream())
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handle))
-    return providers.VoiceDeps(
+    return dependencies.VoiceDeps(
         create_llm=lambda: FakeLlm(calls),
-        create_streaming_tts=lambda: OpenRouterStreamingTts(
-            api_key='test', model='elevenlabs/eleven-flash-v2.5', voice='sarah', client=client),
+        create_streaming_tts=lambda: KokoroFastApiTts(
+            base_url='http://kokoro/v1', model='kokoro', voice='af_heart', speed=1.0, client=client),
         create_batch_stt=lambda: FakeBatch(), live_stt_available=lambda: False,
         batch_stt_available=lambda: True,
     ), client
@@ -178,7 +184,7 @@ class VadInputTests(unittest.IsolatedAsyncioTestCase):
             task = session._batch_task
             release.set()
             await asyncio.wait_for(task, 1)
-            await asyncio.wait_for(session._active_turn.task, 1)
+            await asyncio.wait_for(session._turns.active_turn.task, 1)
             await writer.drain()
             self.assertEqual(recordings, [b'first', b'third'])
             transcripts = [e for e in sent if isinstance(e, dict) and e['type'] == 'transcript.final']
@@ -209,7 +215,7 @@ class VadInputTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(task, 1)
             await writer.drain()
             self.assertEqual(session.history, [])
-            self.assertEqual(calls, [])
+            self.assertFalse(any(name == 'tts_request' for name, _ in calls))
             self.assertFalse(any(isinstance(e, dict) and e['type'] == 'transcript.final' for e in sent))
         finally:
             release.set()
@@ -229,24 +235,26 @@ class TtsTests(unittest.IsolatedAsyncioTestCase):
             async for event in tts.events():
                 if isinstance(event, TtsFlushed) and event.flush_id == final:
                     break
-        self.assertEqual([body['input'] for name, body in calls], ['Hello there ', 'part.'])
+        self.assertEqual([body['input'] for name, body in calls if name == 'tts_request'], ['Hello there ', 'part.'])
         await tts.close()
         await client.aclose()
 
-    async def test_pcm_is_streamed_and_voice_uses_openrouter(self):
+    async def test_pcm_is_streamed_from_local_kokoro(self):
         calls = []
         deps, client = make_deps(calls)
         tts = deps.create_streaming_tts()
         pcm, rate = await tts.synthesize('Hello there.')
         self.assertEqual(rate, 24000)
         self.assertEqual(len(pcm), 2400)
-        self.assertEqual(calls[0][1]['voice'], 'sarah')
-        self.assertEqual(calls[0][1]['response_format'], 'pcm')
+        speech_request = next(body for name, body in calls if name == 'tts_request')
+        self.assertEqual(speech_request['voice'], 'af_heart')
+        self.assertEqual(speech_request['response_format'], 'pcm')
+        self.assertTrue(speech_request['stream'])
         await client.aclose()
 
-    async def test_account_error_is_actionable_not_pcm(self):
+    async def test_local_service_error_is_actionable_not_pcm(self):
         deps, client = make_deps([], status=402)
-        with self.assertRaisesRegex(TtsConnectionError, 'insufficient credit'):
+        with self.assertRaisesRegex(TtsConnectionError, 'HTTP 402'):
             await deps.create_streaming_tts().synthesize('Hello.')
         await client.aclose()
 
@@ -279,9 +287,12 @@ class TtsTests(unittest.IsolatedAsyncioTestCase):
                     yield b'\x00\x00'
                 finally:
                     stopped.set()
-        client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(
-            200, headers={'content-type': 'audio/pcm'}, stream=SlowStream())))
-        tts = OpenRouterStreamingTts(api_key='test', model='test', voice='sarah', client=client)
+        def slow_handler(request):
+            if request.method == 'GET':
+                return httpx.Response(200, json={'voices': ['af_heart']})
+            return httpx.Response(200, headers={'content-type': 'audio/pcm'}, stream=SlowStream())
+        client = httpx.AsyncClient(transport=httpx.MockTransport(slow_handler))
+        tts = KokoroFastApiTts(base_url='http://kokoro/v1', model='kokoro', voice='af_heart', speed=1.0, client=client)
         await tts.connect()
         await tts.send_text('Old response.')
         await tts.flush(final=True)
@@ -291,6 +302,27 @@ class TtsTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(tts._events.empty())
         await tts.close()
         await client.aclose()
+
+    async def test_configured_voice_must_be_available_from_local_server(self):
+        client = httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={'voices': ['af_bella']})))
+        tts = KokoroFastApiTts(base_url='http://kokoro/v1', model='kokoro', voice='af_heart', speed=1.0, client=client)
+        with self.assertRaisesRegex(TtsConfigError, 'af_heart.*unavailable'):
+            await tts.connect()
+        await client.aclose()
+
+
+class TextSegmenterTests(unittest.TestCase):
+    def test_sentence_streaming_preserves_partial_words_and_order(self):
+        segmenter = TextSegmenter()
+        self.assertEqual(segmenter.feed('A useful first phrase. The second is par'), ['A useful first phrase. '])
+        self.assertEqual(segmenter.feed('tly here.'), [])
+        self.assertEqual(segmenter.finish(), 'The second is partly here.')
+
+    def test_periods_in_abbreviations_and_decimals_do_not_split_phrases(self):
+        segmenter = TextSegmenter()
+        self.assertEqual(segmenter.feed('Dr. Lee measured 3.5 liters. Then we stopped. '),
+                         ['Dr. Lee measured 3.5 liters. ', 'Then we stopped. '])
 
 
 class SocketTests(unittest.TestCase):
@@ -302,6 +334,31 @@ class SocketTests(unittest.TestCase):
         self.addCleanup(lambda: asyncio.run(http_client.aclose()))
         # No lifespan context: selected local speech models are not loaded.
         return TestClient(app)
+
+    def test_speak_endpoint_returns_a_complete_wav_from_injected_tts(self):
+        class FakeSpeech:
+            async def synthesize(self, text):
+                self.text = text
+                return b'\x00\x00' * 8, 24000
+        app = create_app()
+        speech = FakeSpeech()
+        app.state.voice_deps = dependencies.VoiceDeps(create_streaming_tts=lambda: speech)
+        client = TestClient(app)
+        response = client.post('/api/voice/speak', json={'text': 'A test reply.'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers['content-type'], 'audio/wav')
+        self.assertEqual(response.content[:4], b'RIFF')
+        self.assertEqual(speech.text, 'A test reply.')
+
+    def test_transcribe_endpoint_uses_injected_batch_transcriber(self):
+        app = create_app()
+        app.state.voice_deps = dependencies.VoiceDeps(create_batch_stt=FakeBatch)
+        client = TestClient(app)
+        response = client.post('/api/voice/transcribe', files={
+            'audio': ('learner.webm', b'fake recorded audio', 'audio/webm;codecs=opus')
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['text'], 'I enjoyed my day.')
 
     def test_text_reply_streams_before_llm_finishes(self):
         calls = []
@@ -338,7 +395,7 @@ class SocketTests(unittest.TestCase):
             ws.send_json({'type': 'user.text', 'text': 'Hello'})
             events = receive_until(ws, 'turn.error')
             self.assertEqual(events[-1]['stage'], 'tts')
-            self.assertIn('insufficient credit', events[-1]['message'])
+            self.assertIn('HTTP 402', events[-1]['message'])
 
     def test_history_resumes_from_the_app_registry(self):
         client = self.make_client([])

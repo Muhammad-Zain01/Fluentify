@@ -2,19 +2,21 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import logging
-from functools import partial
 
-from fastapi import APIRouter, File, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from starlette.concurrency import run_in_threadpool
 
-from app import audio, protocol, settings
-from app.controllers.voice_session import SESSIONS, SocketWriter, VoiceSession
-from app.services import providers
+from app.lib import audio, protocol
+from app import settings
+from app.controllers.session_registry import SESSIONS
+from app.controllers.voice_session import VoiceSession
+from app.lib.socket_writer import SocketWriter
+from app.services.voice_input import VoiceInputService
+from app.lib.logger import app_logger
+from app.services import tts as tts_service
 
-logger = logging.getLogger("english_tutor.voice")
+logger = app_logger
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
 
@@ -35,10 +37,13 @@ class SpeakRequest(BaseModel):
 
 
 @router.post("/transcribe", response_model=TranscriptionResponse)
-async def transcribe_upload(audio_file: UploadFile = File(..., alias="audio")) -> TranscriptionResponse:
-    batch = providers.create_batch_stt()
-    result = await run_in_threadpool(
-        partial(batch.transcribe, await audio_file.read(), content_type=audio_file.content_type)
+async def transcribe_upload(request: Request, audio_file: UploadFile = File(..., alias="audio")) -> TranscriptionResponse:
+    deps = request.app.state.voice_deps
+    recording = await audio_file.read()
+    service = VoiceInputService(deps.create_batch_stt)
+    result = await service.transcribe(
+        recording, content_type=audio_file.content_type,
+        session_id="http-transcribe", capture_id="http-upload",
     )
     return TranscriptionResponse(
         text=result.text,
@@ -50,10 +55,14 @@ async def transcribe_upload(audio_file: UploadFile = File(..., alias="audio")) -
 
 
 @router.post("/speak")
-async def speak(payload: SpeakRequest) -> Response:
+async def speak(payload: SpeakRequest, request: Request) -> Response:
     """Complete text -> one valid WAV, using the configured TTS provider."""
-    tts = providers.create_streaming_tts()
-    pcm, sample_rate = await tts.synthesize(payload.text)
+    deps = request.app.state.voice_deps
+    tts = deps.create_streaming_tts()
+    try:
+        pcm, sample_rate = await tts.synthesize(payload.text)
+    except (tts_service.TtsConnectionError, tts_service.TtsConfigError) as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
     if not pcm:
         return Response(status_code=502, content=b"the speech provider returned no audio")
     return Response(content=audio.pcm16_to_wav(pcm, sample_rate), media_type="audio/wav")
@@ -66,7 +75,7 @@ async def voice_socket(websocket: WebSocket) -> None:
         await websocket.close(code=4403)
         return
     await websocket.accept()
-    deps = getattr(websocket.app.state, "voice_deps", None) or providers.VoiceDeps()
+    deps = websocket.app.state.voice_deps
     registry = getattr(websocket.app.state, "session_registry", SESSIONS)
     writer = SocketWriter(websocket)
     session = VoiceSession(

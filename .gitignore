@@ -1,4 +1,5 @@
 backend/.venv/
+backend/.runtime/
 backend/.env
 frontend/.env.local
 frontend/node_modules/
