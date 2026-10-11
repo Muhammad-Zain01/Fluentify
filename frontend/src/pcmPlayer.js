@@ -1,9 +1,10 @@
 // Schedule PCM buffers on one Web Audio clock. BufferSource handles resampling
 // from provider rate to the device rate; there is no WAV decoder per frame.
 export class PcmPlayer {
-  constructor(context, { onStarted, onEnded, onUnderrun = () => {} }) {
+  constructor(context, { onBeforeStart = () => {}, onStarted, onEnded, onUnderrun = () => {} }) {
     this.context = context
     this.onStarted = onStarted
+    this.onBeforeStart = onBeforeStart
     this.onEnded = onEnded
     this.onUnderrun = onUnderrun
     this.sources = new Set()
@@ -36,6 +37,8 @@ export class PcmPlayer {
       if (this.started && this.nextTime < now) this.onUnderrun()
       const when = Math.max(this.nextTime, now + 0.02)
       if (!this.started) {
+        // Suppress microphone input before the first source can become audible.
+        this.onBeforeStart()
         this.started = true
         this.timer = setTimeout(() => { if (!this.cancelled) this.onStarted() }, Math.max(0, (when - now) * 1000))
       }

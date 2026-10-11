@@ -1,8 +1,8 @@
 # Fluent — English conversation POC
 
-A minimal React + Ant Design chat with text messages, microphone recording, reply status, automatic streamed voice playback, and replay. Voice replies are always enabled. Conversation history is kept only for the current session. Frontend UI conventions are documented in [AGENTS.md](../AGENTS.md).
+A minimal React + Ant Design chat with text messages, hands-free voice input, reply status, automatic streamed voice playback, and replay. Voice replies are always enabled. Conversation history is kept only for the current session. Frontend UI conventions are documented in [AGENTS.md](../AGENTS.md).
 
-The main tutor instructions live in [prompt.md](../prompt.md). The backend reads this file for every reply, so prompt edits apply to the next request. Responses have no prompt-imposed sentence or word limit; ask for a detailed explanation or story to test longer streamed speech.
+The main tutor instructions live in [backend/prompt.md](../backend/prompt.md). The LLM service reads this file for every reply, so prompt edits apply to the next request. Responses have no prompt-imposed sentence or word limit; ask for a detailed explanation or story to test longer streamed speech.
 
 ## Run
 
@@ -16,7 +16,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The frontend connects when you send a message or click “Record”. Click “Send recording” when you finish speaking. Recordings stop automatically after 60 seconds. Enter sends text; Shift + Enter inserts a new line. “New conversation” clears the UI and starts a fresh backend conversation.
+Open http://localhost:5173. The frontend connects when you send a message or click “Start conversation”. Allow microphone access once, then speak naturally. Silero VAD v5 detects speech in the browser and sends each utterance automatically after about 1.2 seconds of silence. Listening stays active while Mira thinks and replies; confirmed speech interrupts her response. Click “End conversation” to release the microphone and stop any pending reply. Pause at least once every two minutes; longer uninterrupted speech ends voice capture with a visible message. Enter sends text; Shift + Enter inserts a new line. “New conversation” clears the UI and starts a fresh backend conversation.
 
 Microphone access needs localhost or HTTPS and browser permission. Voice replies play automatically when the browser permits it; use “Play reply” to listen again or if autoplay is blocked.
 
@@ -32,10 +32,20 @@ The WebSocket at `/api/voice/ws` uses protocol version 1. The frontend sends `se
 
 Assistant text arrives in `assistant.text.delta` events. Audio is played continuously with scheduled Web Audio buffers. Text becomes visible when playback starts; this is onset synchronization, not word alignment. A completed reply is wrapped into one WAV for replay. `audio.end` means generation finished; the UI waits for playback to drain before returning to ready. Provider and connection errors remain visible.
 
-OpenRouter's speech endpoint accepts fixed text per HTTP request and streams the response audio. The backend submits a short initial segment while the LLM is still streaming, then the remaining text. It does not use a bidirectional provider TTS WebSocket. Recorded microphone input still waits for “Send recording”; continuous live microphone streaming is outside this repair.
+OpenRouter's speech endpoint accepts fixed text per HTTP request and streams the response audio. The backend submits a short initial segment while the LLM is still streaming, then the remaining text. It does not use a bidirectional provider TTS WebSocket. Transcription remains batch-based: each VAD utterance is sent as a complete mono 16 kHz WAV. The microphone is continuous in the browser; STT does not stream partial transcripts.
 
 ```sh
 npm run lint
 npm test
 npm run build
 ```
+
+## Voice detection and interruption
+
+`src/voiceDetector.js` lazy-loads `@ricky0123/vad-web` and ONNX Runtime when a voice conversation starts. Vite serves and copies the Silero v5 model, worklet, and matching WASM/MJS files under `/vad/`; there is no runtime CDN dependency. WASM uses one thread and does not require cross-origin isolation. This local model detects speech only; speech synthesis still uses OpenRouter.
+
+Detection uses speech probability thresholds of 0.5/0.35, 400 ms of confirmed speech, 300 ms of leading audio, and 1,200 ms of silence before submitting. Short detections are discarded. These values are in `voiceDetector.js` and can be tuned for your microphone and speaking pace. Echo cancellation, noise suppression, and automatic gain control are requested from the browser. Headphones help when speaker audio causes false detections; VAD cannot identify the speaker or decide whether a thought is complete.
+
+The client sends `input.cancel` as soon as speech is confirmed, stopping local playback and cancelling the backend response or pending transcription. `capture_id` on transcripts/status and `input_id` on `turn.started` prevent old output from taking over a new utterance. The backend keeps its receive loop responsive during batch STT, discards cancelled results, and keeps only the latest pending utterance while a native transcription finishes. A running native Whisper inference cannot be physically aborted. `session.ping` every 15 seconds keeps an idle listening conversation connected. End, reset, disconnect, and component cleanup invalidate callbacks and release microphone resources.
+
+Automated tests cover VAD turn submission, noise misfires, silence timing, interruption, stale output, microphone permission errors, and cleanup. A live microphone/speaker check is still needed to tune echo handling for the target browser and hardware.

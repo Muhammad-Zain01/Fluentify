@@ -16,7 +16,7 @@ from openai import AsyncOpenAI
 
 from app import settings
 
-PROMPT_PATH = settings.BACKEND_DIR.parent / "prompt.md"
+PROMPT_PATH = settings.BACKEND_DIR / "prompt.md"
 
 
 def load_system_prompt() -> str:
@@ -24,7 +24,7 @@ def load_system_prompt() -> str:
     try:
         prompt = PROMPT_PATH.read_text(encoding="utf-8").strip()
     except OSError as error:
-        raise RuntimeError("Could not read the main prompt.md file in the project root.") from error
+        raise RuntimeError("Could not read backend/prompt.md. Add the tutor instructions there.") from error
     if not prompt:
         raise RuntimeError("The main prompt.md file is empty. Add the tutor instructions.")
     return prompt

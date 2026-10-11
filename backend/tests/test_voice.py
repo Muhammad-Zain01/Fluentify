@@ -1,6 +1,7 @@
 import asyncio
 import json
 import struct
+import threading
 import unittest
 from types import SimpleNamespace
 
@@ -9,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app import audio, protocol
 from app.api.voice import _origin_allowed
-from app.controllers.voice_session import SessionRegistry, SocketWriter
+from app.controllers.voice_session import SessionRegistry, SocketWriter, VoiceSession
 from app.main import create_app
 from app.services import providers
 from app.services.llm import Completed, TextDelta
@@ -129,6 +130,89 @@ class WriterTests(unittest.IsolatedAsyncioTestCase):
         await writer.drain()
         self.assertEqual(sent, [{'type': 'turn.cancelled', 'turn_id': 'a'}])
         await writer.close()
+
+
+class VadInputTests(unittest.IsolatedAsyncioTestCase):
+    async def make_session(self, transcribe):
+        sent, calls = [], []
+        writer = SocketWriter(SimpleNamespace(
+            send_json=WriterTests.sender(sent), send_bytes=WriterTests.sender(sent)))
+        deps, client = make_deps(calls)
+        deps.create_batch_stt = lambda: SimpleNamespace(transcribe=transcribe)
+        async def close_socket():
+            pass
+        session = VoiceSession(session_id=protocol.new_id(), writer=writer, deps=deps,
+                               close_socket=close_socket, registry=SessionRegistry())
+        self.addAsyncCleanup(client.aclose)
+        self.addAsyncCleanup(writer.close)
+        self.addAsyncCleanup(session.on_disconnect)
+        await session.handle_event({'type': 'session.start', 'protocol_version': 1})
+        return session, writer, sent, calls
+
+    async def submit(self, session, data):
+        capture = protocol.new_id()
+        await session.handle_event({'type': 'capture.start', 'capture_id': capture,
+                                    'mode': 'batch', 'mime_type': 'audio/wav'})
+        await asyncio.wait_for(session.handle_binary(protocol.encode_audio_frame(
+            kind=2, stream_id=capture, sequence=0, sample_offset=0, payload=data)), 0.2)
+        return capture
+
+    async def test_cancel_during_stt_keeps_socket_responsive_and_only_transcribes_newest_pending(self):
+        started, release = threading.Event(), threading.Event()
+        recordings = []
+        def transcribe(data, *, content_type):
+            self.assertEqual(content_type, 'audio/wav')
+            recordings.append(data)
+            if data == b'first':
+                started.set()
+                release.wait(2)
+            return Transcription(text=data.decode(), segments=[])
+        session, writer, sent, calls = await self.make_session(transcribe)
+        try:
+            await self.submit(session, b'first')
+            self.assertTrue(await asyncio.to_thread(started.wait, 1))
+            await asyncio.wait_for(session.handle_event({'type': 'input.cancel'}), 0.2)
+            await self.submit(session, b'second')
+            await session.handle_event({'type': 'input.cancel'})
+            capture = await self.submit(session, b'third')
+            task = session._batch_task
+            release.set()
+            await asyncio.wait_for(task, 1)
+            await asyncio.wait_for(session._active_turn.task, 1)
+            await writer.drain()
+            self.assertEqual(recordings, [b'first', b'third'])
+            transcripts = [e for e in sent if isinstance(e, dict) and e['type'] == 'transcript.final']
+            self.assertEqual([e['text'] for e in transcripts], ['third'])
+            self.assertEqual(transcripts[0]['capture_id'], capture)
+            turn = next(e for e in sent if isinstance(e, dict) and e['type'] == 'turn.started')
+            self.assertEqual(turn['input_id'], capture)
+            self.assertEqual([m['content'] for m in session.history if m['role'] == 'user'], ['third'])
+        finally:
+            release.set()
+
+    async def test_reset_invalidates_transcription_and_ping_refreshes_idle_timer(self):
+        started, release = threading.Event(), threading.Event()
+        def transcribe(data, *, content_type):
+            started.set()
+            release.wait(2)
+            return Transcription(text='stale', segments=[])
+        session, writer, sent, calls = await self.make_session(transcribe)
+        try:
+            await self.submit(session, b'audio')
+            self.assertTrue(await asyncio.to_thread(started.wait, 1))
+            task = session._batch_task
+            session._last_activity = 0
+            await session.handle_event({'type': 'session.ping'})
+            self.assertGreater(session._last_activity, 0)
+            await asyncio.wait_for(session.handle_event({'type': 'session.reset'}), 0.2)
+            release.set()
+            await asyncio.wait_for(task, 1)
+            await writer.drain()
+            self.assertEqual(session.history, [])
+            self.assertEqual(calls, [])
+            self.assertFalse(any(isinstance(e, dict) and e['type'] == 'transcript.final' for e in sent))
+        finally:
+            release.set()
 
 
 class TtsTests(unittest.IsolatedAsyncioTestCase):

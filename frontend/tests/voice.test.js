@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFile } from 'node:fs/promises'
 import vm from 'node:vm'
-import { PROTOCOL_VERSION, HEADER_SIZE, decodeReply, encodeRecording, pcmWav } from '../src/voiceProtocol.js'
+import { PROTOCOL_VERSION, HEADER_SIZE, decodeReply, encodeRecording, pcmWav, speechWav } from '../src/voiceProtocol.js'
 import { PcmPlayer } from '../src/pcmPlayer.js'
 
 const id = '12345678-1234-1234-1234-123456789abc'
@@ -79,12 +79,14 @@ test('short reply drains after end-of-generation; cancellation prevents callback
   assert.deepEqual(events, ['started', 'ended'])
 })
 
-async function loadHook({ microphoneError } = {}) {
+async function loadHook({ microphoneError, detectorGate } = {}) {
   const states = []
   const refs = []
   let effects = []
   const sent = []
   const sockets = []
+  const detectors = []
+  let stoppedTracks = 0
   class WebSocket {
     static OPEN = 1
     constructor() { this.readyState = 1; sockets.push(this); queueMicrotask(() => this.onopen?.()) }
@@ -99,26 +101,34 @@ async function loadHook({ microphoneError } = {}) {
     close() { this.readyState = 3; queueMicrotask(() => this.onclose?.()) }
   }
   const context = vm.createContext({ window: { AudioContext, MediaRecorder: function () {} }, WebSocket,
-    navigator: { mediaDevices: { getUserMedia: async () => { throw microphoneError || new Error('unexpected microphone call') } } },
-    URL, Blob, crypto, performance, console, setTimeout, clearTimeout, setInterval, clearInterval, ArrayBuffer, DataView })
+    navigator: { mediaDevices: { getUserMedia: async () => { if (microphoneError) throw microphoneError; return { getTracks: () => [{ stop: () => { stoppedTracks++ } }] } } } },
+    URL, Blob, crypto, performance, console, setTimeout, clearTimeout, setInterval, clearInterval, ArrayBuffer, DataView, Float32Array })
   const react = new vm.SyntheticModule(['useState', 'useRef', 'useEffect'], function () {
     this.setExport('useState', initial => { const index = states.length; states.push(initial); return [initial, value => { states[index] = typeof value === 'function' ? value(states[index]) : value }] })
     this.setExport('useRef', initial => { const ref = { current: initial }; refs.push(ref); return ref })
     this.setExport('useEffect', fn => { effects.push(fn()) })
   }, { context })
-  const protocol = new vm.SyntheticModule(['PROTOCOL_VERSION', 'decodeReply', 'encodeRecording', 'pcmWav'], function () {
-    for (const [name, value] of Object.entries({ PROTOCOL_VERSION, decodeReply, encodeRecording, pcmWav })) this.setExport(name, value)
+  const protocol = new vm.SyntheticModule(['PROTOCOL_VERSION', 'decodeReply', 'encodeRecording', 'pcmWav', 'speechWav'], function () {
+    for (const [name, value] of Object.entries({ PROTOCOL_VERSION, decodeReply, encodeRecording, pcmWav, speechWav })) this.setExport(name, value)
   }, { context })
   const player = new vm.SyntheticModule(['PcmPlayer'], function () { this.setExport('PcmPlayer', PcmPlayer) }, { context })
+  const detector = new vm.SyntheticModule(['createVoiceDetector'], function () {
+    this.setExport('createVoiceDetector', async options => {
+      const instance = { options, destroyed: false, suppression: [], setSuppressed: async value => { instance.suppression.push(value) }, destroy: async () => { instance.destroyed = true } }
+      detectors.push(instance)
+      if (detectorGate) await detectorGate
+      return instance
+    })
+  }, { context })
   const module = new vm.SourceTextModule(await readFile(new URL('../src/useVoiceChat.js', import.meta.url), 'utf8'), {
     context, initializeImportMeta: meta => { meta.env = {} },
   })
-  await module.link(specifier => specifier === 'react' ? react : specifier.includes('pcmPlayer') ? player : protocol)
+  await module.link(specifier => specifier === 'react' ? react : specifier.includes('pcmPlayer') ? player : specifier.includes('voiceDetector') ? detector : protocol)
   await module.evaluate()
   const notices = []
   const notify = Object.fromEntries(['info', 'warning'].map(key => [key, message => notices.push(message)]))
   const hook = module.namespace.default(notify)
-  return { hook, states, sockets, sent, notices, cleanup: () => effects.forEach(fn => fn?.()) }
+  return { hook, states, sockets, sent, notices, detectors, get stoppedTracks() { return stoppedTracks }, cleanup: () => effects.forEach(fn => fn?.()) }
 }
 
 test('frontend sends handshake then user.text, renders streamed speech and preserves replay', async () => {
@@ -149,8 +159,228 @@ test('microphone permission denial remains distinct from connection failure', as
   denied.name = 'NotAllowedError'
   const app = await loadHook({ microphoneError: denied })
   try {
-    await app.hook.startRecording()
-    assert.match(app.states[5], /Allow microphone access/)
+    await app.hook.startConversation()
+    assert.match(app.states[4], /Allow microphone access/)
     assert.equal(app.states[1], 'connected')
   } finally { app.cleanup() }
+})
+
+test('VAD submits mono 16 kHz WAV automatically and keeps listening across turns', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.startConversation()
+    const vad = app.detectors[0].options
+    const controls = () => app.sent.filter(x => typeof x === 'string').map(x => JSON.parse(x))
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array([0, 0.5, -0.5, 2, -2]))
+    const capture = controls().find(x => x.type === 'capture.start')
+    assert.equal(capture.mime_type, 'audio/wav')
+    const wav = new DataView(app.sent.find(x => x instanceof ArrayBuffer), HEADER_SIZE)
+    assert.equal(wav.getUint32(24, true), 16000)
+    assert.equal(wav.getUint16(22, true), 1)
+    assert.equal(wav.getInt16(50, true), 32767)
+    assert.equal(wav.getInt16(52, true), -32768)
+    const ws = app.sockets[0]
+    ws.receive({ type: 'turn.started', turn_id: id, input_id: capture.capture_id })
+    ws.receive({ type: 'assistant.text.done', turn_id: id, text: 'How are you?' })
+    ws.receive(replyFrame(new ArrayBuffer(480)))
+    ws.receive({ type: 'audio.end', turn_id: id })
+    ws.receive({ type: 'turn.completed', turn_id: id })
+    await delay(600)
+    assert.equal(app.states[2], 'listening')
+    assert.equal(app.states[3], true)
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array(8000))
+    const captures = controls().filter(x => x.type === 'capture.start')
+    assert.equal(captures.length, 2)
+    assert.notEqual(captures[0].capture_id, captures[1].capture_id)
+    assert.equal(app.detectors.length, 1)
+    app.hook.stopConversation()
+    assert.equal(app.states[3], false)
+    assert.equal(app.detectors[0].destroyed, true)
+    assert.ok(app.stoppedTracks > 0)
+  } finally { app.cleanup() }
+})
+
+test('speaker echo cannot interrupt or submit during playback, generation gaps, or the echo tail', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.startConversation()
+    const vad = app.detectors[0].options
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array(8000))
+    const capture = app.sent.filter(x => typeof x === 'string').map(x => JSON.parse(x)).find(x => x.type === 'capture.start')
+    const ws = app.sockets[0]
+    ws.receive({ type: 'turn.started', turn_id: id, input_id: capture.capture_id })
+    ws.receive({ type: 'assistant.text.delta', turn_id: id, text: 'Thanks for asking.' })
+    ws.receive(replyFrame(new ArrayBuffer(24000)))
+    await delay(30)
+    assert.equal(app.states[2], 'speaking')
+    const before = app.sent.length
+    const echo = async () => {
+      vad.onSpeechStart()
+      vad.onSpeechRealStart()
+      await vad.onSpeechEnd(new Float32Array(8000))
+    }
+    await echo()
+    assert.equal(app.sent.length, before)
+    assert.equal(app.states[0].at(-1).incomplete, undefined)
+    // No audio playing now, but more TTS chunks may still be generated.
+    await delay(550)
+    await echo()
+    assert.equal(app.sent.length, before)
+    ws.receive({ type: 'audio.end', turn_id: id })
+    ws.receive({ type: 'turn.completed', turn_id: id })
+    const completedCount = app.sent.length
+    assert.equal(app.states[2], 'resuming')
+    await echo()
+    assert.equal(app.sent.length, completedCount)
+    await delay(550)
+    assert.equal(app.states[2], 'listening')
+    // A late end callback for a discarded segment must not send anything.
+    await vad.onSpeechEnd(new Float32Array(8000))
+    assert.equal(app.sent.length, completedCount)
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array(8000))
+    assert.equal(app.sent.filter(x => x instanceof ArrayBuffer).length, 2)
+    assert.deepEqual(app.detectors[0].suppression, [true, false])
+    assert.equal(app.states[4], '')
+  } finally { app.cleanup() }
+})
+
+test('learner speech can still cancel pending work before playback begins', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.startConversation()
+    const vad = app.detectors[0].options
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array(8000))
+    const capture = app.sent.filter(x => typeof x === 'string').map(x => JSON.parse(x)).find(x => x.type === 'capture.start')
+    const ws = app.sockets[0]
+    ws.receive({ type: 'turn.started', turn_id: id, input_id: capture.capture_id })
+    ws.receive({ type: 'assistant.text.delta', turn_id: id, text: 'A reply.' })
+    vad.onSpeechStart()
+    vad.onVADMisfire()
+    assert.equal(app.states[0].at(-1).incomplete, undefined)
+    vad.onSpeechRealStart()
+    assert.equal(app.states[0].at(-1).incomplete, true)
+    ws.receive({ type: 'turn.cancelled', turn_id: id })
+    ws.receive({ type: 'assistant.text.done', turn_id: id, text: 'Late reply.' })
+    ws.receive(replyFrame(new ArrayBuffer(24000)))
+    await vad.onSpeechEnd(new Float32Array(8000))
+    ws.receive({ type: 'turn.started', turn_id: id, input_id: capture.capture_id })
+    assert.equal(app.states[0].length, 1)
+    assert.equal(app.states[0][0].text, 'A reply.')
+    assert.equal(app.states[2], 'transcribing')
+    assert.equal(app.states[4], '')
+    assert.ok(app.sent.some(x => typeof x === 'string' && JSON.parse(x).type === 'turn.cancel'))
+  } finally { app.cleanup() }
+})
+
+test('ending during model loading disposes a late detector and prevents sending speech', async () => {
+  let release
+  const app = await loadHook({ detectorGate: new Promise(resolve => { release = resolve }) })
+  try {
+    const starting = app.hook.startConversation()
+    await delay(10)
+    assert.equal(app.states[6], true)
+    assert.equal(app.detectors.length, 1)
+    app.hook.stopConversation()
+    assert.ok(app.stoppedTracks > 0)
+    release()
+    await starting
+    assert.equal(app.states[3], false)
+    assert.equal(app.states[6], false)
+    assert.equal(app.detectors[0].destroyed, true)
+    await app.detectors[0].options.onSpeechEnd(new Float32Array(8000))
+    assert.equal(app.sent.filter(x => x instanceof ArrayBuffer).length, 0)
+  } finally { release(); app.cleanup() }
+})
+
+test('reset and disconnect release the microphone and ignore late VAD callbacks', async () => {
+  for (const action of ['reset', 'disconnect']) {
+    const app = await loadHook()
+    try {
+      await app.hook.startConversation()
+      const detector = app.detectors[0]
+      if (action === 'reset') app.hook.reset()
+      else { app.sockets[0].close(); await delay(0) }
+      assert.equal(app.states[3], false)
+      assert.equal(detector.destroyed, true)
+      assert.ok(app.stoppedTracks > 0)
+      await detector.options.onSpeechEnd(new Float32Array(8000))
+      assert.equal(app.sent.filter(x => x instanceof ArrayBuffer).length, 0)
+    } finally { app.cleanup() }
+  }
+})
+
+test('Silero frame processor rejects short noise and waits through learner pauses', async () => {
+  const { FrameProcessor } = await import('@ricky0123/vad-web/dist/frame-processor.js')
+  const { Message } = await import('@ricky0123/vad-web/dist/messages.js')
+  let probability = 0
+  const events = []
+  const processor = new FrameProcessor(async () => ({ isSpeech: probability, notSpeech: 1 - probability }), () => {}, {
+    positiveSpeechThreshold: 0.5, negativeSpeechThreshold: 0.35,
+    redemptionMs: 1200, minSpeechMs: 400, preSpeechPadMs: 300, submitUserSpeechOnPause: false,
+  }, 32)
+  processor.resume()
+  const frames = async (count, p) => {
+    probability = p
+    for (let i = 0; i < count; i++) await processor.process(new Float32Array(512), event => events.push(event))
+  }
+  await frames(3, 0.8)
+  await frames(38, 0.05)
+  assert.ok(events.some(event => event.msg === Message.VADMisfire))
+  assert.equal(events.filter(event => event.msg === Message.SpeechRealStart).length, 0)
+  assert.equal(events.filter(event => event.msg === Message.SpeechEnd).length, 0)
+  await frames(15, 0.8)
+  assert.equal(events.filter(event => event.msg === Message.SpeechRealStart).length, 1)
+  await frames(20, 0.05) // 640 ms pause: the learner can continue.
+  assert.equal(events.filter(event => event.msg === Message.SpeechEnd).length, 0)
+  await frames(8, 0.8)
+  await frames(38, 0.05)
+  const ended = events.filter(event => event.msg === Message.SpeechEnd)
+  assert.equal(ended.length, 1)
+  assert.ok(ended[0].audio.length > (15 + 8) * 512)
+})
+
+test('detector uses local assets and releases ONNX resources if audio startup fails', async () => {
+  for (const failure of [false, true]) {
+    let options, released = 0, stopped = 0
+    const context = vm.createContext({})
+    const dependency = new vm.SyntheticModule(['MicVAD'], function () {
+      this.setExport('MicVAD', { new: async value => {
+        options = value
+        return {
+          start: async () => { if (failure) throw new Error('worklet failed') },
+          pause: async () => {},
+          destroy: async () => { if (failure) throw new Error('audio nodes not initialized'); released++ },
+          model: { release: async () => { released++ } },
+        }
+      } })
+    }, { context })
+    const module = new vm.SourceTextModule(await readFile(new URL('../src/voiceDetector.js', import.meta.url), 'utf8'), {
+      context, initializeImportMeta: meta => { meta.env = { BASE_URL: '/practice/' } },
+      importModuleDynamically: async () => { await dependency.link(() => {}); await dependency.evaluate(); return dependency },
+    })
+    await module.link(() => {})
+    await module.evaluate()
+    const promise = module.namespace.createVoiceDetector({ stream: { getTracks: () => [{ stop: () => { stopped++ } }] }, audioContext: {} })
+    if (failure) {
+      await assert.rejects(promise, /worklet failed/)
+      assert.ok(stopped > 0)
+    } else {
+      const detector = await promise
+      await detector.destroy()
+      await detector.destroy()
+    }
+    assert.equal(released, 1)
+    assert.equal(options.startOnLoad, false)
+    assert.equal(options.baseAssetPath, '/practice/vad/')
+    assert.equal(options.onnxWASMBasePath, '/practice/vad/')
+    assert.equal(options.model, 'v5')
+    const ort = { env: { wasm: {} } }
+    options.ortConfig(ort)
+    assert.equal(ort.env.wasm.numThreads, 1)
+  }
 })

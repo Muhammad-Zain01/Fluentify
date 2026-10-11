@@ -173,6 +173,7 @@ class LearnerTurn:
 @dataclass
 class ResponseTurn:
     turn_id: str
+    input_id: str | None = None
     task: asyncio.Task | None = None
     text_parts: list[str] = field(default_factory=list)
     cancelled: bool = False
@@ -221,6 +222,9 @@ class VoiceSession:
         self._generation = 0
         self._input_sample_rate = settings.VOICE_INPUT_SAMPLE_RATE
         self._capture: CaptureState | None = None
+        self._input_generation = 0
+        self._pending_batch = None
+        self._batch_task: asyncio.Task | None = None
         self._learner: LearnerTurn | None = None
         self._active_turn: ResponseTurn | None = None
         self._live_stt: stt_service.LiveStt | None = None
@@ -273,6 +277,12 @@ class VoiceSession:
             await self._handle_user_text(payload)
         elif kind == "turn.cancel":
             await self._handle_turn_cancel(payload)
+        elif kind == "input.cancel":
+            self._invalidate_batch()
+            self._capture = None
+            await self._cancel_active_turn("learner_speaking")
+        elif kind == "session.ping":
+            self._touch()
         elif kind in ("playback.started", "playback.progress", "playback.ended"):
             await self._handle_playback(payload)
         elif kind == "session.reset":
@@ -470,34 +480,59 @@ class VoiceSession:
             )
             return
         self._capture = None
-        await self._handle_batch_recording(frame.payload, capture)
+        self._input_generation += 1
+        self._pending_batch = (frame.payload, capture, self._input_generation)
+        if self._batch_task is None or self._batch_task.done():
+            self._batch_task = asyncio.create_task(self._batch_loop())
 
-    async def _handle_batch_recording(self, payload: bytes, capture: CaptureState) -> None:
-        await self._set_status("transcribing")
+    def _invalidate_batch(self) -> None:
+        self._input_generation += 1
+        self._pending_batch = None
+
+    async def _batch_loop(self) -> None:
+        # A native Whisper call cannot be stopped mid-inference. Drain it, discard
+        # stale results, then process only the newest queued utterance. Keep the
+        # socket receive path free for cancellation/reset and avoid piling up jobs.
+        try:
+            while self._pending_batch is not None and not self.closed:
+                payload, capture, generation = self._pending_batch
+                self._pending_batch = None
+                await self._handle_batch_recording(payload, capture, generation)
+        finally:
+            self._batch_task = None
+
+    async def _handle_batch_recording(self, payload: bytes, capture: CaptureState, generation: int) -> None:
+        await self._set_status("transcribing", capture_id=capture.capture_id)
         try:
             batch = self._deps.create_batch_stt()
             result = await asyncio.to_thread(
                 batch.transcribe, payload, content_type=capture.mime_type
             )
         except Exception as error:
+            if generation != self._input_generation or self.closed:
+                return
             log_event("stt.batch.failed", session_id=self.session_id, error=str(error), level=logging.WARNING)
-            await self._set_status("ready", message=str(error))
+            await self._set_status("ready", message=str(error), capture_id=capture.capture_id)
+            return
+        if generation != self._input_generation or self.closed:
             return
         text = result.text.strip()
         if not text:
             await self._set_status(
                 "ready",
                 message="I didn't catch that — try recording again and speak a little louder.",
+                capture_id=capture.capture_id,
             )
             return
         learner_turn_id = protocol.new_id()
         await self._writer.send_control(
             protocol.event(
-                "transcript.final", session_id=self.session_id, turn_id=learner_turn_id, text=text
+                "transcript.final", session_id=self.session_id, turn_id=learner_turn_id,
+                text=text, capture_id=capture.capture_id,
             )
         )
         self._commit_user(text)
-        await self._start_response()
+        await self._start_response(input_id=capture.capture_id)
 
     async def _handle_input_commit(self) -> None:
         learner = self._learner
@@ -679,10 +714,10 @@ class VoiceSession:
     # Response turns
     # ------------------------------------------------------------------
 
-    async def _start_response(self) -> None:
+    async def _start_response(self, input_id: str | None = None) -> None:
         if self._active_turn is not None:
             await self._cancel_active_turn("superseded")
-        turn = ResponseTurn(turn_id=protocol.new_id())
+        turn = ResponseTurn(turn_id=protocol.new_id(), input_id=input_id)
         turn.timings.mark("turn_finalized")
         self._tts_flush_acks.clear()
         self._tts_ack_event.clear()
@@ -692,7 +727,8 @@ class VoiceSession:
     async def _run_response(self, turn: ResponseTurn) -> None:
         try:
             await self._writer.send_control(
-                protocol.event("turn.started", session_id=self.session_id, turn_id=turn.turn_id)
+                protocol.event("turn.started", session_id=self.session_id,
+                               turn_id=turn.turn_id, input_id=turn.input_id)
             )
             await self._set_status("thinking")
             try:
@@ -1174,9 +1210,10 @@ class VoiceSession:
             return
         value = text.strip()
         # Typed input supersedes any pending voice utterance for the same turn.
+        self._invalidate_batch()
         self._learner = None
         self._commit_user(value)
-        await self._start_response()
+        await self._start_response(input_id=payload.get("request_id"))
 
     # ------------------------------------------------------------------
     # Playback reports, reset, stop, idle
@@ -1194,6 +1231,7 @@ class VoiceSession:
     async def _handle_reset(self) -> None:
         self._registry.discard_resume(self.resume_token)
         self._generation += 1
+        self._invalidate_batch()
         await self._cancel_active_turn("reset")
         self._learner = None
         self._capture = None
@@ -1231,7 +1269,7 @@ class VoiceSession:
         try:
             while not self.closed:
                 await asyncio.sleep(5)
-                if self._active_turn is not None or self._capture is not None:
+                if self._active_turn is not None or self._capture is not None or self._batch_task is not None:
                     continue
                 if time.monotonic() - self._last_activity < settings.VOICE_SESSION_IDLE_TIMEOUT_SECONDS:
                     continue
@@ -1260,6 +1298,11 @@ class VoiceSession:
             self._registry.store_resume(self.resume_token, self.history)
 
     async def _shutdown(self, *, reason: str, keep_history: bool) -> None:
+        self._invalidate_batch()
+        if self._batch_task is not None:
+            self._batch_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._batch_task
         for task in (self._idle_task, self._start_timeout_task, self._commit_timeout_task):
             if task is not None:
                 task.cancel()
@@ -1299,10 +1342,10 @@ class VoiceSession:
     def _touch(self) -> None:
         self._last_activity = time.monotonic()
 
-    async def _set_status(self, state: str, message: str | None = None) -> None:
+    async def _set_status(self, state: str, message: str | None = None, capture_id: str | None = None) -> None:
         await self._writer.send_control(
             protocol.event(
-                "status", session_id=self.session_id, state=state, message=message
+                "status", session_id=self.session_id, state=state, message=message, capture_id=capture_id
             ),
             droppable=True,
         )

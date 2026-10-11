@@ -48,3 +48,13 @@ export function pcmWav(chunks, sampleRate) {
   }
   return new Blob([buffer], { type: 'audio/wav' })
 }
+
+export function speechWav(samples) {
+  const pcm = new ArrayBuffer(samples.length * 2)
+  const view = new DataView(pcm)
+  for (let i = 0; i < samples.length; i++) {
+    const value = Math.max(-1, Math.min(1, samples[i]))
+    view.setInt16(i * 2, Math.round(value * (value < 0 ? 32768 : 32767)), true)
+  }
+  return pcmWav([pcm], 16000)
+}
