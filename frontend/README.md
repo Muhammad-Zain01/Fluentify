@@ -1,6 +1,6 @@
 # Fluent — English conversation POC
 
-A minimal React + Ant Design chat with text messages, microphone recording, reply status, streamed voice playback, replay, and a voice-replies toggle. Conversation history is kept only for the current session. Frontend UI conventions are documented in [AGENTS.md](../AGENTS.md).
+A minimal React + Ant Design chat with text messages, microphone recording, reply status, automatic streamed voice playback, and replay. Voice replies are always enabled. Conversation history is kept only for the current session. Frontend UI conventions are documented in [AGENTS.md](../AGENTS.md).
 
 ## Run
 

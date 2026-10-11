@@ -9,7 +9,6 @@ export default function useVoiceChat(notify) {
   const [status, setStatus] = useState('ready')
   const [recording, setRecording] = useState(false)
   const [seconds, setSeconds] = useState(0)
-  const [muted, setMuted] = useState(false)
   const [error, setError] = useState('')
   const [playingId, setPlayingId] = useState(null)
   const socketRef = useRef(null)
@@ -17,7 +16,6 @@ export default function useVoiceChat(notify) {
   const recorderRef = useRef(null)
   const streamRef = useRef(null)
   const busyRef = useRef(false)
-  const mutedRef = useRef(false)
   const audioRef = useRef(null)
   const queueRef = useRef([])
   const urlsRef = useRef([])
@@ -89,7 +87,7 @@ export default function useVoiceChat(notify) {
       urlsRef.current.push(url)
       setMessages(current => current.map(item => item.id === id
         ? { ...item, audio: [...item.audio, url] } : item))
-      if (!mutedRef.current && !playbackBlockedRef.current) {
+      if (!playbackBlockedRef.current) {
         queueRef.current.push({ url, id })
         if (!audioRef.current) playNext()
       }
@@ -272,12 +270,6 @@ export default function useVoiceChat(notify) {
     }
   }
 
-  function toggleMuted(value) {
-    mutedRef.current = value
-    setMuted(value)
-    if (value) { stopPlayback(); finishTurn() }
-  }
-
   function replay(item) {
     if (busyRef.current || recorderRef.current || startingRef.current) return
     if (playingId === item.id) { stopPlayback(); return }
@@ -310,7 +302,7 @@ export default function useVoiceChat(notify) {
 
   useEffect(() => () => { reset() }, []) // Release microphone, socket, and audio on unmount.
 
-  return { messages, connection, status, recording, seconds, muted, error, playingId,
-    sendText, startRecording, stopRecording, toggleMuted, replay, reset,
+  return { messages, connection, status, recording, seconds, error, playingId,
+    sendText, startRecording, stopRecording, replay, reset,
     busy: status !== 'ready' && status !== 'listening' }
 }

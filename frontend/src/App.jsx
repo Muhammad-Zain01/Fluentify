@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { App as AntApp, Alert, Button, Card, ConfigProvider, Flex, Input, Layout, Spin, Switch, Typography, theme } from 'antd'
+import { App as AntApp, Alert, Button, Card, ConfigProvider, Flex, Input, Layout, Spin, Typography, theme } from 'antd'
 import useVoiceChat from './useVoiceChat'
 
 const statusLabels = {
@@ -88,13 +88,7 @@ function Practice() {
             }}
           />
           <Flex justify="space-between" align="center" gap="middle" wrap>
-            <Flex align="center" gap="middle" wrap>
-              <Button type="text" onClick={newConversation}>New conversation</Button>
-              <Flex align="center" gap="small">
-                <Typography.Text>Voice replies</Typography.Text>
-                <Switch size="small" checked={!chat.muted} onChange={value => chat.toggleMuted(!value)} aria-label="Voice replies" />
-              </Flex>
-            </Flex>
+            <Button type="text" onClick={newConversation}>New conversation</Button>
             <Flex gap="small">
               <Button
                 danger={chat.recording}
