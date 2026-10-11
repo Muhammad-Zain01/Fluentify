@@ -1,16 +1,32 @@
-# React + Vite
+# Fluent — English conversation POC
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A React + Ant Design practice screen with text chat, microphone recording, live reply status, streamed voice playback, replay, and a voice-replies toggle. Conversation history is kept only for the current session.
 
-Currently, two official plugins are available:
+## Run
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Start the existing backend on port 8000 (with its voice models and LLM configuration ready), then:
 
-## React Compiler
+```sh
+cd frontend
+npm install
+npm run dev
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Open http://localhost:5173. The frontend connects when you send a message or click the microphone. Click the microphone to record; click it again to send. Recordings stop automatically after 60 seconds. Enter sends text; Shift + Enter inserts a new line. “New conversation” clears the UI and starts a fresh backend conversation.
 
-## Expanding the Oxlint configuration
+Microphone access needs localhost or HTTPS and browser permission. Voice replies play automatically when the browser permits it; use “Play reply” to listen again or if autoplay is blocked.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+To use another backend, put this in `frontend/.env.local`:
+
+```env
+VITE_API_URL=http://localhost:8000
+```
+
+## API contract
+
+One WebSocket at `/api/voice/ws` accepts recorded audio as binary or text as `{"type":"text","text":"Hello"}`. The backend sends `status`, `transcript` (voice only), `reply`, `audio` metadata followed by binary WAV chunks, and `audio_end`. `empty` and `error` events are shown to the user. Text replies arrive as a complete message; audio arrives and plays in chunks. No simulated token streaming.
+
+```sh
+npm run lint
+npm run build
+```

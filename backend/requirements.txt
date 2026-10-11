@@ -1,7 +1,9 @@
 fastapi
 uvicorn[standard]
 python-dotenv
+python-multipart
 openai
 faster-whisper
+av<19
 kokoro-onnx
 numpy

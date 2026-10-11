@@ -1,0 +1,12 @@
+# Taste
+- Wants the agent to focus on writing code and avoid installing dependencies or downloading models/runtimes; prefers to run installs and model downloads himself rather than have the agent do them. Confidence: 0.8
+- Wants env/config files scaffolded proactively with placeholder values (e.g. a dummy `LLM_API_KEY`), so he fills in real secrets/keys himself. Confidence: 0.6
+- Prefers fully local, self-hosted, offline-capable stacks for personal / local projects over managed cloud infrastructure (e.g. opting to drop LiveKit and run local Whisper STT + Kokoro TTS instead). Confidence: 0.6
+- Prefers keeping the LLM layer pluggable/swappable rather than locked to one provider. Confidence: 0.5
+- Cares that scripts be idempotent and resume-safe: safe to re-run after an interruption or partial failure, skipping already-completed work, cleaning up partial artifacts, and reporting failures with a clear message instead of a raw traceback. Confidence: 0.6
+- Wants long-running scripts/commands (e.g. model downloads) to show visible progress output — progress bars/percentages — and dislikes silent operations that leave him unsure whether they are running or stuck. Confidence: 0.6
+- Prefers minimal code with short comments only where needed, and minimal dependencies — avoids pulling in unnecessary packages when functionality can live elsewhere (e.g. mic/playback in the frontend, no `sounddevice`). Confidence: 0.7
+- Asks for concise, brief explanations ("in short" / "tell me in short") — wants short, direct answers rather than long-winded ones. Confidence: 0.8
+- When asking how to test/verify something, wants ready-to-paste CLI commands (e.g. `curl` calls) with the expected output shown, rather than prose descriptions of how it works. Confidence: 0.6
+- Wants the agent to review a proposed plan and explicitly confirm alignment (call out gaps/divergences) before implementing. Confidence: 0.55
+- Cost-conscious about model/provider selection — asks for good but cheaper/cheapest model options. Confidence: 0.5
