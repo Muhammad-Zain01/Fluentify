@@ -1,0 +1,236 @@
+"""Conversation persistence contracts and opt-in PostgreSQL integration tests."""
+
+import os
+import unittest
+from uuid import UUID, uuid4
+from unittest.mock import AsyncMock, Mock
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from app.controllers.session_registry import SessionRegistry
+from app.controllers.voice_session import VoiceSession
+from app.lib.database import engine
+from app.models import Message, Session
+from app.services.conversation_store import ConversationResumeStore, ConversationStore
+from app.services.session_persistence import PersistenceError, SessionPersistence
+
+
+class ConversationPersistenceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_failed_write_does_not_update_llm_history(self):
+        persist = AsyncMock(side_effect=PersistenceError("Cannot save conversation."))
+        history = ConversationStore(persist_message=persist)
+        with self.assertRaises(PersistenceError):
+            await history.commit("user", "Hello")
+        self.assertEqual(history.snapshot(), [])
+
+    async def test_partial_text_is_saved_while_context_keeps_interruption_marker(self):
+        persist = AsyncMock()
+        history = ConversationStore(persist_message=persist)
+        await history.commit("assistant", "[interrupted]", persisted_content="Hello there")
+        persist.assert_awaited_once_with("assistant", "Hello there")
+        self.assertEqual(history.snapshot()[0]["content"], "[interrupted]")
+
+    async def test_voice_lifecycle_persists_and_preserves_id_on_resume(self):
+        persistence = Mock(spec=SessionPersistence)
+        writer = Mock()
+        writer.send_control = AsyncMock()
+        writer.drain = AsyncMock()
+        registry = SessionRegistry()
+
+        def make_session():
+            session = VoiceSession(session_id=str(uuid4()), writer=writer,
+                                   deps=Mock(), close_socket=AsyncMock(),
+                                   registry=registry, persistence=persistence)
+            # Exercise persistence without loading real LLM or speech providers.
+            session._turns = Mock()
+            session._turns.ensure_tts = AsyncMock(return_value=Mock(sample_rate=24000))
+            session._turns.cancel = AsyncMock()
+            session._turns.drop_tts = AsyncMock()
+            session._turns.start = AsyncMock()
+            self.addAsyncCleanup(session.on_disconnect)
+            return session
+
+        first = make_session()
+        await first.handle_event({"type": "session.start", "protocol_version": 1})
+        database_id = first._database_session_id
+        await first.handle_event({"type": "user.text", "text": "Hello"})
+        first._turns.start.assert_awaited_once()
+        await first.conversations.commit("assistant", "Hi there")
+        token = first.resume_token
+        await first.on_disconnect()
+
+        second = make_session()
+        await second.handle_event({"type": "session.start", "protocol_version": 1,
+                                   "resume_token": token})
+        self.assertEqual(second._database_session_id, database_id)
+        self.assertNotEqual(second.resume_token, token)
+        self.assertEqual(persistence.append_message.await_count, 2)
+        await second.handle_event({"type": "session.reset"})
+        persistence.complete.assert_awaited_once_with(UUID(database_id))
+        self.assertNotEqual(second._database_session_id, database_id)
+        self.assertEqual(second.history, [])
+        await second._commit_user("A new conversation")
+        self.assertEqual(persistence.append_message.await_count, 3)
+
+    async def test_database_failure_is_reported_without_generating_reply(self):
+        persistence = Mock(spec=SessionPersistence)
+        persistence.append_message.side_effect = PersistenceError("Cannot save conversation.")
+        writer = Mock()
+        writer.send_control = AsyncMock()
+        session = VoiceSession(session_id=str(uuid4()), writer=writer, deps=Mock(),
+                               close_socket=AsyncMock(), persistence=persistence)
+        session._turns = Mock()
+        session._turns.cancel = AsyncMock()
+        session._turns.start = AsyncMock()
+        self.addAsyncCleanup(session.on_disconnect)
+        session.started = True
+        await session.handle_event({"type": "user.text", "text": "Hello"})
+        self.assertEqual(session.history, [])
+        session._turns.start.assert_not_awaited()
+        self.assertEqual(writer.send_control.call_args.args[0]["message"], "Cannot save conversation.")
+
+
+class ResumeIdentityTests(unittest.TestCase):
+    def test_resume_snapshot_carries_database_identity_once(self):
+        store = ConversationResumeStore()
+        identity = str(uuid4())
+        store.store("token", [{"role": "user", "content": "Hello"}], database_session_id=identity)
+        snapshot = store.claim_snapshot("token")
+        self.assertEqual(snapshot.database_session_id, identity)
+        self.assertIsNone(store.claim_snapshot("token"))
+        store.refresh("token", [])
+        self.assertIsNone(store.claim_snapshot("token"))
+
+
+@unittest.skipUnless(os.getenv("RUN_POSTGRES_TESTS") == "1", "Opt-in local PostgreSQL checks")
+class PostgresPersistenceTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.connection = await engine.connect()
+        self.transaction = await self.connection.begin()
+        self.factory = async_sessionmaker(bind=self.connection, expire_on_commit=False,
+                                         join_transaction_mode="create_savepoint")
+        self.persistence = SessionPersistence(self.factory)
+        self.identity = uuid4()
+
+    async def asyncTearDown(self):
+        try:
+            await self.transaction.rollback()
+        finally:
+            await self.connection.close()
+            await engine.dispose()
+
+    async def test_persistence_order_defaults_and_completion(self):
+        await self.persistence.start(self.identity)
+        await self.persistence.start(self.identity)
+        for role, content in (("user", "Hello"), ("assistant", "Hi"), ("user", "How are you?")):
+            await self.persistence.append_message(self.identity, role, content)
+        async with self.factory() as session:
+            saved = await session.get(Session, self.identity)
+            messages = (await session.scalars(select(Message).where(
+                Message.session_id == self.identity).order_by(Message.sequence_number))).all()
+            self.assertEqual(saved.status, "active")
+            self.assertIsNotNone(saved.created_at.tzinfo)
+            self.assertIsNotNone(saved.started_at.tzinfo)
+            self.assertIsNone(saved.ended_at)
+            self.assertIsNone(saved.duration_seconds)
+            self.assertEqual([item.sequence_number for item in messages], [1, 2, 3])
+            self.assertEqual([item.content for item in messages], ["Hello", "Hi", "How are you?"])
+        await self.persistence.complete(self.identity)
+        with self.assertRaises(PersistenceError):
+            await self.persistence.append_message(self.identity, "user", "Too late")
+        async with self.factory() as session:
+            saved = await session.get(Session, self.identity)
+            self.assertEqual(saved.status, "completed")
+            self.assertIsNone(saved.ended_at)
+            self.assertIsNone(saved.duration_seconds)
+
+    async def test_message_and_session_constraints_and_cascade(self):
+        await self.persistence.start(self.identity)
+        await self.persistence.append_message(self.identity, "user", "Valid message")
+        for fields in (
+            {"sequence_number": 0, "role": "user"},
+            {"sequence_number": 2, "role": "system"},
+            {"sequence_number": 1, "role": "assistant"},
+            {"sequence_number": 2, "role": "user", "session_id": uuid4()},
+        ):
+            with self.subTest(fields=list(fields)):
+                with self.assertRaises(IntegrityError):
+                    async with self.factory.begin() as session:
+                        data = {"session_id": self.identity, "content": "Invalid fixture", **fields}
+                        session.add(Message(**data))
+        for fields in ({"status": "invalid"}, {"duration_seconds": -1}):
+            with self.assertRaises(IntegrityError):
+                async with self.factory.begin() as session:
+                    session.add(Session(**fields))
+        # Delete only this test's new UUID inside the outer rollback transaction.
+        async with self.factory.begin() as session:
+            await session.execute(delete(Session).where(Session.id == self.identity))
+            remaining = await session.scalar(select(func.count()).select_from(Message).where(
+                Message.session_id == self.identity))
+            self.assertEqual(remaining, 0)
+
+    async def test_context_trimming_does_not_remove_saved_messages(self):
+        async def persist(role, content):
+            await self.persistence.append_message(self.identity, role, content)
+        history = ConversationStore(max_messages=2, persist_message=persist)
+        for number in range(5):
+            await history.commit("user", str(number))
+        self.assertEqual(len(history), 2)
+        async with self.factory() as session:
+            count = await session.scalar(select(func.count()).select_from(Message).where(
+                Message.session_id == self.identity))
+            self.assertEqual(count, 5)
+
+    async def test_real_voice_turn_and_reconnect_preserve_stored_messages(self):
+        from types import SimpleNamespace
+        import test_voice as fixtures
+        from app.lib.socket_writer import SocketWriter
+
+        sent, calls = [], []
+        deps, client = fixtures.make_deps(calls)
+        registry = SessionRegistry()
+        writer = SocketWriter(SimpleNamespace(
+            send_json=fixtures.WriterTests.sender(sent), send_bytes=fixtures.WriterTests.sender(sent)))
+        first = VoiceSession(session_id=str(self.identity), writer=writer, deps=deps,
+                             close_socket=AsyncMock(), registry=registry, persistence=self.persistence)
+        second = None
+        try:
+            await first.handle_event({"type": "session.start", "protocol_version": 1})
+            await first.handle_event({"type": "user.text", "text": "Hello"})
+            await first._turns.active_turn.task
+            await writer.drain()
+            self.assertTrue(any(isinstance(item, dict) and item["type"] == "turn.completed" for item in sent))
+            async with self.factory() as session:
+                messages = (await session.scalars(select(Message).where(
+                    Message.session_id == self.identity).order_by(Message.sequence_number))).all()
+                self.assertEqual([item.role for item in messages], ["user", "assistant"])
+                self.assertEqual(messages[0].content, "Hello")
+                self.assertEqual(messages[1].content, first.history[1]["content"])
+            await first.on_disconnect()
+            second = VoiceSession(session_id=str(uuid4()), writer=writer, deps=deps,
+                                  close_socket=AsyncMock(), registry=registry, persistence=self.persistence)
+            await second.handle_event({"type": "session.start", "protocol_version": 1,
+                                       "resume_token": first.resume_token})
+            self.assertEqual(second._database_session_id, str(self.identity))
+            await second.handle_event({"type": "session.reset"})
+            async with self.factory() as session:
+                self.assertEqual((await session.get(Session, self.identity)).status, "completed")
+                count = await session.scalar(select(func.count()).select_from(Message).where(
+                    Message.session_id == self.identity))
+                self.assertEqual(count, 2)
+            await second.handle_event({"type": "user.text", "text": "New conversation"})
+            await second._turns.active_turn.task
+            await second.handle_event({"type": "session.stop"})
+            async with self.factory() as session:
+                saved = await session.get(Session, UUID(second._database_session_id))
+                self.assertEqual(saved.status, "completed")
+                self.assertIsNone(saved.ended_at)
+                self.assertIsNone(saved.duration_seconds)
+        finally:
+            await first.on_disconnect()
+            if second is not None:
+                await second.on_disconnect()
+            await writer.close()
+            await client.aclose()

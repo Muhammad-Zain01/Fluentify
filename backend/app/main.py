@@ -13,7 +13,8 @@ from app.api.voice import router as voice_router
 from app.controllers.session_registry import SessionRegistry
 from app.services import dependencies
 from app.lib.logger import app_logger
-from app.lib.database import engine, get_db
+from app.lib.database import engine, get_db, session_factory
+from app.services.session_persistence import SessionPersistence
 
 
 def create_app() -> FastAPI:
@@ -29,6 +30,7 @@ def create_app() -> FastAPI:
                 raise RuntimeError(f"Voice backend could not start: {error}") from error
             app.state.voice_deps = runtime.dependencies()
             app.state.session_registry = SessionRegistry()
+            app.state.session_persistence = SessionPersistence(session_factory)
             yield
         finally:
             try:

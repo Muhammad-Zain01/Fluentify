@@ -84,6 +84,7 @@ async def voice_socket(websocket: WebSocket) -> None:
         deps=deps,
         close_socket=websocket.close,
         registry=registry,
+        persistence=getattr(websocket.app.state, "session_persistence", None),
     )
     writer.on_failure = lambda reason: asyncio.get_running_loop().create_task(session.request_close())
     registry.register(session)

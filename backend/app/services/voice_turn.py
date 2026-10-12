@@ -23,6 +23,7 @@ from app.observability import log_content, log_event
 from app.services.conversation_store import ConversationHistory
 from app.services.llm import LlmClient, ToolArgumentsError
 from app.services.reply_stream import ReplyStreamService
+from app.services.session_persistence import PersistenceError
 from app.services import tts as tts_service
 
 
@@ -108,7 +109,8 @@ class VoiceTurnService:
                 return
             turn.timings.mark("tts_flush_acked")
             await self._sink.dispatch(AudioEnded(turn.turn_id))
-            self._conversations.append("assistant", turn.text)
+            await self._conversations.commit("assistant", turn.text)
+            turn.history_committed = True
             await self._sink.dispatch(TurnCompleted(turn.turn_id, turn.finish_reason))
             log_event("turn.completed", session_id=self.session_id, turn_id=turn.turn_id,
                       finish_reason=turn.finish_reason, usage=turn.usage,
@@ -121,6 +123,8 @@ class VoiceTurnService:
             await self._abort(turn, str(error))
         except ReplyGenerationError as error:
             await self._fail(turn, stage=error.stage, message=str(error))
+        except PersistenceError as error:
+            await self._fail(turn, stage="database", message=str(error))
         except (tts_service.TtsConnectionError, tts_service.TtsConfigError,
                 tts_service.TtsFlushRejected, tts_service.TtsFlushTimeout,
                 tts_service.TtsClearTimeout) as error:
@@ -173,8 +177,12 @@ class VoiceTurnService:
         self._sink.cancel_turn(turn.turn_id)
         await self._clear_tts()
         await self._sink.dispatch(TurnFailed(turn.turn_id, stage, message))
-        if turn.text_parts:
-            self._conversations.append("assistant", CUT_OFF_MARKER)
+        if turn.text_parts and not turn.history_committed:
+            try:
+                await self._conversations.commit("assistant", CUT_OFF_MARKER, persisted_content=turn.text)
+                turn.history_committed = True
+            except PersistenceError:
+                await self._request_close()
         log_event("turn.failed", session_id=self.session_id, turn_id=turn.turn_id,
                   stage=stage, message=message, partial=bool(turn.text_parts),
                   text_chars=len(turn.text), timings=turn.timings.summary(), level=logging.WARNING)
@@ -203,8 +211,9 @@ class VoiceTurnService:
             await self._sink.dispatch(TurnFailed(turn.turn_id, turn.error_stage or "internal", turn.error_message))
         else:
             await self._sink.dispatch(TurnCancelled(turn.turn_id, reason))
-            if turn.text_parts:
-                self._conversations.append("assistant", INTERRUPTED_MARKER)
+            if turn.text_parts and not turn.history_committed:
+                await self._conversations.commit("assistant", INTERRUPTED_MARKER, persisted_content=turn.text)
+                turn.history_committed = True
         log_event("turn.cancelled", session_id=self.session_id, turn_id=turn.turn_id,
                   reason=reason, text_chars=len(turn.text), audio_bytes=turn.audio_bytes,
                   timings=turn.timings.summary())

@@ -2,19 +2,63 @@ body {
   margin: 0;
 }
 
-.chat-layout {
+.app-shell {
+  min-height: 100dvh;
+}
+
+.app-sider {
+  overflow: hidden;
+}
+
+.sider-inner {
+  padding: 24px 16px;
+}
+
+.sider-brand.ant-typography {
+  margin: 0 8px;
+}
+
+.app-content {
+  min-width: 0;
+  min-height: 100dvh;
+  background: #f5f5f5;
+}
+
+.app-content-chat {
+  background: inherit;
+}
+
+.page-content {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 32px;
+}
+
+.page-title.ant-typography {
+  margin: 0;
+}
+
+.chart-label {
+  flex: 0 0 40px;
+}
+
+.practice-page {
   height: 100dvh;
 }
 
-.chat-content {
-  width: 100%;
-  max-width: 880px;
-  min-height: 0;
-  margin: 0 auto;
-  padding: 24px;
+.chat-column {
+  width: min(880px, calc(100% - 48px));
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.practice-toolbar {
+  flex-shrink: 0;
+  padding: 16px 24px;
 }
 
 .chat-session {
+  flex: 1;
   height: 100%;
   min-height: 0;
 }
@@ -47,8 +91,16 @@ body {
 }
 
 @media (max-width: 640px) {
-  .chat-content {
+  .page-content {
     padding: 16px;
+  }
+
+  .practice-toolbar {
+    padding: 12px 16px;
+  }
+
+  .chat-column {
+    width: calc(100% - 32px);
   }
 
   .chat-message {

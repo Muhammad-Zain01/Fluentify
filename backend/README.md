@@ -98,9 +98,38 @@ Run these commands from `backend/`:
 .venv/bin/python -m alembic upgrade head
 ```
 
-Alembic loads the same `DATABASE_URL` as the application. There are no application
-tables or initial migrations yet; schema changes must use migrations rather than
+Alembic loads the same `DATABASE_URL` as the application. The initial migration
+creates `sessions` and `messages`; schema changes use migrations rather than
 `create_all()`.
+
+Session and message models live in `app/models/session.py` and
+`app/models/message.py`. Export future models in `app/models/__init__.py` so
+Alembic discovers their metadata; existing imports from `app.models` remain
+available. Each successful WebSocket
+handshake creates an active session. Typed and transcribed user messages and
+tutor replies are committed before they enter the bounded LLM history; the
+database retains all messages even when older LLM context is trimmed. Interrupted
+replies save their partial text while the LLM history keeps its existing marker.
+Each write uses a short transaction, and locking the parent session keeps message
+sequence numbers unique under concurrent writers. Database failures are reported
+without exposing SQL, message content, or credentials.
+
+The existing one-time, in-memory reconnect token retains the database session ID
+without duplicating prior messages. Reconnects still require a valid resume
+snapshot; this change does not add retrieval endpoints or restart-proof resume
+tokens. Explicit reset/stop marks the previous session completed and preserves
+its stored messages. Transport disconnects leave it active for reconnects.
+`started_at` defaults to the creation timestamp; `ended_at` and
+`duration_seconds` stay nullable and are not updated by application timer code.
+
+Run PostgreSQL integration tests against the migrated local database with:
+
+```sh
+RUN_POSTGRES_TESTS=1 .venv/bin/python -m pytest tests/test_session_persistence.py -q
+```
+
+These tests roll back their fixtures; ordinary backend tests need no database
+connection.
 
 ## Events and transport ownership
 

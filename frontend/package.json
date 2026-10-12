@@ -11,6 +11,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@ant-design/icons": "^6.3.4",
     "@ricky0123/vad-web": "0.0.31",
     "antd": "^6.6.5",
     "onnxruntime-web": "1.22.0",

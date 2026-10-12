@@ -29,6 +29,7 @@ from app.services import stt as stt_service
 from app.services.conversation_store import ConversationStore
 from app.services.voice_turn import VoiceTurnService
 from app.services.voice_input import VoiceInputService
+from app.services.session_persistence import PersistenceError, SessionPersistence
 
 logger = app_logger
 
@@ -43,13 +44,20 @@ class VoiceSession:
         resume_token: str | None = None,
         history: list[dict[str, str]] | None = None,
         registry: SessionRegistry | None = None,
+        persistence: SessionPersistence | None = None,
     ) -> None:
         self.session_id = session_id
         self.resume_token = resume_token or protocol.new_id()
-        self.conversations = ConversationStore(history, max_messages=settings.LLM_MAX_HISTORY)
+        self._database_session_id = session_id
+        self._persistence = persistence
+        self.conversations = ConversationStore(
+            history, max_messages=settings.LLM_MAX_HISTORY,
+            persist_message=self._persist_message if persistence is not None else None,
+        )
         self._registry = registry or SESSIONS
         self.started = False
         self.closed = False
+        self._disconnected = False
         self.started_event = asyncio.Event()
 
         self._writer = writer
@@ -148,6 +156,9 @@ class VoiceSession:
             )
 
     async def _handle_session_start(self, payload: dict) -> None:
+        if self.started:
+            await self._send_session_error("already_started", "This session has already started.", close=False)
+            return
         version = payload.get("protocol_version")
         if version != protocol.PROTOCOL_VERSION:
             await self._send_session_error(
@@ -160,9 +171,10 @@ class VoiceSession:
         restored = False
         resume_token = payload.get("resume_token")
         if isinstance(resume_token, str) and resume_token:
-            restored_history = self._registry.conversations.claim(resume_token)
-            if restored_history is not None:
-                self.conversations.restore(restored_history)
+            snapshot = self._registry.conversations.claim_snapshot(resume_token)
+            if snapshot is not None:
+                self.conversations.restore(snapshot.history)
+                self._database_session_id = snapshot.database_session_id or self.session_id
                 restored = True
         input_config = payload.get("input") if isinstance(payload.get("input"), dict) else {}
         encoding = input_config.get("encoding") or "pcm_s16le"
@@ -176,6 +188,12 @@ class VoiceSession:
         except Exception as error:
             await self._send_session_error("tts", str(error), close=True)
             return
+        if self._persistence is not None:
+            try:
+                await self._persistence.start(uuid.UUID(self._database_session_id))
+            except PersistenceError as error:
+                await self._send_session_error("database", str(error), close=True)
+                return
         self.started = True
         self.started_event.set()
         if self._start_timeout_task is not None:
@@ -367,7 +385,8 @@ class VoiceSession:
                 text=text, capture_id=capture.capture_id,
             )
         )
-        self._commit_user(text)
+        if not await self._commit_user(text):
+            return
         await self._turns.start(input_id=capture.capture_id)
 
     async def _handle_input_commit(self) -> None:
@@ -431,7 +450,8 @@ class VoiceSession:
         if not text:
             await self._set_status("listening" if self._capture_streaming() else "ready")
             return
-        self._commit_user(text)
+        if not await self._commit_user(text):
+            return
         await self._turns.start()
 
     def _ensure_learner_turn(self) -> LearnerTurn:
@@ -557,8 +577,16 @@ class VoiceSession:
     # History and text input
     # ------------------------------------------------------------------
 
-    def _commit_user(self, text: str) -> None:
-        self.conversations.append("user", text)
+    async def _persist_message(self, role: str, content: str) -> None:
+        await self._persistence.append_message(uuid.UUID(self._database_session_id), role, content)
+
+    async def _commit_user(self, text: str) -> bool:
+        try:
+            await self.conversations.commit("user", text)
+        except PersistenceError as error:
+            await self._send_status("ready", message=str(error))
+            return False
+        return True
 
     @property
     def history(self) -> list[dict[str, str]]:
@@ -577,7 +605,8 @@ class VoiceSession:
         # Typed input supersedes any pending voice utterance for the same turn.
         self._invalidate_batch()
         self._learner = None
-        self._commit_user(value)
+        if not await self._commit_user(value):
+            return
         await self._turns.start(input_id=payload.get("request_id"))
 
     # ------------------------------------------------------------------
@@ -602,7 +631,10 @@ class VoiceSession:
         self._ignore_from_finalize = False
         await self._close_live_stt()
         await self._turns.drop_tts()
+        if self._persistence is not None:
+            await self._persistence.complete(uuid.UUID(self._database_session_id))
         self.conversations.clear()
+        self._database_session_id = protocol.new_id()
         self.resume_token = protocol.new_id()
         await self._set_status("ready")
         log_event("session.reset", session_id=self.session_id)
@@ -610,6 +642,8 @@ class VoiceSession:
     async def _handle_stop(self) -> None:
         log_event("session.stopped", session_id=self.session_id)
         await self._shutdown(reason="session_stop", keep_history=False)
+        if self._persistence is not None:
+            await self._persistence.complete(uuid.UUID(self._database_session_id))
         self.closed = True
         self._registry.conversations.discard(self.resume_token)
         with contextlib.suppress(Exception):
@@ -654,10 +688,14 @@ class VoiceSession:
     # ------------------------------------------------------------------
 
     async def on_disconnect(self) -> None:
+        if self._disconnected:
+            return
+        self._disconnected = True
         self.closed = True
         # Reconnection can happen while provider cleanup is still awaiting I/O.
         if self.history:
-            self._registry.conversations.store(self.resume_token, self.history)
+            self._registry.conversations.store(self.resume_token, self.history,
+                                               database_session_id=self._database_session_id)
         await self._shutdown(reason="disconnect", keep_history=True)
         self._registry.conversations.refresh(self.resume_token, self.history)
 

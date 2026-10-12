@@ -27,6 +27,7 @@ class ResponseTurn:
     audio_samples: int = 0
     audio_bytes: int = 0
     audio_started: bool = False
+    history_committed: bool = False
     timings: TurnTimings = field(default_factory=TurnTimings)
 
     @property
