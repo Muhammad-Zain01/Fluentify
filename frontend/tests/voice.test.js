@@ -2,11 +2,21 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFile } from 'node:fs/promises'
 import vm from 'node:vm'
-import { PROTOCOL_VERSION, HEADER_SIZE, decodeReply, encodeRecording, pcmWav, speechWav } from '../src/voiceProtocol.js'
-import { PcmPlayer } from '../src/pcmPlayer.js'
+import { PROTOCOL_VERSION, HEADER_SIZE, decodeReply, encodeRecording, pcmWav, speechWav } from '../src/features/voice/voiceProtocol.js'
+import { PcmPlayer } from '../src/features/voice/pcmPlayer.js'
 
 const id = '12345678-1234-1234-1234-123456789abc'
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+async function waitForCaptures(app, expectedCount = 1) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const captures = app.sent.filter(value => typeof value === 'string')
+      .map(value => JSON.parse(value)).filter(value => value.type === 'capture.start')
+    if (captures.length >= expectedCount) return captures
+    await delay(25)
+  }
+  assert.fail(`Timed out waiting for ${expectedCount} capture request(s).`)
+}
 
 function replyFrame(pcm) {
   const frame = encodeRecording(id, pcm)
@@ -79,7 +89,7 @@ test('short reply drains after end-of-generation; cancellation prevents callback
   assert.deepEqual(events, ['started', 'ended'])
 })
 
-async function loadHook({ microphoneError, detectorGate, replayError } = {}) {
+async function loadHook({ microphoneError, detectorGate, replayError, databaseSessionId, history } = {}) {
   const states = []
   const refs = []
   let effects = []
@@ -100,7 +110,7 @@ async function loadHook({ microphoneError, detectorGate, replayError } = {}) {
       sent.push(data)
       if (typeof data === 'string' && JSON.parse(data).type === 'session.start') {
         queueMicrotask(() => this.receive({ type: 'session.ready', protocol_version: 1, session_id: 'session', resume_token: 'resume',
-          output: { sample_rate: 24000 }, capabilities: { batch_stt: true } }))
+          history, output: { sample_rate: 24000 }, capabilities: { batch_stt: true } }))
       }
     }
     receive(payload) { this.onmessage?.({ data: payload instanceof ArrayBuffer ? payload : JSON.stringify(payload) }) }
@@ -126,14 +136,15 @@ async function loadHook({ microphoneError, detectorGate, replayError } = {}) {
       return instance
     })
   }, { context })
-  const module = new vm.SourceTextModule(await readFile(new URL('../src/useVoiceChat.js', import.meta.url), 'utf8'), {
+  const client = new vm.SyntheticModule(['API_URL'], function () { this.setExport('API_URL', 'http://localhost:8000') }, { context })
+  const module = new vm.SourceTextModule(await readFile(new URL('../src/features/voice/useVoiceChat.js', import.meta.url), 'utf8'), {
     context, initializeImportMeta: meta => { meta.env = {} },
   })
-  await module.link(specifier => specifier === 'react' ? react : specifier.includes('pcmPlayer') ? player : specifier.includes('voiceDetector') ? detector : protocol)
+  await module.link(specifier => specifier === 'react' ? react : specifier.includes('apiClient') ? client : specifier.includes('pcmPlayer') ? player : specifier.includes('voiceDetector') ? detector : protocol)
   await module.evaluate()
   const notices = []
   const notify = Object.fromEntries(['info', 'warning'].map(key => [key, message => notices.push(message)]))
-  const hook = module.namespace.default(notify)
+  const hook = module.namespace.default(notify, databaseSessionId)
   return { hook, states, sockets, sent, notices, detectors, audios, get stoppedTracks() { return stoppedTracks }, cleanup: () => effects.forEach(fn => fn?.()) }
 }
 
@@ -160,6 +171,53 @@ test('frontend sends handshake then user.text, renders streamed speech and prese
   } finally { app.cleanup() }
 })
 
+test('frontend associates the voice socket with the pre-created database session', async () => {
+  const app = await loadHook({ databaseSessionId: id })
+  try {
+    await app.hook.sendText('Hello')
+    const handshake = app.sent.map(value => typeof value === 'string' ? JSON.parse(value) : null)
+      .find(value => value?.type === 'session.start')
+    assert.equal(handshake.database_session_id, id)
+  } finally { app.cleanup() }
+})
+
+test('route cleanup disconnects without completing the persisted session', async () => {
+  const app = await loadHook({ databaseSessionId: id })
+  await app.hook.sendText('Hello')
+  app.cleanup()
+  assert.equal(app.sockets[0].readyState, 3)
+  assert.equal(app.sent.some(value => typeof value === 'string' && JSON.parse(value).type === 'session.reset'), false)
+})
+
+test('explicit new conversation still resets the old backend session', async () => {
+  const app = await loadHook({ databaseSessionId: id })
+  try {
+    await app.hook.sendText('Hello')
+    app.hook.reset()
+    assert.equal(app.sent.filter(value => typeof value === 'string' && JSON.parse(value).type === 'session.reset').length, 1)
+    assert.equal(app.sockets[0].readyState, 3)
+  } finally { app.cleanup() }
+})
+
+test('a fresh chat restores database history before appending the new message', async () => {
+  const app = await loadHook({ databaseSessionId: id, history: [
+    { role: 'user', text: 'Earlier question' }, { role: 'assistant', text: 'Earlier reply' },
+  ] })
+  try {
+    await app.hook.sendText('Next question')
+    assert.equal(app.states[0].length, 3)
+    assert.equal(app.states[0][0].text, 'Earlier question')
+    assert.equal(app.states[0][1].text, 'Earlier reply')
+    assert.equal(app.states[0][2].text, 'Next question')
+    assert.equal(new Set(app.states[0].map(item => item.id)).size, 3)
+    // Same mounted chat reconnects without duplicating its existing messages.
+    app.sockets[0].close()
+    await delay(0)
+    await app.hook.sendText('Another question')
+    assert.equal(app.states[0].length, 4)
+  } finally { app.cleanup() }
+})
+
 test('microphone permission denial remains distinct from connection failure', async () => {
   const denied = new Error('Permission denied')
   denied.name = 'NotAllowedError'
@@ -176,10 +234,9 @@ test('VAD submits mono 16 kHz WAV automatically and keeps listening across turns
   try {
     await app.hook.startConversation()
     const vad = app.detectors[0].options
-    const controls = () => app.sent.filter(x => typeof x === 'string').map(x => JSON.parse(x))
     vad.onSpeechRealStart()
     await vad.onSpeechEnd(new Float32Array([0, 0.5, -0.5, 2, -2]))
-    const capture = controls().find(x => x.type === 'capture.start')
+    const capture = (await waitForCaptures(app))[0]
     assert.equal(capture.mime_type, 'audio/wav')
     const wav = new DataView(app.sent.find(x => x instanceof ArrayBuffer), HEADER_SIZE)
     assert.equal(wav.getUint32(24, true), 16000)
@@ -193,11 +250,14 @@ test('VAD submits mono 16 kHz WAV automatically and keeps listening across turns
     ws.receive({ type: 'audio.end', turn_id: id })
     ws.receive({ type: 'turn.completed', turn_id: id })
     await delay(600)
-    assert.equal(app.states[2], 'listening')
+    assert.equal(app.states[2], 'muted')
     assert.equal(app.states[3], true)
+    app.hook.toggleMute()
+    await delay(0)
+    assert.equal(app.states[2], 'listening')
     vad.onSpeechRealStart()
     await vad.onSpeechEnd(new Float32Array(8000))
-    const captures = controls().filter(x => x.type === 'capture.start')
+    const captures = await waitForCaptures(app, 2)
     assert.equal(captures.length, 2)
     assert.notEqual(captures[0].capture_id, captures[1].capture_id)
     assert.equal(app.detectors.length, 1)
@@ -208,6 +268,21 @@ test('VAD submits mono 16 kHz WAV automatically and keeps listening across turns
   } finally { app.cleanup() }
 })
 
+test('silence confirmation can be cancelled before it submits audio', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.startConversation()
+    const vad = app.detectors[0].options
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array(8000))
+    assert.equal(app.states[2], 'confirming')
+    app.hook.cancelPendingSpeech()
+    await delay(100)
+    assert.equal(app.states[2], 'listening')
+    assert.equal(app.sent.filter(value => value instanceof ArrayBuffer).length, 0)
+  } finally { app.cleanup() }
+})
+
 test('speaker echo cannot interrupt or submit during playback, generation gaps, or the echo tail', async () => {
   const app = await loadHook()
   try {
@@ -215,7 +290,9 @@ test('speaker echo cannot interrupt or submit during playback, generation gaps, 
     const vad = app.detectors[0].options
     vad.onSpeechRealStart()
     await vad.onSpeechEnd(new Float32Array(8000))
-    const capture = app.sent.filter(x => typeof x === 'string').map(x => JSON.parse(x)).find(x => x.type === 'capture.start')
+    const capture = (await waitForCaptures(app))[0]
+    app.hook.toggleMute()
+    await delay(0)
     const ws = app.sockets[0]
     ws.receive({ type: 'turn.started', turn_id: id, input_id: capture.capture_id })
     ws.receive({ type: 'assistant.text.delta', turn_id: id, text: 'Thanks for asking.' })
@@ -227,6 +304,7 @@ test('speaker echo cannot interrupt or submit during playback, generation gaps, 
       vad.onSpeechStart()
       vad.onSpeechRealStart()
       await vad.onSpeechEnd(new Float32Array(8000))
+      app.hook.cancelPendingSpeech()
     }
     await echo()
     assert.equal(app.sent.length, before)
@@ -248,8 +326,9 @@ test('speaker echo cannot interrupt or submit during playback, generation gaps, 
     assert.equal(app.sent.length, completedCount)
     vad.onSpeechRealStart()
     await vad.onSpeechEnd(new Float32Array(8000))
+    await waitForCaptures(app, 2)
     assert.equal(app.sent.filter(x => x instanceof ArrayBuffer).length, 2)
-    assert.deepEqual(app.detectors[0].suppression, [true, false])
+    assert.deepEqual(app.detectors[0].suppression, [true, false, true, false, true])
     assert.equal(app.states[4], '')
   } finally { app.cleanup() }
 })
@@ -261,7 +340,9 @@ test('learner speech can still cancel pending work before playback begins', asyn
     const vad = app.detectors[0].options
     vad.onSpeechRealStart()
     await vad.onSpeechEnd(new Float32Array(8000))
-    const capture = app.sent.filter(x => typeof x === 'string').map(x => JSON.parse(x)).find(x => x.type === 'capture.start')
+    const capture = (await waitForCaptures(app))[0]
+    app.hook.toggleMute()
+    await delay(0)
     const ws = app.sockets[0]
     ws.receive({ type: 'turn.started', turn_id: id, input_id: capture.capture_id })
     ws.receive({ type: 'assistant.text.delta', turn_id: id, text: 'A reply.' })
@@ -274,6 +355,7 @@ test('learner speech can still cancel pending work before playback begins', asyn
     ws.receive({ type: 'assistant.text.done', turn_id: id, text: 'Late reply.' })
     ws.receive(replyFrame(new ArrayBuffer(24000)))
     await vad.onSpeechEnd(new Float32Array(8000))
+    await waitForCaptures(app, 2)
     ws.receive({ type: 'turn.started', turn_id: id, input_id: capture.capture_id })
     assert.equal(app.states[0].length, 1)
     assert.equal(app.states[0][0].text, 'A reply.')
@@ -369,7 +451,7 @@ test('detector uses local assets and releases ONNX resources if audio startup fa
         return instance
       } })
     }, { context })
-    const module = new vm.SourceTextModule(await readFile(new URL('../src/voiceDetector.js', import.meta.url), 'utf8'), {
+    const module = new vm.SourceTextModule(await readFile(new URL('../src/features/voice/voiceDetector.js', import.meta.url), 'utf8'), {
       context, initializeImportMeta: meta => { meta.env = { BASE_URL: '/practice/' } },
       importModuleDynamically: async () => { await dependency.link(() => {}); await dependency.evaluate(); return dependency },
     })
@@ -430,6 +512,7 @@ test('replay has the same echo protection on completion, manual stop, and autopl
       assert.deepEqual(app.detectors[0].suppression, [true, false])
       vad.onSpeechRealStart()
       await vad.onSpeechEnd(new Float32Array(8000))
+      await waitForCaptures(app)
       assert.equal(app.sent.filter(x => x instanceof ArrayBuffer).length, 1)
       if (outcome === 'failed') assert.equal(app.notices.length, 1)
     } finally { app.cleanup() }

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from datetime import datetime
+from uuid import UUID
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
@@ -15,6 +17,7 @@ from app.lib.socket_writer import SocketWriter
 from app.services.voice_input import VoiceInputService
 from app.lib.logger import app_logger
 from app.services import tts as tts_service
+from app.services.session_persistence import PersistenceError
 
 logger = app_logger
 
@@ -34,6 +37,46 @@ class TranscriptionResponse(BaseModel):
 
 class SpeakRequest(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
+
+
+class CreateSessionRequest(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+
+
+class SessionSummary(BaseModel):
+    id: UUID
+    title: str | None
+    status: str
+    created_at: datetime
+    started_at: datetime
+    ended_at: datetime | None
+    duration_seconds: int | None
+    message_count: int
+
+
+def _persistence(request: Request):
+    persistence = getattr(request.app.state, "session_persistence", None)
+    if persistence is None:
+        raise HTTPException(status_code=503, detail="Conversation storage is unavailable.")
+    return persistence
+
+
+@router.post("/sessions", response_model=SessionSummary, status_code=201)
+async def create_session(payload: CreateSessionRequest, request: Request) -> SessionSummary:
+    try:
+        record = await _persistence(request).create_session(payload.title)
+    except PersistenceError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    return SessionSummary(**record)
+
+
+@router.get("/sessions", response_model=list[SessionSummary])
+async def list_sessions(request: Request) -> list[SessionSummary]:
+    try:
+        records = await _persistence(request).list_sessions()
+    except PersistenceError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    return [SessionSummary(**record) for record in records]
 
 
 @router.post("/transcribe", response_model=TranscriptionResponse)

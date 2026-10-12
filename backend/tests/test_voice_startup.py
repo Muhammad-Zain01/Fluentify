@@ -39,7 +39,18 @@ class VoiceStartupTests(unittest.TestCase):
             self.assertEqual(launcher.main(), 0)
         self.assertEqual(start.call_count, 1)
         self.assertIn("app.main:app", start.call_args.args[0])
+        self.assertIn("--reload", start.call_args.args[0])
         backend.terminate.assert_not_called()
+
+    def test_reload_can_be_disabled(self):
+        backend = Mock()
+        backend.wait.return_value = 0
+        backend.poll.return_value = 0
+        with patch.object(sys, "argv", ["start_voice_backend.py", "--no-reload"]), \
+             patch.object(launcher, "speech_ready", return_value=True), \
+             patch.object(launcher.subprocess, "Popen", return_value=backend) as start:
+            self.assertEqual(launcher.main(), 0)
+        self.assertNotIn("--reload", start.call_args.args[0])
 
     def test_failed_speech_start_stops_owned_process_and_skips_backend(self):
         speech = Mock()

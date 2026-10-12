@@ -21,11 +21,17 @@ body {
 .app-content {
   min-width: 0;
   min-height: 100dvh;
-  background: #f5f5f5;
 }
 
-.app-content-chat {
-  background: inherit;
+.page-loading {
+  min-height: 100dvh;
+}
+
+.route-loading {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 1;
 }
 
 .page-content {
@@ -88,6 +94,12 @@ body {
 .chat-composer {
   flex-shrink: 0;
   padding-top: 16px;
+}
+
+.speech-confirmation {
+  padding: 12px;
+  border: 1px solid #d9d9d9;
+  border-radius: 8px;
 }
 
 @media (max-width: 640px) {

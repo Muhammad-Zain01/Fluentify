@@ -45,6 +45,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--speech-start-timeout", type=float, default=180)
+    parser.add_argument("--reload", action=argparse.BooleanOptionalAction, default=True,
+                        help="Reload backend code during local development; use --no-reload to disable.")
     args = parser.parse_args()
     speech, backend = None, None
     try:
@@ -60,8 +62,11 @@ def main() -> int:
                 if time.monotonic() >= deadline:
                     raise RuntimeError("Kokoro did not become ready in time. Check model setup and the configured voice.")
                 time.sleep(0.5)
-        backend = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app",
-                                    "--host", "127.0.0.1", "--port", str(args.port)], cwd=BACKEND_DIR)
+        command = [sys.executable, "-m", "uvicorn", "app.main:app",
+                   "--host", "127.0.0.1", "--port", str(args.port)]
+        if args.reload:
+            command.extend(["--reload", "--reload-dir", str(BACKEND_DIR / "app")])
+        backend = subprocess.Popen(command, cwd=BACKEND_DIR)
         return backend.wait()
     except (RuntimeError, OSError) as error:
         print(f"Voice startup: {error}", file=sys.stderr)

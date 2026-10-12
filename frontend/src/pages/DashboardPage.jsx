@@ -1,4 +1,6 @@
 import { Button, Card, Col, Flex, Progress, Row, Statistic, Typography } from 'antd'
+import { useNavigate } from 'react-router'
+import { paths } from '../app/paths'
 
 const weeklyPractice = [
   { label: 'Mon', percent: 65 },
@@ -14,11 +16,12 @@ const skills = [
   { label: 'Confidence', percent: 64 },
 ]
 
-export default function DashboardPage({ onOpenSessions }) {
+export default function DashboardPage() {
+  const navigate = useNavigate()
   return <Flex vertical gap="large" className="page-content">
     <Flex vertical gap="small">
       <Typography.Title level={2} className="page-title">Dashboard</Typography.Title>
-      <Typography.Text type="secondary">A quick view of your English practice.</Typography.Text>
+      <Typography.Text type="secondary">A quick view of your English practice. These overview numbers are demo data.</Typography.Text>
     </Flex>
 
     <Row gutter={[16, 16]}>
@@ -50,7 +53,7 @@ export default function DashboardPage({ onOpenSessions }) {
       </Col>
     </Row>
 
-    <Card title="Next step" extra={<Button type="link" onClick={onOpenSessions}>Open sessions</Button>}>
+    <Card title="Next step" extra={<Button type="link" onClick={() => navigate(paths.sessions)}>Open sessions</Button>}>
       <Typography.Text type="secondary">Start a short conversation with Mira to keep practicing.</Typography.Text>
     </Card>
   </Flex>

@@ -16,7 +16,8 @@
     "antd": "^6.6.5",
     "onnxruntime-web": "1.22.0",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "react-dom": "^19.2.8",
+    "react-router": "^8.4.0"
   },
   "devDependencies": {
     "@types/react": "^19.2.18",

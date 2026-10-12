@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Button, Flex, Input, Spin, Typography, App as AntApp } from 'antd'
-import useVoiceChat from '../useVoiceChat'
+import { AudioMutedOutlined, AudioOutlined } from '@ant-design/icons'
+import { Alert, Button, Flex, Input, Progress, Spin, Typography, App as AntApp } from 'antd'
+import useVoiceChat from '../../features/voice/useVoiceChat'
+import { useCreateSession } from '../../features/sessions/useCreateSession'
 import ChatMessage from './ChatMessage'
 
 const statusLabels = {
@@ -10,11 +12,14 @@ const statusLabels = {
   thinking: 'Mira is thinking…',
   speaking: 'Mira is replying… microphone detection is paused.',
   resuming: 'Mira finished. Resuming microphone detection…',
+  confirming: 'I heard you. Speak again to continue, or wait to send.',
+  muted: 'Microphone muted. Unmute it when you are ready to speak.',
 }
 
-export default function PracticePage({ onBack }) {
+export default function PracticeChat({ onBack, sessionId }) {
   const { message } = AntApp.useApp()
-  const chat = useVoiceChat(message)
+  const chat = useVoiceChat(message, sessionId)
+  const { creating: creatingSession, error: sessionError, startNewSession } = useCreateSession()
   const [draft, setDraft] = useState('')
   const bottomRef = useRef(null)
   const unavailable = chat.busy || chat.recording || chat.voiceStarting || chat.connection === 'connecting'
@@ -28,8 +33,7 @@ export default function PracticePage({ onBack }) {
   }
 
   function newConversation() {
-    chat.reset()
-    setDraft('')
+    void startNewSession(chat.reset)
   }
 
   return <Flex vertical className="practice-page">
@@ -46,7 +50,7 @@ export default function PracticePage({ onBack }) {
       </Flex>
 
       <Flex vertical gap="middle" className="chat-composer">
-        {chat.error && <Alert type="error" showIcon title={chat.error} />}
+        {(sessionError || chat.error) && <Alert type="error" showIcon title={sessionError || chat.error} />}
         <Flex align="center" gap="small" role="status" aria-live="polite">
           {(chat.busy || chat.voiceStarting || chat.connection === 'connecting') && <Spin size="small" />}
           <Typography.Text type="secondary">
@@ -55,6 +59,14 @@ export default function PracticePage({ onBack }) {
               : statusLabels[chat.status] || statusLabels.ready}
           </Typography.Text>
         </Flex>
+        {chat.silenceCountdown > 0 && <Flex vertical gap="small" className="speech-confirmation" role="status" aria-live="polite">
+          <Flex justify="space-between" align="center" gap="middle">
+            <Typography.Text>I heard you. Sending in {Math.ceil(chat.silenceCountdown / 1000)}s.</Typography.Text>
+            <Button size="small" onClick={chat.cancelPendingSpeech}>Cancel send</Button>
+          </Flex>
+          <Progress percent={chat.silenceProgress} showInfo={false} />
+          <Typography.Text type="secondary">Speak again to continue this turn.</Typography.Text>
+        </Flex>}
         <Input.TextArea
           value={draft}
           onChange={event => setDraft(event.target.value)}
@@ -71,8 +83,13 @@ export default function PracticePage({ onBack }) {
           }}
         />
         <Flex justify="space-between" align="center" gap="middle" wrap>
-          <Button type="text" onClick={newConversation}>New conversation</Button>
+          <Button type="text" loading={creatingSession} onClick={newConversation}>New conversation</Button>
           <Flex gap="small">
+            {chat.recording && <Button
+              icon={chat.muted ? <AudioOutlined /> : <AudioMutedOutlined />}
+              onClick={chat.toggleMute}
+              aria-label={chat.muted ? 'Unmute microphone' : 'Mute microphone'}
+            >{chat.muted ? 'Unmute' : 'Mute'}</Button>}
             <Button
               danger={chat.recording || chat.voiceStarting}
               disabled={!chat.recording && !chat.voiceStarting && (chat.busy || chat.connection === 'connecting')}

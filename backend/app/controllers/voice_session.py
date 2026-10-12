@@ -176,6 +176,15 @@ class VoiceSession:
                 self.conversations.restore(snapshot.history)
                 self._database_session_id = snapshot.database_session_id or self.session_id
                 restored = True
+        if not restored and payload.get("database_session_id") is not None:
+            database_session_id = payload.get("database_session_id")
+            try:
+                self._database_session_id = str(uuid.UUID(database_session_id))
+            except (AttributeError, ValueError, TypeError):
+                await self._send_session_error(
+                    "database_session_id", "database_session_id must be a valid UUID.", close=False
+                )
+                return
         input_config = payload.get("input") if isinstance(payload.get("input"), dict) else {}
         encoding = input_config.get("encoding") or "pcm_s16le"
         sample_rate = input_config.get("sample_rate")
@@ -190,7 +199,11 @@ class VoiceSession:
             return
         if self._persistence is not None:
             try:
-                await self._persistence.start(uuid.UUID(self._database_session_id))
+                saved_history = await self._persistence.start(
+                    uuid.UUID(self._database_session_id), history_limit=settings.LLM_MAX_HISTORY)
+                if not restored and saved_history:
+                    self.conversations.restore(saved_history)
+                    restored = True
             except PersistenceError as error:
                 await self._send_session_error("database", str(error), close=True)
                 return
@@ -203,6 +216,7 @@ class VoiceSession:
             protocol.event(
                 "session.ready",
                 session_id=self.session_id,
+                database_session_id=self._database_session_id,
                 resume_token=self.resume_token,
                 input={"encoding": "pcm_s16le", "sample_rate": self._input_sample_rate},
                 output={"encoding": "pcm_s16le", "sample_rate": tts.sample_rate, "channels": 1},

@@ -1,6 +1,7 @@
 import { App as AntApp, ConfigProvider } from 'antd'
-import AppShell from './components/AppShell'
+import { RouterProvider } from 'react-router/dom'
+import { router } from './app/router'
 
 export default function App() {
-  return <ConfigProvider><AntApp><AppShell /></AntApp></ConfigProvider>
+  return <ConfigProvider><AntApp><RouterProvider router={router} /></AntApp></ConfigProvider>
 }

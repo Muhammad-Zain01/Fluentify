@@ -1,6 +1,6 @@
 # Fluent — English conversation POC
 
-A minimal React + Ant Design chat with text messages, hands-free voice input, reply status, automatic streamed voice playback, and replay. Voice replies are always enabled. Conversation history is kept only for the current session. Frontend UI conventions are documented in [AGENTS.md](../AGENTS.md).
+A React + Ant Design app with routed dashboard, sessions, and conversation pages, hands-free voice input, automatic streamed voice playback, and replay. Voice replies are always enabled. Sessions and text messages are stored by the backend in PostgreSQL; replay audio remains browser-session-only. Frontend UI conventions are documented in [AGENTS.md](../AGENTS.md).
 
 The main tutor instructions live in [backend/prompt.md](../backend/prompt.md). The LLM service reads this file for every reply, so prompt edits apply to the next request. Responses have no prompt-imposed sentence or word limit; ask for a detailed explanation or story to test longer streamed speech.
 
@@ -12,11 +12,11 @@ Then:
 
 ```sh
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-Open http://localhost:5173. The frontend connects when you send a message or click “Start conversation”. Allow microphone access once, then speak naturally. Silero VAD v5 detects speech in the browser and sends each utterance automatically after about 1.2 seconds of silence. Listening stays active while Mira thinks. During Mira’s voice reply and replay, speech detection pauses so the speakers cannot become a user message. After playback drains, detection resumes automatically following a 500 ms echo delay plus any reported device output latency. Speak after the status returns to “Listening”; voice interruption during playback is disabled. Click “End conversation” to release the microphone and stop any pending reply. Pause at least once every two minutes; longer uninterrupted speech ends voice capture with a visible message. Enter sends text; Shift + Enter inserts a new line. “New conversation” clears the UI and starts a fresh backend conversation.
+Open http://localhost:5173 and create or open an active session. The frontend connects when you send a message or click “Start conversation”. Allow microphone access once, then speak naturally. Silero VAD v5 detects speech in the browser after about 1.2 seconds of silence, followed by the existing 2-second confirmation countdown. Speak again to continue the utterance or use “Cancel send”. During Mira’s voice reply and replay, speech detection pauses so speakers cannot become a user message. After playback drains, detection resumes automatically following a 500 ms echo delay plus reported device output latency. Speak after the status returns to “Listening”; voice interruption during playback is disabled. The microphone mute control affects input only, not voice replies. Click “End conversation” to release the microphone and stop any pending reply. Pause at least once every two minutes; longer uninterrupted speech ends voice capture with a visible message. Enter sends text; Shift + Enter inserts a new line. “New conversation” starts a fresh database-backed conversation and clears the chat only after creation succeeds.
 
 Microphone access needs localhost or HTTPS and browser permission. Voice replies play automatically when the browser permits it; use “Play reply” to listen again or if autoplay is blocked.
 
@@ -25,6 +25,31 @@ To use another backend, put this in `frontend/.env.local`:
 ```env
 VITE_API_URL=http://localhost:8000
 ```
+
+## Routing and source structure
+
+Routes use React Router's data router. `/` redirects to `/dashboard`; `/sessions` loads recent sessions; `/sessions/:sessionId` opens an existing conversation. Unknown pages and invalid session IDs show a 404 page. Route errors offer a retry while keeping navigation available. Session creation is an explicit button action, never a route loader side effect.
+
+```text
+src/
+  app/                 Route configuration and shared URL helpers
+  layouts/             Shared navigation and route outlet
+  pages/               Lazy-loaded route screens and error pages
+  components/chat/     Chat presentation and message components
+  features/sessions/   Session API, loaders, and creation hook
+  features/voice/      Voice hook, protocol, playback, and speech detection
+  lib/                 Shared HTTP client and backend URL
+```
+
+Add future routes to `src/app/router.jsx`, URLs to `src/app/paths.js`, and page components to `src/pages/`. Keep feature behavior under `src/features/` and reusable presentation under `src/components/`; no global state library is needed for this structure.
+
+Navigating away releases microphones, sockets, playback, and pending requests without completing the database session. New conversation explicitly resets the old session after successful creation. Sending a message or starting voice connects and restores the backend's bounded recent history. Existing messages are not duplicated on reconnect. Audio replay cannot survive a page reload because audio is not stored by the backend. The existing voice handshake validates database existence/status; malformed route IDs are rejected immediately. Completed-session transcript browsing is not implemented by the existing API/UI. Dashboard metrics remain explicitly labelled demo data.
+
+### Production hosting
+
+Run `npm run build` and serve `dist/`. With browser-history routing, the production host must fall back to `index.html` for frontend routes such as `/sessions/<uuid>`; do not rewrite API requests or missing static assets. Vite dev/preview already provide SPA fallback. For a subdirectory deployment, configure both Vite's `base` and the router's `basename`; the default deployment is at `/`.
+
+Run `npm audit` before a public deployment. Verification found 8 advisories (2 moderate, 6 high) in the existing build-tool dependency chains, including Tailwind and the static-copy plugin. Suggested forced fixes include breaking upgrades/downgrades; these are not applied as part of a routing refactor. The build also reports a large shared dependency chunk, although page and speech-model loading are split on demand.
 
 ## API contract
 
@@ -42,7 +67,7 @@ npm run build
 
 ## Voice detection and interruption
 
-`src/voiceDetector.js` lazy-loads `@ricky0123/vad-web` and ONNX Runtime when a voice conversation starts. Vite serves and copies the Silero v5 model, worklet, and matching WASM/MJS files under `/vad/`; there is no runtime CDN dependency. WASM uses one thread and does not require cross-origin isolation. This local model detects speech only; speech synthesis uses Kokoro-FastAPI.
+`src/features/voice/voiceDetector.js` lazy-loads `@ricky0123/vad-web` and ONNX Runtime when a voice conversation starts. Vite serves and copies the Silero v5 model, worklet, and matching WASM/MJS files under `/vad/`; there is no runtime CDN dependency. WASM uses one thread and does not require cross-origin isolation. This local model detects speech only; speech synthesis uses Kokoro-FastAPI.
 
 Detection uses speech probability thresholds of 0.5/0.35, 400 ms of confirmed speech, 300 ms of leading audio, and 1,200 ms of silence before submitting. Short detections are discarded. These values are in `voiceDetector.js` and can be tuned for your microphone and speaking pace. Echo cancellation, noise suppression, and automatic gain control are requested from the browser. VAD cannot identify the speaker or decide whether a thought is complete. Browser echo cancellation alone is insufficient to prevent speaker feedback, so playback suppression is enforced even if echo cancellation is available.
 

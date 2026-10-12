@@ -34,6 +34,7 @@ class ConversationPersistenceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_voice_lifecycle_persists_and_preserves_id_on_resume(self):
         persistence = Mock(spec=SessionPersistence)
+        persistence.start.return_value = []
         writer = Mock()
         writer.send_control = AsyncMock()
         writer.drain = AsyncMock()
@@ -73,6 +74,27 @@ class ConversationPersistenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(second.history, [])
         await second._commit_user("A new conversation")
         self.assertEqual(persistence.append_message.await_count, 3)
+
+    async def test_database_history_is_recovered_without_a_resume_snapshot(self):
+        persistence = Mock(spec=SessionPersistence)
+        persistence.start.return_value = [{"role": "user", "content": "Earlier message"}]
+        writer = Mock()
+        writer.send_control = AsyncMock()
+        writer.drain = AsyncMock()
+        identity = uuid4()
+        session = VoiceSession(session_id=str(uuid4()), writer=writer, deps=Mock(),
+                               close_socket=AsyncMock(), persistence=persistence)
+        session._turns = Mock()
+        session._turns.ensure_tts = AsyncMock(return_value=Mock(sample_rate=24000))
+        session._turns.cancel = AsyncMock()
+        self.addAsyncCleanup(session.on_disconnect)
+        await session.handle_event({"type": "session.start", "protocol_version": 1,
+                                    "database_session_id": str(identity)})
+        self.assertEqual(session.history, persistence.start.return_value)
+        self.assertEqual(session._database_session_id, str(identity))
+        ready = writer.send_control.call_args.args[0]
+        self.assertTrue(ready["restored"])
+        self.assertEqual(ready["history"], [{"role": "user", "text": "Earlier message"}])
 
     async def test_database_failure_is_reported_without_generating_reply(self):
         persistence = Mock(spec=SessionPersistence)
@@ -139,6 +161,8 @@ class PostgresPersistenceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([item.content for item in messages], ["Hello", "Hi", "How are you?"])
         await self.persistence.complete(self.identity)
         with self.assertRaises(PersistenceError):
+            await self.persistence.start(self.identity)
+        with self.assertRaises(PersistenceError):
             await self.persistence.append_message(self.identity, "user", "Too late")
         async with self.factory() as session:
             saved = await session.get(Session, self.identity)
@@ -182,6 +206,18 @@ class PostgresPersistenceTests(unittest.IsolatedAsyncioTestCase):
             count = await session.scalar(select(func.count()).select_from(Message).where(
                 Message.session_id == self.identity))
             self.assertEqual(count, 5)
+        recovered = await self.persistence.start(self.identity, history_limit=2)
+        self.assertEqual([message["content"] for message in recovered], ["3", "4"])
+
+    async def test_create_and_list_session_message_count(self):
+        record = await self.persistence.create_session("Fixture session")
+        self.assertEqual(record["status"], "active")
+        self.assertEqual(record["message_count"], 0)
+        await self.persistence.append_message(record["id"], "user", "Fixture message")
+        records = await self.persistence.list_sessions()
+        saved = next(item for item in records if item["id"] == record["id"])
+        self.assertEqual(saved["title"], "Fixture session")
+        self.assertEqual(saved["message_count"], 1)
 
     async def test_real_voice_turn_and_reconnect_preserve_stored_messages(self):
         from types import SimpleNamespace

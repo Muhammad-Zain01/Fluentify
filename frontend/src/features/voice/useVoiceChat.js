@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { PcmPlayer } from './pcmPlayer'
 import { createVoiceDetector } from './voiceDetector'
 import { PROTOCOL_VERSION, decodeReply, encodeRecording, pcmWav, speechWav } from './voiceProtocol'
+import { API_URL } from '../../lib/apiClient'
 
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
 const WS_URL = `${API_URL.replace(/^http/, 'ws')}/api/voice/ws`
 const ECHO_TAIL_MS = 500
+const SILENCE_CONFIRMATION_MS = 2000
 
-export default function useVoiceChat(notify) {
+export default function useVoiceChat(notify, databaseSessionId) {
   const [messages, setMessages] = useState([])
   const [connection, setConnection] = useState('disconnected')
   const [status, setStatus] = useState('ready')
@@ -36,7 +37,14 @@ export default function useVoiceChat(notify) {
   const echoBlockedRef = useRef(false)
   const echoTimerRef = useRef(null)
   const echoEpochRef = useRef(0)
+  const silenceTimerRef = useRef(null)
+  const silenceTickerRef = useRef(null)
+  const pendingSpeechRef = useRef(null)
+  const submittingSpeechRef = useRef(false)
+  const mutedRef = useRef(false)
   const [voiceStarting, setVoiceStarting] = useState(false)
+  const [silenceCountdown, setSilenceCountdown] = useState(0)
+  const [muted, setMuted] = useState(false)
   const startingRef = useRef(false)
 
   function emit(type, fields = {}) {
@@ -92,10 +100,10 @@ export default function useVoiceChat(notify) {
     echoTimerRef.current = setTimeout(async () => {
       const detector = detectorRef.current
       try {
-        if (detector && voiceActiveRef.current) await detector.setSuppressed(false)
+        if (detector && voiceActiveRef.current) await detector.setSuppressed(mutedRef.current)
         if (epoch !== echoEpochRef.current || outputActiveRef.current) return
         echoBlockedRef.current = false
-        if (voiceActiveRef.current && !busyRef.current) setStatus('listening')
+        if (voiceActiveRef.current && !busyRef.current) setStatus(mutedRef.current ? 'muted' : 'listening')
       } catch (error) { detectorFailure(detector, error) }
     }, ECHO_TAIL_MS + deviceDelay)
   }
@@ -114,7 +122,7 @@ export default function useVoiceChat(notify) {
       setMessages(current => current.map(item => item.id === turn.id ? { ...item, incomplete: true } : item))
     }
     busyRef.current = false
-    setStatus(voiceActiveRef.current ? (echoBlockedRef.current ? 'resuming' : 'listening') : 'ready')
+    setStatus(voiceActiveRef.current ? (mutedRef.current ? 'muted' : echoBlockedRef.current ? 'resuming' : 'listening') : 'ready')
   }
 
   function interruptReply() {
@@ -135,8 +143,82 @@ export default function useVoiceChat(notify) {
   function finish(turn) {
     if (activeRef.current !== turn || !turn.serverDone || !turn.playbackDone) return
     busyRef.current = false
-    setStatus(voiceActiveRef.current ? (echoBlockedRef.current ? 'resuming' : 'listening') : 'ready')
+    setStatus(voiceActiveRef.current ? (mutedRef.current ? 'muted' : echoBlockedRef.current ? 'resuming' : 'listening') : 'ready')
     setPlayingId(null)
+  }
+
+  function clearSilenceConfirmation() {
+    clearTimeout(silenceTimerRef.current)
+    clearInterval(silenceTickerRef.current)
+    silenceTimerRef.current = null
+    silenceTickerRef.current = null
+    pendingSpeechRef.current = null
+    setSilenceCountdown(0)
+  }
+
+  function cancelPendingSpeech() {
+    clearSilenceConfirmation()
+    inputRef.current = null
+    if (voiceActiveRef.current && !mutedRef.current && !busyRef.current && !echoBlockedRef.current) setStatus('listening')
+  }
+
+  async function setInputMuted(value) {
+    mutedRef.current = value
+    setMuted(value)
+    const detector = detectorRef.current
+    if (detector) await detector.setSuppressed(value || echoBlockedRef.current)
+    if (voiceActiveRef.current && !busyRef.current) {
+      setStatus(value ? 'muted' : echoBlockedRef.current ? 'speaking' : 'listening')
+    }
+  }
+
+  function toggleMute() {
+    if (!voiceActiveRef.current) return
+    void setInputMuted(!mutedRef.current).catch(error => fail(error.message || 'The microphone could not be muted.'))
+  }
+
+  function queueSpeechForConfirmation(samples, socket, isCurrent) {
+    clearSilenceConfirmation()
+    const captureId = crypto.randomUUID()
+    pendingSpeechRef.current = { samples, captureId, socket, isCurrent }
+    const startedAt = performance.now()
+    const updateCountdown = () => {
+      const remaining = Math.max(0, SILENCE_CONFIRMATION_MS - (performance.now() - startedAt))
+      setSilenceCountdown(remaining)
+      if (remaining <= 0) clearInterval(silenceTickerRef.current)
+    }
+    updateCountdown()
+    setStatus('confirming')
+    silenceTickerRef.current = setInterval(updateCountdown, 50)
+    silenceTimerRef.current = setTimeout(() => {
+      const pending = pendingSpeechRef.current
+      clearSilenceConfirmation()
+      if (pending) void sendPendingSpeech(pending)
+    }, SILENCE_CONFIRMATION_MS)
+  }
+
+  async function sendPendingSpeech({ samples, captureId, socket, isCurrent }) {
+    if (!isCurrent() || mutedRef.current || socket.readyState !== WebSocket.OPEN) return
+    submittingSpeechRef.current = true
+    busyRef.current = true
+    setStatus('transcribing')
+    try {
+      const data = await speechWav(samples).arrayBuffer()
+      if (!isCurrent() || mutedRef.current || socket.readyState !== WebSocket.OPEN) {
+        submittingSpeechRef.current = false
+        busyRef.current = false
+        if (isCurrent()) setStatus(mutedRef.current ? 'muted' : 'listening')
+        return
+      }
+      inputRef.current = captureId
+      emit('capture.start', { capture_id: captureId, mode: 'batch', mime_type: 'audio/wav' })
+      socket.send(encodeRecording(captureId, data))
+      submittingSpeechRef.current = false
+      await setInputMuted(true)
+    } catch (sendError) {
+      submittingSpeechRef.current = false
+      if (isCurrent()) fail(sendError.message || 'Your speech could not be sent. Please try again.')
+    }
   }
 
   function ensurePlayer(turn) {
@@ -202,7 +284,7 @@ export default function useVoiceChat(notify) {
     if (payload.type === 'status') {
       if (payload.capture_id && payload.capture_id !== inputRef.current) return
       if (payload.message) fail(payload.message)
-      else if (!echoBlockedRef.current && !userSpeakingRef.current && (!busyRef.current || !['ready', 'listening'].includes(payload.state))) {
+      else if (!mutedRef.current && !echoBlockedRef.current && !userSpeakingRef.current && (!busyRef.current || !['ready', 'listening'].includes(payload.state))) {
         setStatus(payload.state === 'ready' && voiceActiveRef.current ? 'listening' : payload.state)
       }
     } else if (payload.type === 'transcript.final') {
@@ -273,6 +355,7 @@ export default function useVoiceChat(notify) {
       }, 15000)
       socket.onopen = () => {
         socket.send(JSON.stringify({ type: 'session.start', protocol_version: PROTOCOL_VERSION, resume_token: resumeRef.current,
+          ...(databaseSessionId ? { database_session_id: databaseSessionId } : {}),
           input: { encoding: 'pcm_s16le', sample_rate: 16000 } }))
       }
       socket.onmessage = event => {
@@ -290,6 +373,11 @@ export default function useVoiceChat(notify) {
             sessionRef.current = payload
             resumeRef.current = payload.resume_token
             connectingRef.current = null
+            if (Array.isArray(payload.history)) {
+              setMessages(current => current.length ? current : payload.history.map(item => ({
+                id: crypto.randomUUID(), role: item.role, text: item.text,
+              })))
+            }
             setConnection('connected')
             resolve(socket)
             return
@@ -351,6 +439,10 @@ export default function useVoiceChat(notify) {
     echoEpochRef.current += 1
     echoBlockedRef.current = false
     outputActiveRef.current = false
+    clearSilenceConfirmation()
+    submittingSpeechRef.current = false
+    mutedRef.current = false
+    setMuted(false)
     clearInterval(heartbeatRef.current)
     heartbeatRef.current = null
     const detector = detectorRef.current
@@ -403,9 +495,15 @@ export default function useVoiceChat(notify) {
       let candidateSpeech = false
       detector = await createVoiceDetector({
         stream, audioContext: contextRef.current,
-        onSpeechStart: () => { if (current() && !echoBlockedRef.current) { candidateSpeech = true; speechSamples = 0 } },
+        onSpeechStart: () => {
+          if (current() && !echoBlockedRef.current && !mutedRef.current && !submittingSpeechRef.current) {
+            cancelPendingSpeech()
+            candidateSpeech = true
+            speechSamples = 0
+          }
+        },
         onSpeechRealStart: () => {
-          if (!current() || echoBlockedRef.current) return
+          if (!current() || echoBlockedRef.current || mutedRef.current || submittingSpeechRef.current) return
           userSpeakingRef.current = true
           interruptReply()
           setError('')
@@ -413,7 +511,7 @@ export default function useVoiceChat(notify) {
         },
         onVADMisfire: () => { candidateSpeech = false },
         onFrameProcessed: (_probabilities, frame) => {
-          if (!current() || echoBlockedRef.current || !candidateSpeech) return
+          if (!current() || echoBlockedRef.current || mutedRef.current || !candidateSpeech) return
           speechSamples += frame.length
           if (speechSamples >= 16000 * 120) {
             stopConversation()
@@ -422,19 +520,9 @@ export default function useVoiceChat(notify) {
         },
         onSpeechEnd: async samples => {
           candidateSpeech = false
-          if (!current() || echoBlockedRef.current || !userSpeakingRef.current) return
+          if (!current() || echoBlockedRef.current || mutedRef.current || submittingSpeechRef.current || !userSpeakingRef.current) return
           userSpeakingRef.current = false
-          const captureId = crypto.randomUUID()
-          inputRef.current = captureId
-          busyRef.current = true
-          setStatus('transcribing')
-          try {
-            const data = await speechWav(samples).arrayBuffer()
-            if (!current() || inputRef.current !== captureId) return
-            if (socket.readyState !== WebSocket.OPEN) throw new Error('The voice API disconnected before your speech could be sent.')
-            emit('capture.start', { capture_id: captureId, mode: 'batch', mime_type: 'audio/wav' })
-            socket.send(encodeRecording(captureId, data))
-          } catch (sendError) { if (current()) fail(sendError.message || 'Your speech could not be sent. Please try again.') }
+          queueSpeechForConfirmation(samples, socket, current)
         },
       })
       if (!current() || socket.readyState !== WebSocket.OPEN) {
@@ -443,7 +531,7 @@ export default function useVoiceChat(notify) {
         return
       }
       detectorRef.current = detector
-      if (echoBlockedRef.current) await detector.setSuppressed(true)
+      if (echoBlockedRef.current || mutedRef.current) await detector.setSuppressed(true)
       if (!current()) { await detector.destroy(); return }
       voiceActiveRef.current = true
       setRecording(true)
@@ -469,7 +557,7 @@ export default function useVoiceChat(notify) {
     if (busyRef.current || startingRef.current) return
     if (audioRef.current?.replyId === item.id) {
       stopPlayback()
-      setStatus(voiceActiveRef.current ? 'resuming' : 'ready')
+      setStatus(voiceActiveRef.current ? (mutedRef.current ? 'muted' : 'resuming') : 'ready')
       return
     }
     stopPlayback()
@@ -485,20 +573,19 @@ export default function useVoiceChat(notify) {
       audioRef.current = null
       releasePlaybackGate()
       setPlayingId(null)
-      setStatus(voiceActiveRef.current ? 'resuming' : 'ready')
+      setStatus(voiceActiveRef.current ? (mutedRef.current ? 'muted' : 'resuming') : 'ready')
     }
     audio.onerror = () => {
       if (audioRef.current !== audio) return
       stopPlayback()
-      setStatus(voiceActiveRef.current ? 'resuming' : 'ready')
+      setStatus(voiceActiveRef.current ? (mutedRef.current ? 'muted' : 'resuming') : 'ready')
       notify.warning('Could not play the audio. You can still read the reply.')
     }
     audio.play().catch(() => audio.onerror?.())
   }
 
-  function reset() {
+  function disconnect() {
     generationRef.current += 1
-    emit('session.reset')
     const socket = socketRef.current
     socketRef.current = null
     connectingRef.current = null
@@ -519,9 +606,16 @@ export default function useVoiceChat(notify) {
     setStatus('ready')
   }
 
-  useEffect(() => () => { reset() }, [])
+  function reset() {
+    emit('session.reset')
+    disconnect()
+  }
+
+  // Leaving a route releases browser resources, not the durable conversation.
+  useEffect(() => () => { disconnect() }, [])
 
   return { messages, connection, status, recording, voiceStarting, error, playingId,
-    sendText, startConversation, stopConversation, replay, reset,
+    silenceCountdown, silenceProgress: Math.max(0, Math.min(100, ((SILENCE_CONFIRMATION_MS - silenceCountdown) / SILENCE_CONFIRMATION_MS) * 100)),
+    muted, sendText, startConversation, stopConversation, toggleMute, cancelPendingSpeech, replay, reset,
     busy: busyRef.current }
 }
