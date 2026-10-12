@@ -5,7 +5,12 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime, timezone
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 from typing import Any
+
+LOG_DIR = Path(__file__).resolve().parents[2] / "logs"
+LOG_FILE = LOG_DIR / "voice.log"
 
 
 class AppLogger:
@@ -15,21 +20,32 @@ class AppLogger:
     def configure(self) -> None:
         """Configure the one application logger without adding duplicate handlers."""
         self._logger.setLevel(logging.INFO)
-        if not any(getattr(handler, "_voice_handler", False) for handler in self._logger.handlers):
+        if not any(getattr(handler, "_voice_stream_handler", False) for handler in self._logger.handlers):
             handler = logging.StreamHandler()
             handler.setFormatter(logging.Formatter("%(message)s"))
-            handler._voice_handler = True
+            handler._voice_stream_handler = True
+            self._logger.addHandler(handler)
+        if not any(getattr(handler, "_voice_file_handler", False) for handler in self._logger.handlers):
+            LOG_DIR.mkdir(parents=True, exist_ok=True)
+            handler = RotatingFileHandler(
+                LOG_FILE,
+                maxBytes=10 * 1024 * 1024,
+                backupCount=5,
+                encoding="utf-8",
+            )
+            handler.setFormatter(logging.Formatter("%(message)s"))
+            handler._voice_file_handler = True
             self._logger.addHandler(handler)
         self._logger.propagate = False
 
     def event(self, event: str, *, level: int = logging.INFO, **fields: Any) -> None:
         self._logger.log(level, json.dumps(self._payload(event, fields), default=str))
 
-    @staticmethod
-    def _payload(event: str, fields: dict[str, Any]) -> dict[str, Any]:
+    def _payload(self, event: str, fields: dict[str, Any]) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "event": event,
+            "logger": self._logger.name,
         }
         for key, value in fields.items():
             if value is not None:
