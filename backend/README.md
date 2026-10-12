@@ -72,6 +72,36 @@ phrase-sized requests in order and forwards PCM chunks while later LLM text is
 still being generated. Its model stays warm in the long-running Kokoro service,
 not in each websocket or phrase request.
 
+## PostgreSQL and migrations
+
+Install the backend requirements and configure `DATABASE_URL` in the ignored
+`backend/.env` file using the format documented in `.env.example`. The local
+database is `english_learning_app`. Never put the real URL in `alembic.ini`.
+
+`app.lib.database` owns one async SQLAlchemy engine and session factory.
+HTTP endpoints can use `Depends(get_db)` for a session that closes after the
+request; commit changes explicitly. WebSocket handlers should instead open a
+`session_factory()` context for each database operation. The FastAPI lifespan
+disposes the engine on shutdown, and `/health` checks PostgreSQL with `SELECT 1`
+(returning 503 if it is unavailable).
+
+Run these commands from `backend/`:
+
+```sh
+# Check the current migration revision without changing application schema:
+.venv/bin/python -m alembic current
+
+# After defining models and importing them in alembic/env.py:
+.venv/bin/python -m alembic revision --autogenerate -m "Describe schema change"
+
+# Review the generated migration before applying it:
+.venv/bin/python -m alembic upgrade head
+```
+
+Alembic loads the same `DATABASE_URL` as the application. There are no application
+tables or initial migrations yet; schema changes must use migrations rather than
+`create_all()`.
+
 ## Events and transport ownership
 
 - `OpenRouterLlm.stream_chat()` yields typed text/tool/completion events. It is

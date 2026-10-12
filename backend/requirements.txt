@@ -9,3 +9,6 @@ av<19
 numpy
 websockets>=17,<18
 pytest
+SQLAlchemy[asyncio]>=2.0,<2.1
+asyncpg>=0.30,<1
+alembic>=1.16,<2
