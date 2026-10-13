@@ -32,7 +32,7 @@ test('session paths validate UUIDs and safely encode route parameters', () => {
 })
 
 test('session loader forwards navigation cancellation; practice route never creates or lists sessions', async () => {
-  const context = vm.createContext({ Response })
+  const context = vm.createContext({ Response, URL })
   const calls = []
   const api = exportsModule({ listSessions: async options => { calls.push(options); return [] } }, context)
   const routePaths = exportsModule({ isSessionId }, context)
@@ -43,6 +43,17 @@ test('session loader forwards navigation cancellation; practice route never crea
   assert.equal(loaders.practiceLoader({ params: { sessionId } }).id, sessionId)
   assert.equal(calls.length, 1)
   assert.throws(() => loaders.practiceLoader({ params: { sessionId: 'invalid' } }), error => error.status === 404)
+  const overview = await loaders.overviewLoader({ request })
+  assert.equal(overview.sessions.length, 0)
+  assert.equal(Number.isNaN(Date.parse(overview.asOf)), false)
+  const shouldReload = (current, next) => loaders.shouldRevalidateSessions({
+    currentUrl: new URL(current, 'http://localhost'), nextUrl: new URL(next, 'http://localhost'), defaultShouldRevalidate: true,
+  })
+  assert.equal(shouldReload('/sessions', '/sessions?q=travel'), false)
+  assert.equal(shouldReload('/sessions?q=travel', '/sessions'), false)
+  assert.equal(shouldReload('/dashboard', '/sessions?q=travel'), true)
+  assert.equal(shouldReload('/sessions?q=travel', '/sessions?q=travel'), true)
+  assert.equal(shouldReload('/sessions?q=travel', '/sessions?q=travel&page=2'), true)
 })
 
 async function loadCreateHook(createSession) {

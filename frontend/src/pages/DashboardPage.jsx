@@ -1,60 +1,44 @@
-import { Button, Card, Col, Flex, Progress, Row, Statistic, Typography } from 'antd'
-import { useNavigate } from 'react-router'
+import { CalendarOutlined, PlusOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Flex, Skeleton, Tag, Typography, theme } from 'antd'
+import { lazy, Suspense } from 'react'
+import { Link, useLoaderData } from 'react-router'
 import { paths } from '../app/paths'
+import PageHeader from '../components/overview/PageHeader'
+import SessionMetrics from '../components/overview/SessionMetrics'
+import SessionsTable from '../components/overview/SessionsTable'
+import { summarizeSessions, weeklyActivity } from '../features/sessions/presentation'
+import { useCreateSession } from '../features/sessions/useCreateSession'
+import { chartDimensions } from '../theme/designSystem'
 
-const weeklyPractice = [
-  { label: 'Mon', percent: 65 },
-  { label: 'Tue', percent: 42 },
-  { label: 'Wed', percent: 78 },
-  { label: 'Thu', percent: 30 },
-  { label: 'Fri', percent: 55 },
-]
-
-const skills = [
-  { label: 'Speaking', percent: 72 },
-  { label: 'Vocabulary', percent: 58 },
-  { label: 'Confidence', percent: 64 },
-]
+// Chart code is only downloaded on the dashboard, not sessions/chat routes.
+const PracticeCharts = lazy(() => import('../components/overview/PracticeCharts'))
 
 export default function DashboardPage() {
-  const navigate = useNavigate()
-  return <Flex vertical gap="large" className="page-content">
-    <Flex vertical gap="small">
-      <Typography.Title level={2} className="page-title">Dashboard</Typography.Title>
-      <Typography.Text type="secondary">A quick view of your English practice. These overview numbers are demo data.</Typography.Text>
-    </Flex>
+  const { sessions, asOf } = useLoaderData()
+  const { token } = theme.useToken()
+  const { creating, error, startNewSession } = useCreateSession()
+  const now = new Date(asOf)
+  const summary = summarizeSessions(sessions, now)
+  const activity = weeklyActivity(sessions, now)
 
-    <Row gutter={[16, 16]}>
-      <Col xs={24} sm={8}><Card><Statistic title="Practice sessions" value={12} /></Card></Col>
-      <Col xs={24} sm={8}><Card><Statistic title="Minutes practiced" value={186} suffix="min" /></Card></Col>
-      <Col xs={24} sm={8}><Card><Statistic title="Current streak" value={4} suffix="days" /></Card></Col>
-    </Row>
+  return <Flex vertical gap="middle" className="page-content overview-page">
+    <PageHeader title="Dashboard" description="Your English practice, one conversation at a time." action={<Tag icon={<CalendarOutlined />}>{now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</Tag>} />
+    <SessionMetrics summary={summary} />
+    <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Based on your latest {sessions.length} saved sessions (up to 50), not all-time totals.</Typography.Text>
+    {error && <Alert type="error" showIcon title={error} />}
 
-    <Row gutter={[16, 16]}>
-      <Col xs={24} lg={14}>
-        <Card title="Weekly practice">
-          <Flex vertical gap="middle">
-            {weeklyPractice.map(day => <Flex key={day.label} align="center" gap="middle">
-              <Typography.Text className="chart-label">{day.label}</Typography.Text>
-              <Progress percent={day.percent} showInfo={false} />
-            </Flex>)}
-          </Flex>
-        </Card>
-      </Col>
-      <Col xs={24} lg={10}>
-        <Card title="Skill overview">
-          <Flex vertical gap="middle">
-            {skills.map(skill => <Flex key={skill.label} vertical gap="small">
-              <Flex justify="space-between"><Typography.Text>{skill.label}</Typography.Text><Typography.Text type="secondary">{skill.percent}%</Typography.Text></Flex>
-              <Progress percent={skill.percent} showInfo={false} />
-            </Flex>)}
-          </Flex>
-        </Card>
-      </Col>
-    </Row>
+    <Suspense fallback={<Card style={{ minHeight: chartDimensions.loadingHeight }}><Skeleton active paragraph={{ rows: 3 }} /></Card>}>
+      <PracticeCharts activity={activity} summary={summary} />
+    </Suspense>
 
-    <Card title="Next step" extra={<Button type="link" onClick={() => navigate(paths.sessions)}>Open sessions</Button>}>
-      <Typography.Text type="secondary">Start a short conversation with Mira to keep practicing.</Typography.Text>
+    <Card title="Recent conversations" extra={<Link to={paths.sessions}>View all</Link>} styles={{ body: { padding: 0 }, title: { whiteSpace: 'normal', overflowWrap: 'anywhere' } }}>
+      <SessionsTable sessions={sessions.slice(0, 5)} compact />
+    </Card>
+    <Card variant="borderless" style={{ background: token.colorPrimaryBg }}>
+      <Flex justify="space-between" align="center" gap="large" wrap>
+        <Flex vertical gap="small"><Typography.Title level={4} className="page-title">A little practice goes a long way</Typography.Title><Typography.Text type="secondary">Start a conversation with Mira and make English part of your day.</Typography.Text></Flex>
+        <Button type="primary" size="large" icon={<PlusOutlined />} loading={creating} onClick={() => { void startNewSession() }}>New session</Button>
+      </Flex>
     </Card>
   </Flex>
 }

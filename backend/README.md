@@ -14,7 +14,7 @@ commands from `backend/` using the existing backend virtual environment:
 ```sh
 brew install uv # only if uv is not already installed
 .venv/bin/python scripts/kokoro_service.py setup
-.venv/bin/python scripts/start_voice_backend.py
+./start_backend.sh
 ```
 
 Setup pins Kokoro-FastAPI to `v0.8.2`, installs its English language dependencies
@@ -24,10 +24,18 @@ API and model code stay intact. The checkout,
 models, and caches live under the ignored `backend/.runtime/` directory.
 Apple Silicon uses MPS; other machines use CPU. The female voice is `af_heart`.
 
-The launcher waits for the speech service on port 8880 before starting the
-backend on port 8000. It reuses an already available speech service and stops
-only processes it started when you press Ctrl+C. Use `--port 8001` if you need
-a separate backend port. Setup is needed once; use the launcher on later runs.
+The combined launcher at `backend/start_backend.sh` waits for the speech service
+on port 8880 before starting the backend on port 8000. It reuses an already
+available speech service and stops only processes it started when you press
+Ctrl+C. Use `--port 8001` if you need a separate backend port. Setup is needed
+once; use the launcher on later runs:
+
+```sh
+./start_backend.sh
+```
+
+Run it from any directory with `backend/start_backend.sh`. The original
+project-root `./start_backend.sh` remains as a compatibility wrapper.
 The first model warm-up can take longer than subsequent starts.
 
 To manage speech separately:

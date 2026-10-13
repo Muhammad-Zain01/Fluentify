@@ -2,6 +2,8 @@ import { AppstoreOutlined, MessageOutlined } from '@ant-design/icons'
 import { Flex, Grid, Layout, Menu, Spin, Typography, theme } from 'antd'
 import { Link, Outlet, useLocation, useMatch, useNavigation } from 'react-router'
 import { paths } from '../app/paths'
+import OverviewLayout from './OverviewLayout'
+import PracticeLayout from './PracticeLayout'
 
 const navigationItems = [
   { key: paths.dashboard, icon: <AppstoreOutlined />, label: <Link to={paths.dashboard}>Dashboard</Link> },
@@ -17,17 +19,26 @@ export default function AppLayout() {
   const collapsed = Boolean(chatRoute) || screens.md === false
   const selected = pathname.startsWith(paths.sessions) ? paths.sessions : pathname
 
+  if (pathname === paths.dashboard || pathname === paths.sessions) {
+    return <OverviewLayout selected={selected} busy={navigation.state !== 'idle'}>
+      {navigation.state !== 'idle' && <Flex justify="center" className="route-loading" role="status" aria-label="Loading page"><Spin /></Flex>}
+      <Outlet />
+    </OverviewLayout>
+  }
+
+  if (chatRoute) return <PracticeLayout><Outlet /></PracticeLayout>
+
   return <Layout className="app-shell">
-    <Layout.Sider width={240} collapsed={collapsed} collapsedWidth={64} trigger={null} className="app-sider">
-      <Flex vertical gap="large" className="sider-inner">
+    {!(chatRoute && screens.sm === false) && <Layout.Sider width={240} collapsed={collapsed} collapsedWidth={64} trigger={null} className="app-sider">
+      <Flex vertical gap="large" className="sider-inner" style={collapsed ? { paddingInline: 0 } : undefined}>
         {!collapsed && <Typography.Title level={4} className="sider-brand">Mira English</Typography.Title>}
         <Menu mode="inline" selectedKeys={[selected]} items={navigationItems} />
       </Flex>
-    </Layout.Sider>
+    </Layout.Sider>}
     <Layout>
       <Layout.Content
         className={`app-content${chatRoute ? ' app-content-chat' : ''}`}
-        style={{ background: chatRoute ? token.colorBgContainer : token.colorBgLayout }}
+        style={{ background: token.colorBgLayout }}
         aria-busy={navigation.state !== 'idle'}
       >
         {navigation.state !== 'idle' && <Flex justify="center" className="route-loading" role="status" aria-label="Loading page"><Spin /></Flex>}
