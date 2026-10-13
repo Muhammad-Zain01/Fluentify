@@ -15,6 +15,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
   const [recording, setRecording] = useState(false)
   const [error, setError] = useState('')
   const [sessionLost, setSessionLost] = useState(false)
+  const [sessionPerformance, setSessionPerformance] = useState(null)
   const [playingId, setPlayingId] = useState(null)
   const socketRef = useRef(null)
   const connectingRef = useRef(null)
@@ -302,6 +303,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
       activeRef.current = turn
       busyRef.current = true
       setMessages(current => [...current, { id: turn.id, role: 'assistant', text: '', audio: [] }])
+    } else if (payload.type === 'performance.updated') {
+      setSessionPerformance(payload.performance ?? null)
     } else if (payload.type === 'session.error') {
       fail(payload.message || 'Could not start the voice session.')
     } else {
@@ -379,6 +382,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
                 id: crypto.randomUUID(), role: item.role, text: item.text,
               })))
             }
+            setSessionPerformance(payload.performance ?? null)
             setSessionLost(false)
             setConnection('connected')
             resolve(socket)
@@ -608,6 +612,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
     setMessages([])
     setError('')
     setSessionLost(false)
+    setSessionPerformance(null)
     setConnection('disconnected')
     setStatus('ready')
   }
@@ -630,7 +635,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [databaseSessionId])
 
-  return { messages, connection, status, recording, voiceStarting, error, sessionLost, playingId,
+  return { messages, connection, status, recording, voiceStarting, error, sessionLost, performance: sessionPerformance, playingId,
     silenceCountdown, silenceProgress: Math.max(0, Math.min(100, ((SILENCE_CONFIRMATION_MS - silenceCountdown) / SILENCE_CONFIRMATION_MS) * 100)),
     muted, sendText, startConversation, stopConversation, toggleMute, cancelPendingSpeech, replay, reset, reconnect,
     busy: busyRef.current }

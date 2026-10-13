@@ -1,10 +1,10 @@
 // Presentation-only fixtures. Never write these to session storage or tutor context.
 export const dashboardPreview = {
   metrics: [
-    { title: 'Total Sessions', value: 28, trend: '+12%', tone: 'primary', icon: 'sessions' },
-    { title: 'Speaking Score', value: 78, suffix: '/ 100', trend: '+6%', tone: 'error', icon: 'speaking' },
-    { title: 'Grammar Accuracy', value: 86, suffix: '%', trend: '+4%', tone: 'success', icon: 'grammar' },
-    { title: 'Vocabulary Learned', value: 342, trend: '+18%', tone: 'purple', icon: 'vocabulary' },
+    { title: 'Total Sessions', value: 28, trend: '+12%', tone: 'primary', icon: 'sessions', history: [14, 16, 15, 19, 21, 20, 25, 28] },
+    { title: 'Speaking Score', value: 78, suffix: '/ 100', trend: '+6%', tone: 'error', icon: 'speaking', history: [28, 41, 45, 52, 57, 63, 72, 78] },
+    { title: 'Grammar Accuracy', value: 86, suffix: '%', trend: '+4%', tone: 'success', icon: 'grammar', history: [74, 76, 75, 79, 81, 80, 84, 86] },
+    { title: 'Vocabulary Learned', value: 342, trend: '+18%', tone: 'purple', icon: 'vocabulary', history: [180, 205, 224, 251, 270, 296, 318, 342] },
   ],
   scores: [28, 41, 45, 52, 57, 63, 72, 78],
   categories: [

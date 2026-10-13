@@ -59,6 +59,10 @@ body {
   flex-shrink: 0;
 }
 
+.overview-sider-footer {
+  margin-top: auto;
+}
+
 .overview-main,
 .overview-content {
   min-width: 0;
@@ -79,6 +83,74 @@ body {
 .metric-card,
 .overview-panel {
   height: 100%;
+}
+
+.metric-card {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--ant-box-shadow-tertiary);
+}
+
+.metric-title {
+  min-width: 0;
+}
+
+.metric-chart {
+  flex-shrink: 0;
+}
+
+.chart-legend-row {
+  cursor: default;
+  outline: none;
+  transition: opacity 0.2s ease, background-color 0.2s ease;
+}
+
+.chart-legend-row:hover,
+.chart-legend-row:focus-visible {
+  background: var(--ant-color-fill-quaternary);
+}
+
+.chart-legend-row[data-dimmed="true"] {
+  opacity: 0.45;
+}
+
+.chart-legend-swatch {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+}
+
+.dashboard-donut .recharts-sector {
+  transition: fill-opacity 0.2s ease;
+}
+
+.reveal-in {
+  animation: reveal-in 0.4s ease both;
+  animation-delay: calc(var(--reveal-index, 0) * 50ms);
+}
+
+@keyframes reveal-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metric-card,
+  .chart-legend-row,
+  .dashboard-donut .recharts-sector {
+    transition: none;
+  }
+
+  .metric-card:hover {
+    transform: none;
+  }
+
+  .reveal-in {
+    animation: none;
+  }
 }
 
 .session-distribution-legend {
@@ -119,6 +191,16 @@ body {
   min-width: 0;
   overflow: hidden;
 }
+
+.session-row-resumable {
+  cursor: pointer;
+}
+
+.session-row-resumable:focus-visible {
+  outline: 2px solid var(--ant-color-primary);
+  outline-offset: -2px;
+}
+
 
 .sessions-table .ant-pagination {
   padding-inline: var(--space);
@@ -165,6 +247,45 @@ body {
   min-height: 0;
   overflow-y: auto;
   padding: var(--space-xs) 0 var(--space-sm);
+}
+
+/* Thin scrollbars for in-page scroll areas: hidden at rest, shown while the area is hovered. */
+.chat-history,
+.lesson-panels,
+.overview-sider {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.2s ease;
+}
+
+.chat-history:hover,
+.lesson-panels:hover,
+.overview-sider:hover {
+  scrollbar-color: var(--ant-color-fill) transparent;
+}
+
+/* Safari before scrollbar-color support. */
+@supports not (scrollbar-color: auto) {
+  .chat-history::-webkit-scrollbar,
+  .lesson-panels::-webkit-scrollbar,
+  .overview-sider::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .chat-history::-webkit-scrollbar-thumb,
+  .lesson-panels::-webkit-scrollbar-thumb,
+  .overview-sider::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 8px;
+    background-clip: padding-box;
+    background-color: transparent;
+  }
+
+  .chat-history:hover::-webkit-scrollbar-thumb,
+  .lesson-panels:hover::-webkit-scrollbar-thumb,
+  .overview-sider:hover::-webkit-scrollbar-thumb {
+    background-color: var(--ant-color-fill);
+  }
 }
 
 .chat-empty-state {
@@ -432,6 +553,45 @@ body {
     gap: var(--space-xs);
   }
 
+}
+
+.performance-metric {
+  white-space: normal;
+}
+
+.mistake-detail {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.performance-placeholder {
+  opacity: 0.6;
+}
+
+.performance-placeholder[data-scoring="true"] {
+  animation: performance-pulse 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes performance-pulse {
+  from { opacity: 0.4; }
+  to { opacity: 0.8; }
+}
+
+/* Stretch the step bars to the card width. */
+.performance-steps,
+.performance-steps .ant-progress-steps-body {
+  width: 100%;
+}
+
+.performance-steps .ant-progress-steps-item {
+  flex: 1;
+  border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .performance-placeholder[data-scoring="true"] {
+    animation: none;
+  }
 }
 
 .performance-label {

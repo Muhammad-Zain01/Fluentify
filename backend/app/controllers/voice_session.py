@@ -20,6 +20,7 @@ from app.lib import protocol
 from app import settings
 from app.observability import log_event
 from app.lib.socket_writer import SocketWriter
+from app.controllers.performance_tracker import PerformanceTracker
 from app.controllers.session_registry import SessionRegistry, SESSIONS
 from app.controllers.voice_event_dispatcher import VoiceEventDispatcher
 from app.lib.logger import app_logger
@@ -27,6 +28,7 @@ from app.lib.protocol import ProtocolError
 from app.services import dependencies
 from app.services import stt as stt_service
 from app.services.conversation_store import ConversationStore
+from app.services.performance_evaluator import PerformanceEvaluator
 from app.services.voice_turn import VoiceTurnService
 from app.services.voice_input import VoiceInputService
 from app.services.session_persistence import PersistenceError, SessionPersistence
@@ -79,6 +81,11 @@ class VoiceSession:
             session_id=session_id, deps=deps, sink=self._dispatcher,
             conversations=self.conversations, is_listening=self._capture_streaming,
             request_close=self.request_close,
+        )
+        self._performance = (
+            PerformanceTracker(persistence=persistence, evaluator=PerformanceEvaluator(deps.create_llm()),
+                               send=self._send_performance, is_open=lambda: not self.closed)
+            if persistence is not None else None
         )
         self._ignore_from_finalize = False
         self._last_activity = time.monotonic()
@@ -197,6 +204,7 @@ class VoiceSession:
         except Exception as error:
             await self._send_session_error("tts", str(error), close=True)
             return
+        performance = None
         if self._persistence is not None:
             try:
                 saved_history = await self._persistence.start(
@@ -207,6 +215,7 @@ class VoiceSession:
             except PersistenceError as error:
                 await self._send_session_error("database", str(error), close=True)
                 return
+            performance = await self._restore_performance()
         self.started = True
         self.started_event.set()
         if self._start_timeout_task is not None:
@@ -225,6 +234,7 @@ class VoiceSession:
                     "batch_stt": bool(self._deps.batch_stt_available()),
                 },
                 restored=restored,
+                performance=performance,
                 history=(
                     [{"role": m["role"], "text": m["content"]} for m in self.history]
                     if restored
@@ -600,7 +610,28 @@ class VoiceSession:
         except PersistenceError as error:
             await self._send_status("ready", message=str(error))
             return False
+        if self._performance is not None:
+            self._performance.on_learner_message()
         return True
+
+    # ------------------------------------------------------------------
+    # Performance evaluation
+    # ------------------------------------------------------------------
+
+    async def _restore_performance(self) -> dict | None:
+        """Resume the evaluation cadence; performance must never block a session."""
+        database_id = uuid.UUID(self._database_session_id)
+        try:
+            performance, pending = await self._persistence.performance_state(database_id)
+        except PersistenceError:
+            performance, pending = None, 0
+        self._performance.restore(database_id, pending)
+        return performance.to_json() if performance is not None else None
+
+    async def _send_performance(self, performance: dict) -> None:
+        await self._writer.send_control(
+            protocol.event("performance.updated", session_id=self.session_id, performance=performance)
+        )
 
     @property
     def history(self) -> list[dict[str, str]]:
@@ -650,6 +681,9 @@ class VoiceSession:
         self.conversations.clear()
         self._database_session_id = protocol.new_id()
         self.resume_token = protocol.new_id()
+        if self._performance is not None:
+            self._performance.cancel()
+            self._performance.restore(uuid.UUID(self._database_session_id), 0)
         await self._set_status("ready")
         log_event("session.reset", session_id=self.session_id)
 

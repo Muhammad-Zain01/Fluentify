@@ -1,12 +1,11 @@
-import { PlusOutlined, SearchOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, DatePicker, Flex, Grid, Input, Select, Tag, Typography, theme } from 'antd'
+import { SearchOutlined } from '@ant-design/icons'
+import { Button, Card, DatePicker, Flex, Grid, Input, Select, Tag, Typography, theme } from 'antd'
 import { useState } from 'react'
 import { useLoaderData, useSearchParams } from 'react-router'
 import PageHeader from '../components/overview/PageHeader'
 import SessionMetrics from '../components/overview/SessionMetrics'
 import SessionsTable from '../components/overview/SessionsTable'
 import { filterSessions, summarizeSessions } from '../features/sessions/presentation'
-import { useCreateSession } from '../features/sessions/useCreateSession'
 
 export default function SessionsPage() {
   const { sessions, asOf } = useLoaderData()
@@ -16,7 +15,6 @@ export default function SessionsPage() {
   const [status, setStatus] = useState('all')
   const [dates, setDates] = useState(null)
   const query = searchParams.get('q') || ''
-  const { creating, error, startNewSession } = useCreateSession()
   const filtered = Boolean(query.trim() || status !== 'all' || dates)
   const visible = filterSessions(sessions, {
     query, status,
@@ -38,14 +36,13 @@ export default function SessionsPage() {
   }
 
   return <Flex vertical gap={token.margin} className="page-content overview-page sessions-page">
-    <PageHeader title="Sessions" description="Your conversations, ready to pick up again." action={<Button type="primary" aria-label="New session" icon={<PlusOutlined />} loading={creating} onClick={() => { void startNewSession() }}>New session</Button>} />
+    <PageHeader title="Sessions" description="Your conversations, ready to pick up again." />
     <SessionMetrics summary={summarizeSessions(sessions, new Date(asOf))} />
-    {error && <Alert type="error" showIcon title={error} />}
-    <Card className="sessions-table-card" styles={{ body: { padding: 0 } }}>
+    <Card className="sessions-table-card reveal-in" style={{ '--reveal-index': 4 }} styles={{ body: { padding: 0 } }}>
       <Flex vertical gap="small" style={{ padding: token.padding }}>
         <Flex justify="space-between" align="center" gap="small">
           <Typography.Title level={4} className="page-title" style={{ fontSize: token.fontSizeLG }}>Saved conversations</Typography.Title>
-          <Tag style={{ marginInlineEnd: 0 }}>{visible.length} {visible.length === 1 ? 'session' : 'sessions'}</Tag>
+          <Tag variant="filled" style={{ marginInlineEnd: 0 }}>{visible.length} {visible.length === 1 ? 'session' : 'sessions'}</Tag>
         </Flex>
         <Flex wrap gap="small" align="center" className="sessions-filters">
           <Input className="sessions-search" size={mobile ? 'large' : 'middle'} prefix={<SearchOutlined />} placeholder="Search by title or ID…" aria-label="Search saved sessions" allowClear value={query} onChange={event => updateSearch(event.target.value)} />

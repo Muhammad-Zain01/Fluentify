@@ -1,7 +1,9 @@
-"""OpenRouter adapter for streamed OpenAI-compatible chat completions."""
+"""OpenRouter adapter for OpenAI-compatible chat completions."""
 
 from __future__ import annotations
 
+import asyncio
+import json
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -9,7 +11,7 @@ from openai import AsyncOpenAI
 
 from app import settings
 from app.services.llm import (
-    Completed, LlmClient, LlmEvent, StreamError, TextDelta, ToolCallDelta,
+    Completed, LlmClient, LlmEvent, LlmJsonError, StreamError, TextDelta, ToolCallDelta,
 )
 from app.services.prompt import PromptRepository
 
@@ -17,7 +19,7 @@ from app.services.prompt import PromptRepository
 class OpenRouterLlm(LlmClient):
     def __init__(self, client: AsyncOpenAI | None = None, *, prompt: PromptRepository | None = None) -> None:
         self._client = client
-        self._prompt = prompt or PromptRepository()
+        self._prompt = prompt or PromptRepository("tutor")
 
     def _get_client(self) -> AsyncOpenAI:
         if self._client is None:
@@ -72,6 +74,33 @@ class OpenRouterLlm(LlmClient):
         finally:
             await stream.close()
         yield Completed(finish_reason=finish_reason, usage=usage)
+
+    async def complete_json(self, system_prompt: str, messages: list[dict[str, str]],
+                            schema: dict[str, Any], *, schema_name: str) -> dict[str, Any]:
+        try:
+            client = self._get_client()
+            response = await asyncio.wait_for(client.chat.completions.create(
+                model=settings.LLM_MODEL,
+                messages=[{"role": "system", "content": system_prompt}, *messages],
+                temperature=0,
+                response_format={"type": "json_schema", "json_schema": {
+                    "name": schema_name, "strict": True, "schema": schema,
+                }},
+            ), settings.PERFORMANCE_TIMEOUT_SECONDS)
+        except Exception as error:
+            raise LlmJsonError(_describe(error)) from error
+        choices = getattr(response, "choices", None) or []
+        message = getattr(choices[0], "message", None) if choices else None
+        content = getattr(message, "content", None)
+        if getattr(message, "refusal", None) or not content:
+            raise LlmJsonError("The language model returned no structured content.")
+        try:
+            parsed = json.loads(content)
+        except json.JSONDecodeError as error:
+            raise LlmJsonError(f"The language model returned invalid JSON: {error}") from error
+        if not isinstance(parsed, dict):
+            raise LlmJsonError("The language model returned JSON that is not an object.")
+        return parsed
 
 
 def _chunk_events(chunk: Any) -> list[LlmEvent]:

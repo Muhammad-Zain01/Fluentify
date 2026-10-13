@@ -1,6 +1,6 @@
 # English Learning design system
 
-This is the implementation contract for the frontend. The dashboard follows the supplied Lingua reference: a pale canvas, white rounded cards, blue accents, quiet dividers, semantic icon circles, four learning metrics, a speaking chart, a practice donut, and compact lesson/session/vocabulary panels. The product uses the neutral “English Learning” name and a small outlined book icon; it has no marketing tagline in the shell. The dashboard fills the available main area, with a small outer inset and breathing room between cards. Typography and actions stay compact and light.
+This is the implementation contract for the frontend. The overview screens are minimal: a pale canvas, white rounded cards, blue accents, quiet dividers, small tinted icon squares, four learning metrics with sparklines, a speaking chart and an interactive practice donut. Motion is limited to small, purposeful micro-interactions that honor prefers-reduced-motion (see §6, Motion and micro-interactions). The product uses the neutral “English Learning” name and a small outlined book icon; it has no marketing tagline in the shell. The dashboard fills the available main area, with a small outer inset and breathing room between cards. Typography and actions stay compact and light.
 
 The overview has no top header, global search box, profile bar, or Local practice tag. The previously removed Keep going sidebar promotion stays removed. Those exclusions take precedence over copying those parts of the screenshot. A dashboard page title is part of the requested dashboard content, not a global header.
 
@@ -16,8 +16,9 @@ The overview has no top header, global search box, profile bar, or Local practic
 | Responsive layout and scrolling | `src/index.css` | CSS handles geometry, wrapping and overflow; use Ant Design for controls and visual states |
 | Layout CSS variables | ThemedApplication in `App.jsx` | Derive spacing from `theme.useToken()` and dimensions from the shared exports |
 | Dashboard example content | `src/features/sessions/dashboardPreview.js` | Presentation-only fixtures; never persist or send to the tutor |
+| Motion | `src/lib/motion.js` → `useReducedMotion`, `useCountUp` | Every JS-driven animation (Recharts, count-up) checks `useReducedMotion`; CSS motion sits behind a `prefers-reduced-motion` override |
 
-All UI uses Ant Design: Layout, Flex, Row/Col, Typography, Card, Statistic, Avatar, Badge, Tag, Button, Input, Select, Drawer, Menu, Modal, Alert, Skeleton and Spin. Icons come from `@ant-design/icons`. Recharts owns chart rendering. Do not recreate controls or icons with CSS or custom SVG.
+All UI uses Ant Design: Layout, Flex, Row/Col, Typography, Card, Statistic, Avatar, Badge, Tag, Segmented, Button, Input, Select, Drawer, Menu, Modal, Alert, Skeleton, Spin and the App message API. Icons come from `@ant-design/icons`. Recharts owns chart rendering. Do not recreate controls or icons with CSS or custom SVG.
 
 ## 2. Color system
 
@@ -81,9 +82,11 @@ The base unit is 4px. Shared spacing values are defined in `appTheme.token`.
 Use Flex gaps and Row gutters. The dashboard uses 16px between sections and cards (increased from 12px), 16px inside cards, and a 16px outer inset (12px on phones). It consumes the full available main-column width; there is no maximum-width cap or centered side gutter on this page. Sessions uses the same full-width layout and 16px inset, reduced to 12px on phones. Keep the outer frame tight while letting individual cards breathe.
 
 - Radii: borderRadiusSM 6px, borderRadius 8px, borderRadiusLG 12px.
-- Surfaces: white cards on the pale canvas, a quiet 1px outline, no decorative gradients or animations. The speaking area uses a flat primary fill at 12% opacity.
-- Shadows: root boxShadow is `0 4px 20px rgba(30, 65, 110, 0.04)`; boxShadowSecondary is `0 2px 12px rgba(30, 65, 110, 0.03)`. Do not add individual page shadows.
-- Avatars: metrics use 32px circles with 16px icons; dashboard list rows use 36px avatars. Lesson avatars are square; session avatars are circular.
+- Surfaces: white cards on the pale canvas, a quiet 1px outline. Chart areas use a vertical primary gradient from 22% to 0% opacity (an SVG `linearGradient` inside the chart is allowed); there are no other decorative gradients.
+- Shadows: root boxShadow is `0 4px 20px rgba(30, 65, 110, 0.04)`; boxShadowSecondary is `0 2px 12px rgba(30, 65, 110, 0.03)`. The only added shadow is Ant Design's `--ant-box-shadow-tertiary` on metric-card hover; chart tooltips use boxShadowSecondary.
+- Avatars: metric cards use 28px rounded squares (8px radius, 13px icon) tinted with `semanticTone`; the sidebar brand uses a 32px primary-tinted square; Sessions table rows use a 32px neutral square (colorTextSecondary on colorFillAlter).
+- Tags: use `variant="filled"` (borderless) for trends, counts and score deltas. Status uses Ant Badge dots instead of Tags.
+- Numbers: metric values, chart headlines, legends and table numbers use `font-variant-numeric: tabular-nums` so they don't shift while counting or sorting.
 - Controls: small/default/large heights are 28/32/44px. Use large inputs for primary mobile text entry. Ant Design owns disabled, focus, hover, loading and error presentation.
 
 ## 5. Root component theme
@@ -94,7 +97,7 @@ Use Flex gaps and Row gutters. The dashboard uses 16px between sections and card
 | Menu | 40px items, 4px vertical/4px horizontal item margins, 10px inline padding, 13px text, 8px item radius, 16px outlined icons, 18px collapsed icons, 8px icon-to-label gap, no active border bar |
 | Card | 16px body padding, 44px default header, 14px default header font |
 | Statistic | 24px content, 13px title; weight 500 from the shared strong token |
-| Table | Sessions uses small size: 8px block / 16px inline cell padding; pale header, subtle hover, shared border color. Default size remains 12px block / 16px inline |
+| Table | Sessions uses the middle (default) size: 12px block / 16px inline cell padding; pale header, subtle hover, shared border color |
 | Button | 400 weight, 13px default text, 32px default height, no primary shadow; Ant Design shapes and interaction states |
 
 Dashboard cards use `PanelHeading` inside their bodies instead of Card's divided title bar. This matches the reference's uninterrupted card surface. Do not use CSS overrides to redraw Ant Design controls.
@@ -103,31 +106,39 @@ Dashboard cards use `PanelHeading` inside their bodies instead of Card's divided
 
 The page uses Flex for its vertical stack and Ant Design Row/Col for grids.
 
-1. Page heading: Dashboard, Welcome back, Zain, Preview data tag, current local date, and the live New session action. The tag tooltip explains that learning metrics and lists are samples.
-2. Four MetricCards: Total Sessions 28; Speaking Score 78 / 100; Grammar Accuracy 86%; Vocabulary Learned 342. Each has a semantic avatar, value and month-over-month sample change. The upper row pairs a muted label with a small icon on the right. The lower row aligns the value on the left and a compact change/caption stack on the right. Values share a consistent baseline; suffixes remain smaller and lighter. Rows wrap safely at narrow widths.
+1. Page heading: Dashboard, Welcome back, Zain, and the current local date. There is no Preview data tag and no New session button here; New session lives in the sidebar.
+2. Four MetricCards: Total Sessions 28; Speaking Score 78 / 100; Grammar Accuracy 86%; Vocabulary Learned 342. The top row is a small tinted icon square plus muted label on the left and a filled success trend Tag on the right. The lower row has the counting value and caption on the left and an optional `chart` slot on the right; the dashboard passes a 96×40px MetricSparkline of eight sample weeks. Suffixes remain smaller and lighter. MetricCard is shared with Sessions, which passes no trend or chart.
 3. Chart row: Speaking Progress spans 14/24 columns and Practice by Category 10/24 at xl and above. Below xl they stack.
-4. Lower row: Upcoming Lessons, Recent Sessions and Vocabulary Progress each span 8/24 columns at xl. At md, lessons and sessions share a row and vocabulary spans the full width. On phones all three stack.
+4. There is no lower row. Upcoming Lessons, Recent Sessions and Vocabulary Progress were removed; `DashboardPanels.jsx` is kept on disk but is not rendered. Don't reintroduce them unless asked.
 5. Small sample-data caption, with saved conversations available through Sessions.
 
-The screenshot's sidebar promotion and full-width promotional footer are absent. Keep the dashboard focused on its reference panels.
+Keep the dashboard to these three blocks: header, metrics and charts.
 
 ### Chart specifications
 
-- Speaking progress: 180px plot, linear line, 2px primary stroke, 3.5px dots with a white 1.5px outline, 0–100 Y domain and ticks at 0/25/50/75/100. The date axis hides overlapping ticks automatically. The selector changes between the last eight and four sample weeks; it is an actual control.
-- Practice donut: 180px square on desktop, 138px on phones. Vocabulary donut: 138px. Both use 69% inner and 96% outer radii, clockwise sectors starting at the top, and 2px container-colored separators.
-- Donut centers display 12.5h / Total practice and 342 / words learned. The donut wrapper explicitly owns position: relative and fixed square geometry; its Ant Flex label overlay explicitly uses position: absolute and inset: 0. This anchors the label to the donut instead of the card or legend even during responsive rendering. Labels ignore pointer events. Legends show matching color, name and percentage.
-- ResponsiveContainer measures width; parents provide definite height. Disable chart animation so screenshots, keyboard inspection and layout remain stable.
-- Tooltip content uses Ant Card and Typography. Recharts accessibilityLayer is enabled; charts have descriptive aria-labels including sample status. Legends retain the numerical distribution outside the graphic.
-- Keep charts and dependent panels lazy-loaded on the dashboard route. Sessions and practice do not download the chart module.
+- Speaking progress: a headline row (latest score, `/ 100`, a filled success Tag with the point change, and `since <first date>`) above a 180px plot. Monotone 2px primary line over the gradient area, no resting dots, and a 5px active dot with a 2px container-colored ring. Only horizontal dashed grid lines (4 4) are shown, Y ticks are at 0/50/100, and the date axis hides overlapping ticks. The tooltip cursor is a dashed colorTextQuaternary line, and the tooltip is a compact Ant Card showing the date and `score / 100`. A small Segmented control switches between 4 and 8 weeks; switching re-keys the Area so the line redraws.
+- Donuts: 180px on desktop, 138px on phones. 76% inner and 100% outer radius, 2° padding angle, 4px corner radius, no stroke, clockwise from the top. The center shows the total (12.5h / Total practice) until a sector or legend row is hovered or focused; it then shows that item's percentage and name, and the other sectors fade to 25% opacity. Legend rows are focusable, use 8px square swatches, get a fill-quaternary hover background, and dim to 45% when another item is active. The donut has no Recharts tooltip because the center label replaces it.
+- Sparklines: `MetricSparkline` with an 8-point monotone 1.5px primary line, the same gradient, no axes or tooltip, `role="img"` and a descriptive label.
+- ResponsiveContainer measures width; parents give a definite height. Recharts accessibilityLayer stays on, and charts carry aria-labels that state their sample status.
+- Charts and sparklines are lazy-loaded from `PracticeCharts.jsx`; Sessions and practice never download Recharts. Sparklines use `Suspense fallback={null}`.
 
-### Lists and interactions
+### Motion and micro-interactions
 
-Dashboard list rows have a 62px minimum height, 8px vertical padding, compact avatars, wrapping text, and an accessible arrow button. Rows grow if content wraps. Separators use the shared border token; the final row has none.
+The user explicitly asked for these; they are the only allowed motion on overview screens. Each is disabled under prefers-reduced-motion (JS via `useReducedMotion`, CSS via a media query).
 
-- Upcoming lessons: three illustrative lesson rows. The arrow opens a sample detail modal; Start a new conversation uses the existing live creation flow. The preview lesson is not installed as tutor context or a scheduled appointment.
-- Recent sessions: four illustrative rows with date, duration and score. Sample scores at or above 80 use a success Tag; others use processing. Row arrows open sample details; View all goes to real saved Sessions. Never manufacture durable session IDs.
-- Vocabulary: four word-type categories and a 7 day sample streak. View all opens sample vocabulary details. The streak is visible presentation data, not an activity counter.
-- Details use Ant Modal with a title, explicit sample-content notice, keyboard/escape handling and a close action. Creation errors remain visible in the page Alert.
+| Interaction | Spec |
+| --- | --- |
+| Card entrance | `.reveal-in`: 0.4s fade plus 6px rise, staggered 50ms by the `--reveal-index` CSS variable (metrics 0–3, then charts or the table) |
+| Metric value | `useCountUp`: ease-out cubic from 0 over 900ms on mount |
+| Metric card hover | 2px lift and the tertiary shadow, 0.2s |
+| Chart draw | Area 700ms, donut 800ms, sparkline 900ms; tooltip 150ms |
+| Donut and legend | Linked hover/focus highlight with a 0.2s opacity transition |
+| Sessions rows | In-progress rows are fully clickable with the table's row hover background and a pointer cursor |
+| Status | The In progress Badge uses Ant Design's built-in processing pulse |
+| Performance placeholder | Before the first score, Performance This Session shows the three metric rings empty (0%, “—”, label) at 60% opacity, above plain secondary text (no background box) reading “Keep talking — scores after 5 messages”, a tabular `n / 5` count and full-width 5-step Progress. Once 5 messages arrive it reads “Scoring your recent messages…” with a small Spin, and the rings pulse gently (40–80% opacity) |
+| Scrollbars | Chat history, lesson panels and the sidebar use thin scrollbars with a transparent track. The thumb is hidden at rest and shows in `--ant-color-fill` while the area is hovered. Safari falls back to an 8px rounded `::-webkit-scrollbar` thumb |
+
+Don't add looping or attention-seeking animation beyond these.
 
 ## 7. Navigation and responsiveness
 
@@ -135,16 +146,15 @@ Use Ant Design's breakpoints: xs under 576px, sm 576px, md 768px, lg 992px, xl 1
 
 | Element | Wide screen | Tablet / phone |
 | --- | --- | --- |
-| Overview sidebar | 216px on dashboard | 64px rail below lg; absent below sm |
+| Overview sidebar | 216px on dashboard: brand row (32px tinted square plus name), full-width primary New session button, Dashboard and Sessions, a “Coming soon” group (Lessons, Vocabulary, disabled), and Settings (disabled) pinned to the bottom | 64px rail below lg and on Sessions: icon-only New session button with a right Tooltip; absent below sm |
 | Sessions sidebar | 64px rail | Absent below sm |
-| Navigation | Dashboard and Sessions routes; Lessons/Vocabulary link to dashboard panels; Settings visibly disabled | Dashboard/Sessions menu below content, so navigation remains available without a top header |
+| Navigation | Dashboard and Sessions routes; Lessons, Vocabulary and Settings visibly disabled with “coming soon” titles | Bottom bar below content with the Dashboard/Sessions menu and an icon-only New session button |
 | Dashboard content | Full main-column width, no maximum width, 16px inset on all sides, 16px card/section gaps | 12px inset at 640px and below; gaps remain 16px |
-| Sessions content | Full main-column width, no maximum-width cap, 16px inset; table fills its card without side padding | 12px inset at 640px and below; table scrolls internally with Resume fixed on the right |
+| Sessions content | Full main-column width, no maximum-width cap, 16px inset; table fills its card without side padding | 12px inset at 640px and below; table scrolls internally |
 | Session chat | Preserve the lesson workspace: compact icon rail, lesson header, chat/voice composer, and four learning panels; 2:1 columns, 16px outer inset/gap | Below 992px stack conversation and learning panels; 12px inset/gap on phones, with 44px composer controls |
 | Metrics | Four at xl | Two at sm; one per row on phones, preserving readable labels and suffixes |
 | Charts | 14:10 at xl | Stacked below xl; donut reduced on phones; at under 375px the donut and legend stack |
-| Lower panels | Three at xl | Two plus full-width vocabulary at md; stacked below md |
-| Page actions | Beside the heading | Wrap below the heading |
+| Page actions | Only the dashboard date sits beside the heading | Wraps below the heading |
 
 CSS must keep min-width: 0 on flexible text/chart columns and overflow-wrap: anywhere on titles. Keep horizontal overflow inside the Sessions table, never on the page. Do not set fixed card heights that clip wrapped content.
 
@@ -152,13 +162,13 @@ CSS must keep min-width: 0 on flexible text/chart columns and overflow-wrap: any
 
 ### Sessions list
 
-Sessions follows the dashboard's full-width layout, 16px section/card gaps, 13px Poppins body, 12px metadata, 500 strong text and 400 button weight. The page title and default-size New session action stay compact. SessionMetrics uses the same MetricCard component and 16px gutters.
+Sessions follows the dashboard's full-width layout, 16px section/card gaps, 13px Poppins body, 12px metadata, 500 strong text and 400 button weight. The header has only the title and description; New session is in the sidebar. SessionMetrics shows three cards (Recent sessions, Completed, This week) using the shared MetricCard (counting values, hover lift and staggered entrance), three across from sm and stacked on phones, with 16px gutters. Don't show message counts.
 
 The table card has zero body padding. There is no centered maximum-width wrapper or additional side gutter around the table. Preserve normal cell padding for readable column alignment. Only the compact filter toolbar above it has a 16px inset.
 
-The toolbar includes Saved conversations, a visible filtered-result count, title/ID search, status and date filters, and Clear filters when needed. Desktop controls use the 32px default height. Phone controls use 44px large size, wrap and fill the available width.
+The toolbar includes Saved conversations, a visible filtered-result count in a filled Tag, title/ID search, status and date filters, and Clear filters when needed. Desktop controls use the 32px default height. Phone controls use 44px large size, wrap and fill the available width.
 
-The table uses small Ant Design size, quiet separators and the shared pale header. Conversation cells contain a 32px semantic avatar and a wrapping title without repeating generic subtitles. Date/time uses a compact two-line stack; message counts are centered; duration remains unknown when not recorded. Status Tags combine icons with explicit In progress or Completed text. Active rows have a visible Resume link button; its right-hand column remains fixed during horizontal scrolling. Completed rows show an unavailable-transcript indicator, not a fake action.
+The table uses the middle Ant Design size, quiet separators and the shared pale header. Conversation cells hold a 32px neutral avatar, the title and a secondary short ID (`#` plus the first 8 characters, matching ID search). Date and time sit on one line (`Oct 13, 2026 · 5:04 PM`, with the time secondary). There is no Messages column (message count isn't a useful measure). Duration is a left-aligned tabular number; an unrecorded duration shows a secondary em dash instead of the text “Not recorded”. Status is a Badge dot (processing for In progress, success for Completed). There is no action column or Resume button: an in-progress row is itself the link (pointer cursor, focusable, Enter opens it, `aria-label` “Resume <title>”, primary focus outline). Completed rows aren't interactive.
 
 Sorting, filters and pagination operate on the latest 50 real backend records. Pagination stays inside the card, with aligned 16px horizontal inset. Empty states use Ant Empty; errors remain visible. Keep horizontal scrolling inside the table instead of widening the page. The footer states the returned-data window and completed-transcript limitation.
 
@@ -175,6 +185,7 @@ PracticeLayout uses the same root appTheme as the dashboard: Poppins, 13px body,
 - Learning panels: keep all four panels and their reference content. Use the root 14px Card titles, 12px supporting text, 12px panel spacing, compact Progress, 16px phrase-state icons and 18px performance values. Vocabulary and phrase rows wrap without hiding essential terms.
 - Preview: before starting, the supplied lesson transcript, progress and scores are explicitly labeled reference content. Starting voice or sending text replaces the sample transcript, clears sample scores, and counts target phrases only from actual learner messages. Sample data never enters the tutor context or persisted session history.
 - Micro-interaction: the microphone gently scales to 92% while pressed and gains a token-colored ring while active. Vector bars animate with a subtle stagger while the microphone starts or listens, and stay still when muted, stopped, processing or playing a reply. This indicates voice state, not measured sound amplitude. Honor prefers-reduced-motion by disabling the press scaling and bar animation. The requested microphone feedback is an explicit exception to the general prohibition on decorative animation.
+- Disconnects: when the server closes an idle voice socket (60s without client messages) without a recorded failure, show a warning Alert (“Your session disconnected. Reconnect to continue.”) with a small Reconnect button, not an error. The microphone and Send also reconnect. Red error Alerts are only for real failures (backend unreachable, version mismatch, session.error).
 - State: preserve visible Alert errors, Spin during connection/startup/reply and the cancellable silence countdown with Progress. During recording the microphone mute/unmute control remains available and affects input only.
 - Voice: automatic reply playback and per-message Play reply/Stop audio remain enabled, including the manual browser-autoplay fallback. Do not add a voice-replies toggle. New conversation resets the old connection only after successful creation; route changes clean up recording/playback resources without completing the durable conversation.
 
@@ -182,22 +193,23 @@ The Sessions table and dashboard refinements remain independent of this restorat
 
 ## 9. Data, state and accessibility
 
-The dashboard currently prioritizes visual review and intentionally uses fixtures even when saved sessions exist. Its lightweight dashboardLoader supplies the date without requesting the backend. The Preview data tag and caption disclose the sample mode. Real data remains on the Sessions route. Dates derive from the user's browser locale/timezone; the preview graph/session dates are relative to the dashboard date.
+The dashboard currently prioritizes visual review and intentionally uses fixtures even when saved sessions exist. Its lightweight dashboardLoader supplies the date without requesting the backend. The footer caption (“Sample learning data…”) discloses the sample mode. Real data remains on the Sessions route. Dates derive from the user's browser locale/timezone; the preview graph/session dates are relative to the dashboard date.
 
-Before replacing fixtures with live learning data, add an adapter for measured scores, categories, vocabulary and streaks. Do not infer learning accuracy from session/message counts. Keep unknown metrics unknown, preserve loading/error/empty states, and remove Preview data only when every visible metric has a real source or is individually marked as a sample.
+Before replacing fixtures with live learning data, add an adapter for measured scores, categories, vocabulary and streaks. Do not infer learning accuracy from session/message counts. Keep unknown metrics unknown, preserve loading/error/empty states, and remove the sample caption only when every visible metric has a real source or is individually marked as a sample.
 
 - Use labels for every icon-only action and accessible names for search/filter/range controls.
 - Retain semantic heading levels, keyboard activation, visible Ant Design focus states, modal escape/close actions, and chart labels.
 - Disabled Settings navigation states that it is coming soon; it does not route to a missing page.
-- New session shows loading and prevents duplicate requests using useCreateSession. Failed creation preserves the current screen and presents a visible error.
+- The sidebar New session button shows loading and prevents duplicate requests via useCreateSession. On success it navigates to the new session; on failure it stays on the current screen and shows an Ant message error toast.
+- Disabled Lessons and Vocabulary navigation items say they are coming soon; they don't link anywhere.
 - Validate no horizontal page overflow at 320px, 390px, tablet, and desktop widths, including long/wrapping text.
 
 ## 10. Extending the system
 
 1. Build with Ant Design components under the existing provider.
-2. Reuse semanticTone, chartPalette, MetricCard, PageHeader, PanelHeading and DistributionChart where appropriate.
+2. Reuse semanticTone, chartPalette, MetricCard (with its optional `chart` slot), MetricSparkline, PageHeader, PanelHeading, DistributionChart, useCountUp and the `.reveal-in` entrance where appropriate.
 3. Add shared visual decisions to designSystem.js; consume resolved theme tokens in components.
-4. Add only geometry/scrolling/wrapping CSS to index.css, deriving shared spacing from the provider's variables.
+4. Add only geometry/scrolling/wrapping CSS and the documented micro-interactions to index.css, deriving shared spacing from the provider's variables. Every new transition or animation needs a prefers-reduced-motion override.
 5. Keep route pages in pages, reusable overview components in components/overview, feature data/actions in features, and navigation shells in layouts.
 6. Update this document whenever shared tokens, dimensions, component contracts, responsive rules or data semantics change.
 7. Verify lint/build and relevant behavior tests; visually inspect desktop and phone layouts. Never trade away live chat functionality to match a static screenshot.

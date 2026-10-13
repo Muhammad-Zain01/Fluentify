@@ -141,8 +141,12 @@ connection.
 
 ## Events and transport ownership
 
-- `OpenRouterLlm.stream_chat()` yields typed text/tool/completion events. It is
-  the only LLM adapter dispatch point and still uses the configured `LLM_MODEL`.
+- `OpenRouterLlm.stream_chat()` yields typed text/tool/completion events for the
+  tutor; `OpenRouterLlm.complete_json()` returns one strict structured-output
+  object for the evaluator. Both use the configured `LLM_MODEL`.
+- Prompts live in `backend/prompts/` and are read per request by name:
+  `tutor.md` (Mira's conversation) and `evaluator.md` (strict performance
+  examiner). The two prompts are never combined.
 - `TextSegmenter.feed()` and `.finish()` yield complete phrases from partial LLM
   deltas. `ReplyStreamService.stream_reply()` also flushes safe word boundaries
   on an independent deadline, even while waiting for the next LLM delta.
@@ -162,6 +166,24 @@ connection.
   `websocket.send_json()` or `websocket.send_bytes()`.
 - `protocol.event()` creates a versioned control-event dictionary; it does not
   send it. The existing binary audio frame remains 38-byte-header version 1.
+
+## Session performance
+
+Every `PERFORMANCE_EVERY_LEARNER_MESSAGES` (default 5) learner messages,
+`PerformanceTracker` starts a plain `asyncio` task that reads the last
+`PERFORMANCE_WINDOW` (default 10) persisted messages, scores the learner with
+`PerformanceEvaluator`, and saves the result to `sessions.performance` as
+`{"current": snapshot, "previous": snapshot | null}`. Score changes are derived
+by the client and never stored. The conversation never waits for evaluation;
+failures keep the previous snapshot and are logged as `performance.failed`.
+
+- `session.ready` includes `performance` (omitted when none exists yet).
+- After each saved evaluation the server sends
+  `{"type": "performance.updated", "session_id", "performance": {"current", "previous"}}`.
+- A snapshot contains `scores` (`grammar`, `vocabulary`, `fluency`: 0–100 or
+  `null` when there is not enough evidence), `mistakes` (`category`, `said`,
+  `better`, `why`; each quote is verified against the learner's own words),
+  `summary`, `evaluated_through` (last message sequence number) and `created_at`.
 
 ## Latency logging
 

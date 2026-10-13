@@ -5,11 +5,13 @@ from contextlib import asynccontextmanager
 from uuid import UUID, uuid4
 
 from asyncpg import PostgresError
+from pydantic import ValidationError
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.domain.performance import PerformanceSnapshot, SessionPerformance, WindowMessage
 from app.lib.logger import app_logger
 from app.models import Message, Session
 
@@ -110,6 +112,53 @@ class SessionPersistence:
             session.add(Message(session_id=session_id, sequence_number=sequence,
                                 role=role, content=content))
 
+    async def recent_messages(self, session_id: UUID, limit: int) -> list[WindowMessage]:
+        """Return the latest persisted messages, oldest first, for evaluation."""
+        async with self._transaction(session_id, "recent_messages") as session:
+            messages = (await session.scalars(select(Message).where(
+                Message.session_id == session_id
+            ).order_by(Message.sequence_number.desc()).limit(limit))).all()
+            return [WindowMessage(role=message.role, content=message.content,
+                                  sequence_number=message.sequence_number)
+                    for message in reversed(messages)]
+
+    async def performance_state(self, session_id: UUID) -> tuple[SessionPerformance | None, int]:
+        """Return stored performance and learner messages not yet evaluated."""
+        async with self._transaction(session_id, "performance_state") as session:
+            stored = await session.scalar(select(Session.performance).where(Session.id == session_id))
+            performance = _load_performance(stored, session_id)
+            evaluated_through = performance.current.evaluated_through if performance else 0
+            pending = await session.scalar(select(func.count(Message.id)).where(
+                Message.session_id == session_id, Message.role == "user",
+                Message.sequence_number > evaluated_through))
+            return performance, pending or 0
+
+    async def save_performance(self, session_id: UUID,
+                               snapshot: PerformanceSnapshot) -> SessionPerformance | None:
+        """Rotate current into previous. Returns None when the snapshot is stale."""
+        async with self._transaction(session_id, "save_performance") as session:
+            conversation = await session.scalar(select(Session).where(
+                Session.id == session_id).with_for_update())
+            if conversation is None:
+                return None
+            stored = _load_performance(conversation.performance, session_id)
+            if stored is not None and stored.current.evaluated_through >= snapshot.evaluated_through:
+                return None
+            performance = SessionPerformance(current=snapshot, previous=stored.current if stored else None)
+            conversation.performance = performance.to_json()
+            return performance
+
     async def complete(self, session_id: UUID) -> None:
         async with self._transaction(session_id, "complete") as session:
             await session.execute(update(Session).where(Session.id == session_id).values(status="completed"))
+
+
+def _load_performance(raw: dict | None, session_id: UUID) -> SessionPerformance | None:
+    """Unreadable stored performance is treated as absent, never as a session failure."""
+    if not raw:
+        return None
+    try:
+        return SessionPerformance.model_validate(raw)
+    except ValidationError:
+        app_logger.warning("database.performance.invalid", session_id=str(session_id))
+        return None

@@ -53,6 +53,12 @@ LLM_MODEL = os.getenv("LLM_MODEL", "google/gemini-2.5-flash-lite")
 LLM_MAX_HISTORY = int(os.getenv("LLM_MAX_HISTORY", "20"))
 LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
 
+# Live performance evaluation: the last N persisted messages are scored after
+# every Nth learner message, using the same LLM_MODEL as the tutor.
+PERFORMANCE_WINDOW = int(os.getenv("PERFORMANCE_WINDOW", "10"))
+PERFORMANCE_EVERY_LEARNER_MESSAGES = int(os.getenv("PERFORMANCE_EVERY_LEARNER_MESSAGES", "5"))
+PERFORMANCE_TIMEOUT_SECONDS = float(os.getenv("PERFORMANCE_TIMEOUT_SECONDS", "30"))
+
 # STT supports local/Deepgram; spoken output uses local Kokoro-FastAPI.
 STT_PROVIDER = os.getenv("STT_PROVIDER", "local").strip().lower()
 TTS_PROVIDER = os.getenv("TTS_PROVIDER", "kokoro_fastapi").strip().lower()
@@ -112,6 +118,12 @@ def config_problems() -> list[str]:
         )
     if LLM_MAX_HISTORY < 2:
         problems.append("LLM_MAX_HISTORY must be at least 2.")
+    if PERFORMANCE_WINDOW < 2:
+        problems.append("PERFORMANCE_WINDOW must be at least 2.")
+    if PERFORMANCE_EVERY_LEARNER_MESSAGES < 1:
+        problems.append("PERFORMANCE_EVERY_LEARNER_MESSAGES must be at least 1.")
+    if PERFORMANCE_TIMEOUT_SECONDS <= 0:
+        problems.append("PERFORMANCE_TIMEOUT_SECONDS must be greater than 0.")
     return problems
 
 

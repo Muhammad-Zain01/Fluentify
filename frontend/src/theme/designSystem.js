@@ -22,7 +22,7 @@ export const shellDimensions = {
   content: 1280,
 }
 
-export const chartDimensions = { plotHeight: 180, loadingHeight: 250, categoryDonut: 180, vocabularyDonut: 138 }
+export const chartDimensions = { plotHeight: 180, loadingHeight: 250, categoryDonut: 180, vocabularyDonut: 138, sparklineWidth: 96, sparklineHeight: 40 }
 
 // Geometry and semantic styles shared by dashboard cards and preview details.
 export const dashboardDimensions = { listAvatar: 36, listRow: 62 }

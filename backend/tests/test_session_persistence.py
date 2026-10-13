@@ -35,6 +35,7 @@ class ConversationPersistenceTests(unittest.IsolatedAsyncioTestCase):
     async def test_voice_lifecycle_persists_and_preserves_id_on_resume(self):
         persistence = Mock(spec=SessionPersistence)
         persistence.start.return_value = []
+        persistence.performance_state.return_value = (None, 0)
         writer = Mock()
         writer.send_control = AsyncMock()
         writer.drain = AsyncMock()
@@ -78,6 +79,7 @@ class ConversationPersistenceTests(unittest.IsolatedAsyncioTestCase):
     async def test_database_history_is_recovered_without_a_resume_snapshot(self):
         persistence = Mock(spec=SessionPersistence)
         persistence.start.return_value = [{"role": "user", "content": "Earlier message"}]
+        persistence.performance_state.return_value = (None, 0)
         writer = Mock()
         writer.send_control = AsyncMock()
         writer.drain = AsyncMock()
@@ -194,6 +196,35 @@ class PostgresPersistenceTests(unittest.IsolatedAsyncioTestCase):
             remaining = await session.scalar(select(func.count()).select_from(Message).where(
                 Message.session_id == self.identity))
             self.assertEqual(remaining, 0)
+
+    async def test_performance_window_rotation_and_pending_count(self):
+        from datetime import UTC, datetime
+        from app.domain.performance import PerformanceSnapshot, Scores
+
+        def snapshot(through, grammar):
+            return PerformanceSnapshot(mistakes=[], scores=Scores(grammar=grammar), summary="s",
+                                       evaluated_through=through, created_at=datetime.now(UTC))
+
+        await self.persistence.start(self.identity)
+        for index in range(1, 7):
+            await self.persistence.append_message(self.identity, "user" if index % 2 else "assistant", f"m{index}")
+        self.assertEqual(await self.persistence.performance_state(self.identity), (None, 3))
+        window = await self.persistence.recent_messages(self.identity, 4)
+        self.assertEqual([(m.role, m.content, m.sequence_number) for m in window],
+                         [("user", "m3", 3), ("assistant", "m4", 4), ("user", "m5", 5), ("assistant", "m6", 6)])
+
+        first = await self.persistence.save_performance(self.identity, snapshot(4, 50))
+        self.assertIsNone(first.previous)
+        second = await self.persistence.save_performance(self.identity, snapshot(6, 70))
+        self.assertEqual(second.previous.scores.grammar, 50)
+        self.assertEqual(second.current.scores.grammar, 70)
+        self.assertIsNone(await self.persistence.save_performance(self.identity, snapshot(6, 10)))
+
+        stored, pending = await self.persistence.performance_state(self.identity)
+        self.assertEqual(stored, second)
+        self.assertEqual(pending, 0)
+        await self.persistence.append_message(self.identity, "user", "m7")
+        self.assertEqual((await self.persistence.performance_state(self.identity))[1], 1)
 
     async def test_context_trimming_does_not_remove_saved_messages(self):
         async def persist(role, content):

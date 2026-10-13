@@ -1,0 +1,273 @@
+"""Session performance evaluation: prompts, evaluator, tracker and wiring."""
+
+import asyncio
+import tempfile
+import unittest
+from datetime import UTC, datetime
+from pathlib import Path
+from unittest.mock import AsyncMock, Mock
+from uuid import uuid4
+
+from app.controllers import performance_tracker
+from app.controllers.performance_tracker import PerformanceTracker
+from app.controllers.session_registry import SessionRegistry
+from app.controllers.voice_session import VoiceSession
+from app.domain.performance import (
+    CATEGORIES, PerformanceSnapshot, Scores, SessionPerformance, WindowMessage, evaluator_json_schema,
+)
+from app.services.llm import LlmClient, LlmJsonError
+from app.services.performance_evaluator import EvaluationError, PerformanceEvaluator, build_request
+from app.services.prompt import PromptRepository
+from app.services.session_persistence import SessionPersistence
+
+WINDOW = [
+    WindowMessage("assistant", "What did you do yesterday?", 3),
+    WindowMessage("user", "Yesterday I go to the office and  meet my client.", 4),
+    WindowMessage("assistant", "How did the meeting go?", 5),
+    WindowMessage("user", "It was good, we discuss about the deadline.", 6),
+]
+
+
+def model_output(**overrides):
+    output = {
+        "mistakes": [
+            {"category": "grammar", "said": "I go to the office", "better": "I went to the office",
+             "why": "Use past tense for finished actions."},
+            {"category": "grammar", "said": "We discussed about", "better": "We discussed",
+             "why": "Discuss takes no preposition."},
+        ],
+        "scores": {"grammar": 55, "vocabulary": None, "fluency": 61},
+        "summary": "Past tense is consistently missing.",
+    }
+    output.update(overrides)
+    return output
+
+
+def snapshot(through: int, grammar: int | None = 60) -> PerformanceSnapshot:
+    return PerformanceSnapshot(mistakes=[], scores=Scores(grammar=grammar), summary="Earlier.",
+                               evaluated_through=through, created_at=datetime.now(UTC))
+
+
+class FakeJsonLlm(LlmClient):
+    def __init__(self, result=None, error: Exception | None = None):
+        self.result = result if result is not None else model_output()
+        self.error = error
+        self.calls = []
+
+    async def complete_json(self, system_prompt, messages, schema, *, schema_name):
+        self.calls.append({"system": system_prompt, "messages": messages, "schema": schema, "name": schema_name})
+        if self.error:
+            raise self.error
+        return self.result
+
+
+class PromptTests(unittest.TestCase):
+    def test_tutor_and_evaluator_prompts_are_separate_files(self):
+        tutor = PromptRepository("tutor").load()
+        evaluator = PromptRepository("evaluator").load()
+        self.assertIn("Mira", tutor)
+        self.assertIn("strict, impartial English examiner", evaluator)
+        self.assertNotIn("Mira", evaluator)
+
+    def test_missing_and_empty_prompts_name_the_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            missing = PromptRepository(path=Path(folder) / "evaluator.md")
+            with self.assertRaisesRegex(RuntimeError, "backend/prompts/evaluator.md"):
+                missing.load()
+            empty = Path(folder) / "evaluator.md"
+            empty.write_text("  \n", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "is empty"):
+                PromptRepository(path=empty).load()
+
+
+class SchemaTests(unittest.TestCase):
+    def test_strict_schema_requires_every_field_and_forbids_extras(self):
+        schema = evaluator_json_schema()
+        self.assertEqual(schema["required"], ["mistakes", "scores", "summary"])
+        self.assertFalse(schema["additionalProperties"])
+        mistake = schema["properties"]["mistakes"]["items"]
+        self.assertFalse(mistake["additionalProperties"])
+        self.assertEqual(mistake["required"], ["category", "said", "better", "why"])
+        scores = schema["properties"]["scores"]
+        self.assertEqual(scores["required"], list(CATEGORIES))
+        self.assertEqual(scores["properties"]["grammar"]["type"], ["integer", "null"])
+
+    def test_performance_round_trips_through_json(self):
+        performance = SessionPerformance(current=snapshot(8), previous=snapshot(4, grammar=None))
+        restored = SessionPerformance.model_validate(performance.to_json())
+        self.assertEqual(restored, performance)
+        self.assertIsNone(performance.to_json()["previous"]["scores"]["grammar"])
+
+
+class EvaluatorTests(unittest.IsolatedAsyncioTestCase):
+    async def test_request_labels_speakers_and_includes_previous_assessment(self):
+        llm = FakeJsonLlm()
+        await PerformanceEvaluator(llm).evaluate(WINDOW, snapshot(2))
+        call = llm.calls[0]
+        content = call["messages"][0]["content"]
+        self.assertIn("tutor: What did you do yesterday?", content)
+        self.assertIn("learner: Yesterday I go to the office and meet my client.", content)
+        self.assertIn('"grammar": 60', content)
+        self.assertEqual(call["system"], PromptRepository("evaluator").load())
+        self.assertEqual(call["schema"], evaluator_json_schema())
+        self.assertIn("Previous assessment: none", build_request(WINDOW, None))
+
+    async def test_snapshot_keeps_null_scores_and_window_position(self):
+        result = await PerformanceEvaluator(FakeJsonLlm()).evaluate(WINDOW, None)
+        self.assertEqual(result.scores.grammar, 55)
+        self.assertIsNone(result.scores.vocabulary)
+        self.assertEqual(result.evaluated_through, 6)
+        self.assertIsNotNone(result.created_at.tzinfo)
+
+    async def test_mistakes_must_quote_the_learner(self):
+        output = model_output(mistakes=[
+            {"category": "grammar", "said": "i GO to the office", "better": "I went", "why": "Tense."},
+            {"category": "grammar", "said": "we discuss about the deadline", "better": "we discussed the deadline", "why": "No preposition."},
+            {"category": "vocabulary", "said": "How did the meeting go", "better": "-", "why": "Tutor text."},
+            {"category": "fluency", "said": "I never said this", "better": "-", "why": "Invented."},
+        ])
+        result = await PerformanceEvaluator(FakeJsonLlm(output)).evaluate(WINDOW, None)
+        self.assertEqual([item.said for item in result.mistakes],
+                         ["i GO to the office", "we discuss about the deadline"])
+
+    async def test_invalid_output_raises_evaluation_error(self):
+        for bad in (model_output(scores={"grammar": 140, "vocabulary": 50, "fluency": 50}),
+                    model_output(summary=None), {"unexpected": True}):
+            with self.subTest(bad=bad), self.assertRaises(EvaluationError):
+                await PerformanceEvaluator(FakeJsonLlm(bad)).evaluate(WINDOW, None)
+
+    async def test_window_without_learner_messages_is_rejected_before_calling_the_model(self):
+        llm = FakeJsonLlm()
+        with self.assertRaises(EvaluationError):
+            await PerformanceEvaluator(llm).evaluate([WindowMessage("assistant", "Hello", 1)], None)
+        self.assertEqual(llm.calls, [])
+
+
+class TrackerTests(unittest.IsolatedAsyncioTestCase):
+    def make(self, *, saved=True, open_=True, evaluate=None):
+        self.persistence = Mock(spec=SessionPersistence)
+        self.persistence.recent_messages.return_value = WINDOW
+        self.persistence.performance_state.return_value = (None, 0)
+        self.persistence.save_performance.side_effect = (
+            (lambda _id, value: SessionPerformance(current=value)) if saved else (lambda _id, value: None))
+        self.evaluator = Mock(spec=PerformanceEvaluator)
+        self.evaluator.evaluate = evaluate or AsyncMock(return_value=snapshot(6))
+        self.send = AsyncMock()
+        tracker = PerformanceTracker(persistence=self.persistence, evaluator=self.evaluator,
+                                     send=self.send, is_open=lambda: open_, every=5, window=10)
+        tracker.restore(uuid4(), 0)
+        return tracker
+
+    async def finish(self, tracker):
+        if tracker.task is not None:
+            await tracker.task
+
+    async def test_evaluates_on_every_fifth_learner_message_only(self):
+        tracker = self.make()
+        for _ in range(4):
+            tracker.on_learner_message()
+        self.assertIsNone(tracker.task)
+        tracker.on_learner_message()
+        await self.finish(tracker)
+        self.persistence.recent_messages.assert_awaited_once()
+        self.assertEqual(self.persistence.recent_messages.await_args.args[1], 10)
+        self.send.assert_awaited_once()
+        self.assertIn("current", self.send.await_args.args[0])
+        for _ in range(5):
+            tracker.on_learner_message()
+        await self.finish(tracker)
+        self.assertEqual(self.evaluator.evaluate.await_count, 2)
+
+    async def test_restored_count_resumes_the_cadence(self):
+        tracker = self.make()
+        tracker.restore(uuid4(), 3)
+        tracker.on_learner_message()
+        self.assertIsNone(tracker.task)
+        tracker.on_learner_message()
+        await self.finish(tracker)
+        self.evaluator.evaluate.assert_awaited_once()
+
+    async def test_previous_snapshot_is_passed_to_the_evaluator(self):
+        tracker = self.make()
+        stored = SessionPerformance(current=snapshot(2))
+        self.persistence.performance_state.return_value = (stored, 5)
+        for _ in range(5):
+            tracker.on_learner_message()
+        await self.finish(tracker)
+        self.assertEqual(self.evaluator.evaluate.await_args.args[1], stored.current)
+
+    async def test_failures_and_stale_results_send_nothing(self):
+        for error in (LlmJsonError("timeout"), EvaluationError("bad"), RuntimeError("unexpected")):
+            with self.subTest(error=type(error).__name__):
+                tracker = self.make(evaluate=AsyncMock(side_effect=error))
+                for _ in range(5):
+                    tracker.on_learner_message()
+                await self.finish(tracker)
+                self.persistence.save_performance.assert_not_called()
+                self.send.assert_not_awaited()
+        tracker = self.make(saved=False)
+        for _ in range(5):
+            tracker.on_learner_message()
+        await self.finish(tracker)
+        self.persistence.save_performance.assert_awaited_once()
+        self.send.assert_not_awaited()
+
+    async def test_closed_socket_still_saves_but_does_not_send(self):
+        tracker = self.make(open_=False)
+        for _ in range(5):
+            tracker.on_learner_message()
+        await self.finish(tracker)
+        self.persistence.save_performance.assert_awaited_once()
+        self.send.assert_not_awaited()
+
+    async def test_new_trigger_cancels_a_running_evaluation(self):
+        started = asyncio.Event()
+
+        async def slow(window, previous):
+            started.set()
+            await asyncio.sleep(10)
+
+        tracker = self.make(evaluate=AsyncMock(side_effect=slow))
+        tracker._every = 1
+        tracker.on_learner_message()
+        first = tracker.task
+        await started.wait()
+        tracker.on_learner_message()
+        with self.assertRaises(asyncio.CancelledError):
+            await first
+        self.assertIn(tracker.task, performance_tracker._RUNNING)
+        tracker.cancel()
+
+    async def test_unbound_tracker_ignores_messages(self):
+        tracker = PerformanceTracker(persistence=Mock(), evaluator=Mock(), send=AsyncMock(),
+                                     is_open=lambda: True, every=1)
+        tracker.on_learner_message()
+        self.assertIsNone(tracker.task)
+
+
+class VoiceSessionPerformanceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_ready_event_carries_stored_performance_and_text_notifies_tracker(self):
+        stored = SessionPerformance(current=snapshot(4))
+        persistence = Mock(spec=SessionPersistence)
+        persistence.start.return_value = []
+        persistence.performance_state.return_value = (stored, 2)
+        writer = Mock()
+        writer.send_control = AsyncMock()
+        writer.drain = AsyncMock()
+        session = VoiceSession(session_id=str(uuid4()), writer=writer, deps=Mock(),
+                               close_socket=AsyncMock(), registry=SessionRegistry(), persistence=persistence)
+        session._turns = Mock()
+        session._turns.ensure_tts = AsyncMock(return_value=Mock(sample_rate=24000))
+        session._turns.cancel = AsyncMock()
+        session._turns.drop_tts = AsyncMock()
+        session._turns.start = AsyncMock()
+        self.addAsyncCleanup(session.on_disconnect)
+
+        await session.handle_event({"type": "session.start", "protocol_version": 1})
+        ready = writer.send_control.await_args_list[-1].args[0]
+        self.assertEqual(ready["type"], "session.ready")
+        self.assertEqual(ready["performance"], stored.to_json())
+
+        session._performance.on_learner_message = Mock()
+        await session.handle_event({"type": "user.text", "text": "Hello"})
+        session._performance.on_learner_message.assert_called_once_with()

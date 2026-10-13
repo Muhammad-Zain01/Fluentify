@@ -40,6 +40,10 @@ class ToolArgumentsError(ValueError):
     pass
 
 
+class LlmJsonError(RuntimeError):
+    """A structured completion failed: transport, timeout, refusal, or unparsable JSON."""
+
+
 @dataclass
 class AssembledToolCall:
     index: int
@@ -81,8 +85,13 @@ class ToolCallAssembler:
 
 
 class LlmClient:
-    """Interface: conversation history in, streamed typed events out."""
+    """Interface: streamed tutor replies and one-shot structured completions."""
 
     async def stream_chat(self, messages: list[dict[str, str]]) -> AsyncIterator[LlmEvent]:
         raise NotImplementedError
         yield  # pragma: no cover
+
+    async def complete_json(self, system_prompt: str, messages: list[dict[str, str]],
+                            schema: dict[str, Any], *, schema_name: str) -> dict[str, Any]:
+        """Return one JSON object conforming to `schema`, or raise LlmJsonError."""
+        raise NotImplementedError
