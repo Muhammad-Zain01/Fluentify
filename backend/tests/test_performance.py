@@ -153,8 +153,10 @@ class TrackerTests(unittest.IsolatedAsyncioTestCase):
         self.evaluator = Mock(spec=PerformanceEvaluator)
         self.evaluator.evaluate = evaluate or AsyncMock(return_value=snapshot(6))
         self.send = AsyncMock()
+        self.send_failed = AsyncMock()
         tracker = PerformanceTracker(persistence=self.persistence, evaluator=self.evaluator,
-                                     send=self.send, is_open=lambda: open_, every=5, window=10)
+                                     send=self.send, send_failed=self.send_failed,
+                                     is_open=lambda: open_, every=5, window=10)
         tracker.restore(uuid4(), 0)
         return tracker
 
@@ -196,7 +198,7 @@ class TrackerTests(unittest.IsolatedAsyncioTestCase):
         await self.finish(tracker)
         self.assertEqual(self.evaluator.evaluate.await_args.args[1], stored.current)
 
-    async def test_failures_and_stale_results_send_nothing(self):
+    async def test_failures_notify_the_client_and_stale_results_send_nothing(self):
         for error in (LlmJsonError("timeout"), EvaluationError("bad"), RuntimeError("unexpected")):
             with self.subTest(error=type(error).__name__):
                 tracker = self.make(evaluate=AsyncMock(side_effect=error))
@@ -205,12 +207,21 @@ class TrackerTests(unittest.IsolatedAsyncioTestCase):
                 await self.finish(tracker)
                 self.persistence.save_performance.assert_not_called()
                 self.send.assert_not_awaited()
+                self.send_failed.assert_awaited_once()
         tracker = self.make(saved=False)
         for _ in range(5):
             tracker.on_learner_message()
         await self.finish(tracker)
         self.persistence.save_performance.assert_awaited_once()
         self.send.assert_not_awaited()
+        self.send_failed.assert_not_awaited()
+
+    async def test_failure_on_a_closed_socket_sends_nothing(self):
+        tracker = self.make(open_=False, evaluate=AsyncMock(side_effect=EvaluationError("bad")))
+        for _ in range(5):
+            tracker.on_learner_message()
+        await self.finish(tracker)
+        self.send_failed.assert_not_awaited()
 
     async def test_closed_socket_still_saves_but_does_not_send(self):
         tracker = self.make(open_=False)
@@ -240,7 +251,7 @@ class TrackerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unbound_tracker_ignores_messages(self):
         tracker = PerformanceTracker(persistence=Mock(), evaluator=Mock(), send=AsyncMock(),
-                                     is_open=lambda: True, every=1)
+                                     send_failed=AsyncMock(), is_open=lambda: True, every=1)
         tracker.on_learner_message()
         self.assertIsNone(tracker.task)
 
@@ -267,7 +278,38 @@ class VoiceSessionPerformanceTests(unittest.IsolatedAsyncioTestCase):
         ready = writer.send_control.await_args_list[-1].args[0]
         self.assertEqual(ready["type"], "session.ready")
         self.assertEqual(ready["performance"], stored.to_json())
+        self.assertEqual(ready["performance_cadence"], {"every": 5, "window": 10})
 
         session._performance.on_learner_message = Mock()
         await session.handle_event({"type": "user.text", "text": "Hello"})
         session._performance.on_learner_message.assert_called_once_with()
+
+    async def test_result_after_reconnect_reaches_the_new_socket(self):
+        registry = SessionRegistry()
+        database_id = str(uuid4())
+
+        def socket():
+            writer = Mock()
+            writer.send_control = AsyncMock()
+            session = VoiceSession(session_id=str(uuid4()), writer=writer, deps=Mock(), close_socket=AsyncMock(),
+                                   registry=registry, persistence=Mock(spec=SessionPersistence))
+            session._database_session_id = database_id
+            session.started = True
+            registry.register(session)
+            return session, writer
+
+        old, old_writer = socket()
+        new, new_writer = socket()
+        old.closed = True
+        registry.drop_session(old)
+
+        await old._send_performance({"current": None})
+        await old._send_performance_failed()
+        self.assertEqual([call.args[0]["type"] for call in new_writer.send_control.await_args_list],
+                         ["performance.updated", "performance.failed"])
+        self.assertTrue(all(call.args[0]["session_id"] == new.session_id
+                            for call in new_writer.send_control.await_args_list))
+        old_writer.send_control.assert_not_awaited()
+
+        new.closed = True
+        self.assertIsNone(old._performance_target())

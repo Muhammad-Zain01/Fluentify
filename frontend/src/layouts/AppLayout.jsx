@@ -19,7 +19,7 @@ export default function AppLayout() {
   const collapsed = Boolean(chatRoute) || screens.md === false
   const selected = pathname.startsWith(paths.sessions) ? paths.sessions : pathname
 
-  if (pathname === paths.dashboard || pathname === paths.sessions) {
+  if ([paths.dashboard, paths.sessions, paths.vocabulary].includes(pathname)) {
     return <OverviewLayout selected={selected} busy={navigation.state !== 'idle'}>
       {navigation.state !== 'idle' && <Flex justify="center" className="route-loading" role="status" aria-label="Loading page"><Spin /></Flex>}
       <Outlet />

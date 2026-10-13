@@ -4,6 +4,7 @@ import RouteErrorPage from '../pages/RouteErrorPage'
 import NotFoundPage from '../pages/NotFoundPage'
 import LoadingPage from '../components/LoadingPage'
 import { dashboardLoader, overviewLoader, practiceLoader, shouldRevalidateSessions } from '../features/sessions/loaders'
+import { vocabularyLoader } from '../features/vocabulary/loaders'
 import { paths } from './paths'
 
 // One shared layout; page chunks load on demand. Add future pages here.
@@ -21,6 +22,10 @@ export const routes = [{
     {
       path: `${paths.sessions}/:sessionId`, loader: practiceLoader, ErrorBoundary: RouteErrorPage,
       lazy: async () => ({ Component: (await import('../pages/PracticePage')).default }),
+    },
+    {
+      path: paths.vocabulary, loader: vocabularyLoader, ErrorBoundary: RouteErrorPage,
+      lazy: async () => ({ Component: (await import('../pages/VocabularyPage')).default }),
     },
     { path: '*', Component: NotFoundPage },
   ],

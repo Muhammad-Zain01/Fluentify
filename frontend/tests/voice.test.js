@@ -137,7 +137,10 @@ async function loadHook({ microphoneError, detectorGate, replayError, databaseSe
     })
   }, { context })
   const client = new vm.SyntheticModule(['API_URL'], function () { this.setExport('API_URL', 'http://localhost:8000') }, { context })
-  const module = new vm.SourceTextModule(await readFile(new URL('../src/features/voice/useVoiceChat.js', import.meta.url), 'utf8'), {
+  const source = await readFile(new URL('../src/features/voice/useVoiceChat.js', import.meta.url), 'utf8')
+  // useState calls are recorded in declaration order; map names so tests survive new state.
+  const stateNames = [...source.matchAll(/const \[(\w+), \w+\] = useState\(/g)].map(match => match[1])
+  const module = new vm.SourceTextModule(source, {
     context, initializeImportMeta: meta => { meta.env = {} },
   })
   await module.link(specifier => specifier === 'react' ? react : specifier.includes('apiClient') ? client : specifier.includes('pcmPlayer') ? player : specifier.includes('voiceDetector') ? detector : protocol)
@@ -145,7 +148,12 @@ async function loadHook({ microphoneError, detectorGate, replayError, databaseSe
   const notices = []
   const notify = Object.fromEntries(['info', 'warning'].map(key => [key, message => notices.push(message)]))
   const hook = module.namespace.default(notify, databaseSessionId)
-  return { hook, states, sockets, sent, notices, detectors, audios, get stoppedTracks() { return stoppedTracks }, cleanup: () => effects.forEach(fn => fn?.()) }
+  const state = name => {
+    const index = stateNames.indexOf(name)
+    if (index < 0) throw new Error(`Unknown hook state: ${name}`)
+    return states[index]
+  }
+  return { hook, states, state, sockets, sent, notices, detectors, audios, get stoppedTracks() { return stoppedTracks }, cleanup: () => effects.forEach(fn => fn?.()) }
 }
 
 test('frontend sends handshake then user.text, renders streamed speech and preserves replay', async () => {
@@ -371,14 +379,14 @@ test('ending during model loading disposes a late detector and prevents sending 
   try {
     const starting = app.hook.startConversation()
     await delay(10)
-    assert.equal(app.states[6], true)
+    assert.equal(app.state('voiceStarting'), true)
     assert.equal(app.detectors.length, 1)
     app.hook.stopConversation()
     assert.ok(app.stoppedTracks > 0)
     release()
     await starting
     assert.equal(app.states[3], false)
-    assert.equal(app.states[6], false)
+    assert.equal(app.state('voiceStarting'), false)
     assert.equal(app.detectors[0].destroyed, true)
     await app.detectors[0].options.onSpeechEnd(new Float32Array(8000))
     assert.equal(app.sent.filter(x => x instanceof ArrayBuffer).length, 0)

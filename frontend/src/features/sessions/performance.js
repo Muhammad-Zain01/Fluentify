@@ -1,7 +1,13 @@
 // Live session performance from the backend evaluator. The backend stores
 // { current, previous } snapshots; score changes are derived here, never stored.
-export const PERFORMANCE_EVERY = 5
-export const PERFORMANCE_WINDOW = 10
+// Fallbacks only; the backend sends its configured cadence in session.ready.
+export const DEFAULT_CADENCE = { every: 5, window: 10 }
+
+export function performanceCadence(cadence) {
+  const every = Number.isInteger(cadence?.every) && cadence.every > 0 ? cadence.every : DEFAULT_CADENCE.every
+  const window = Number.isInteger(cadence?.window) && cadence.window > 0 ? cadence.window : DEFAULT_CADENCE.window
+  return { every, window }
+}
 
 export const performanceMetrics = [
   { key: 'grammar', title: 'Grammar', tone: 'primary' },

@@ -2,7 +2,7 @@ import { ArrowDownOutlined, ArrowUpOutlined } from '@ant-design/icons'
 import { Button, Card, Col, Flex, Modal, Progress, Row, Spin, Typography, theme } from 'antd'
 import { useState } from 'react'
 import {
-  PERFORMANCE_EVERY, PERFORMANCE_WINDOW, learnerMessageCount, metricChange, metricScore, mistakesFor, performanceMetrics,
+  learnerMessageCount, performanceCadence, metricChange, metricScore, mistakesFor, performanceMetrics,
 } from '../../features/sessions/performance'
 import { semanticTone } from '../../theme/designSystem'
 
@@ -38,12 +38,14 @@ function MistakeList({ mistakes }) {
   </Flex>
 }
 
-function PerformancePlaceholder({ learnerCount, ringSize }) {
+function PerformancePlaceholder({ learnerCount, ringSize, failed, every }) {
   const { token } = theme.useToken()
-  const done = Math.min(learnerCount, PERFORMANCE_EVERY)
-  const scoring = learnerCount >= PERFORMANCE_EVERY
+  const done = Math.min(learnerCount, every)
+  const scoring = learnerCount >= every && !failed
+  const label = failed ? `Couldn't score this time — trying again after your next ${every} messages`
+    : scoring ? 'Scoring your recent messages…' : `Keep talking — scores after ${every} messages`
   return <Flex vertical gap="middle" role="status">
-    <Row gutter={[token.marginXS, token.marginSM]} aria-hidden="true" className="performance-placeholder" data-scoring={scoring}>
+    <Row gutter={[token.marginXS, token.marginSM]} aria-hidden="true" className="performance-placeholder">
       {performanceMetrics.map(metric => <Col span={8} key={metric.key}>
         <Flex vertical align="center" gap={token.marginXXS}>
           <Progress type="circle" percent={0} size={ringSize} strokeWidth={8} railColor={token.colorFillSecondary}
@@ -54,17 +56,18 @@ function PerformancePlaceholder({ learnerCount, ringSize }) {
     </Row>
     <Flex vertical gap={token.marginXS}>
       <Flex justify="space-between" align="center" gap="small">
-        <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{scoring ? 'Scoring your recent messages…' : `Keep talking — scores after ${PERFORMANCE_EVERY} messages`}</Typography.Text>
-        {scoring ? <Spin size="small" /> : <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{done} / {PERFORMANCE_EVERY}</Typography.Text>}
+        <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{label}</Typography.Text>
+        {scoring ? <Spin size="small" /> : !failed && <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{done} / {every}</Typography.Text>}
       </Flex>
-      <Progress percent={done / PERFORMANCE_EVERY * 100} steps={PERFORMANCE_EVERY} showInfo={false} size={{ height: 6 }} strokeColor={token.colorPrimary} railColor={token.colorFillSecondary}
-        className="performance-steps" aria-label={`${done} of ${PERFORMANCE_EVERY} messages before the first score`} />
+      <Progress percent={done / every * 100} steps={every} showInfo={false} size={{ height: 6 }} strokeColor={token.colorPrimary} railColor={token.colorFillSecondary}
+        className="performance-steps" aria-label={`${done} of ${every} messages before the first score`} />
     </Flex>
   </Flex>
 }
 
-export default function PerformancePanel({ performance, messages, styles }) {
+export default function PerformancePanel({ performance, cadence, messages, styles }) {
   const { token } = theme.useToken()
+  const { every, window } = performanceCadence(cadence)
   const [openKey, setOpenKey] = useState(null)
   const ringSize = token.controlHeightLG + token.controlHeightSM / 2
   const openMetric = performanceMetrics.find(metric => metric.key === openKey)
@@ -72,7 +75,7 @@ export default function PerformancePanel({ performance, messages, styles }) {
 
   return <Card title="Performance This Session" styles={styles}>
     {!performance?.current
-      ? <PerformancePlaceholder learnerCount={learnerCount} ringSize={ringSize} />
+      ? <PerformancePlaceholder learnerCount={learnerCount} ringSize={ringSize} failed={Boolean(performance?.failed)} every={every} />
       : <>
         <Row gutter={[token.marginXS, token.marginSM]} role="list" aria-label="Session performance scores">
           {performanceMetrics.map(metric => {
@@ -97,7 +100,9 @@ export default function PerformancePanel({ performance, messages, styles }) {
           })}
         </Row>
         <Typography.Text type="secondary" style={{ display: 'block', textAlign: 'center', marginTop: token.marginSM, fontSize: token.fontSizeSM }}>
-          Last {PERFORMANCE_WINDOW} messages · updates every {PERFORMANCE_EVERY} of yours · tap a score for details
+          {performance.failed
+            ? 'Latest update failed — showing your previous scores'
+            : `Last ${window} messages · updates every ${every} of yours · tap a score for details`}
         </Typography.Text>
       </>}
     <Modal

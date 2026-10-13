@@ -47,6 +47,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
   const [voiceStarting, setVoiceStarting] = useState(false)
   const [silenceCountdown, setSilenceCountdown] = useState(0)
   const [muted, setMuted] = useState(false)
+  const [performanceCadence, setPerformanceCadence] = useState(null)
   const startingRef = useRef(false)
 
   function emit(type, fields = {}) {
@@ -305,6 +306,9 @@ export default function useVoiceChat(notify, databaseSessionId) {
       setMessages(current => [...current, { id: turn.id, role: 'assistant', text: '', audio: [] }])
     } else if (payload.type === 'performance.updated') {
       setSessionPerformance(payload.performance ?? null)
+    } else if (payload.type === 'performance.failed') {
+      // Keep the last good scores; the flag clears with the next update.
+      setSessionPerformance(current => ({ ...current, failed: true }))
     } else if (payload.type === 'session.error') {
       fail(payload.message || 'Could not start the voice session.')
     } else {
@@ -383,6 +387,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
               })))
             }
             setSessionPerformance(payload.performance ?? null)
+            setPerformanceCadence(payload.performance_cadence ?? null)
             setSessionLost(false)
             setConnection('connected')
             resolve(socket)
@@ -635,7 +640,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [databaseSessionId])
 
-  return { messages, connection, status, recording, voiceStarting, error, sessionLost, performance: sessionPerformance, playingId,
+  return { messages, connection, status, recording, voiceStarting, error, sessionLost, performance: sessionPerformance, performanceCadence, playingId,
     silenceCountdown, silenceProgress: Math.max(0, Math.min(100, ((SILENCE_CONFIRMATION_MS - silenceCountdown) / SILENCE_CONFIRMATION_MS) * 100)),
     muted, sendText, startConversation, stopConversation, toggleMute, cancelPendingSpeech, replay, reset, reconnect,
     busy: busyRef.current }

@@ -32,6 +32,13 @@ class SessionRegistry:
                 )
                 asyncio.get_running_loop().create_task(oldest.request_close())
 
+    def live_for_database(self, database_session_id: str) -> VoiceSession | None:
+        """Newest started, open socket for a stored conversation (after a reconnect)."""
+        for session in reversed(self._sessions.values()):
+            if session.started and not session.closed and session.database_session_id == database_session_id:
+                return session
+        return None
+
     def drop_session(self, session: VoiceSession) -> None:
         self._sessions.pop(session.session_id, None)
 

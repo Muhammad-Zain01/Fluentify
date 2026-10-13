@@ -18,7 +18,7 @@ export default function DashboardPage() {
   return <Flex vertical gap={token.margin} className="page-content overview-page dashboard-page">
     <PageHeader title="Dashboard" description="Welcome back, Zain 👋" action={<Flex gap="small" align="center" style={{ padding: token.paddingXS, border: `${token.lineWidth}px solid ${token.colorBorderSecondary}`, borderRadius: token.borderRadius, background: token.colorBgContainer }}><CalendarOutlined /><Typography.Text style={{ fontSize: token.fontSizeSM }}>{now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</Typography.Text></Flex>} />
     <Row gutter={[token.margin, token.margin]}>
-      {dashboardPreview.metrics.map((metric, index) => <Col xs={24} sm={12} xl={6} key={metric.title} className="reveal-in" style={{ '--reveal-index': index }}>
+      {dashboardPreview.metrics.map(metric => <Col xs={24} sm={12} xl={6} key={metric.title}>
         <MetricCard {...metric} icon={icons[metric.icon]} caption="vs last month" chart={<Suspense fallback={null}><MetricSparkline data={metric.history} label={`${metric.title} trend over the last eight weeks`} /></Suspense>} />
       </Col>)}
     </Row>

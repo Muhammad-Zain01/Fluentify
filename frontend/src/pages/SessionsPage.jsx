@@ -38,7 +38,7 @@ export default function SessionsPage() {
   return <Flex vertical gap={token.margin} className="page-content overview-page sessions-page">
     <PageHeader title="Sessions" description="Your conversations, ready to pick up again." />
     <SessionMetrics summary={summarizeSessions(sessions, new Date(asOf))} />
-    <Card className="sessions-table-card reveal-in" style={{ '--reveal-index': 4 }} styles={{ body: { padding: 0 } }}>
+    <Card className="sessions-table-card" styles={{ body: { padding: 0 } }}>
       <Flex vertical gap="small" style={{ padding: token.padding }}>
         <Flex justify="space-between" align="center" gap="small">
           <Typography.Title level={4} className="page-title" style={{ fontSize: token.fontSizeLG }}>Saved conversations</Typography.Title>

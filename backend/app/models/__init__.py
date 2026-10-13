@@ -2,5 +2,6 @@
 
 from app.models.session import Session
 from app.models.message import Message
+from app.models.vocabulary import VocabularyItem
 
-__all__ = ["Session", "Message"]
+__all__ = ["Session", "Message", "VocabularyItem"]

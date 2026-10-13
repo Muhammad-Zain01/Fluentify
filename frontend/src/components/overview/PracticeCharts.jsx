@@ -3,7 +3,6 @@ import { Card, Col, Flex, Grid, Row, Segmented, Tag, Typography, theme } from 'a
 import { useId, useState } from 'react'
 import { Area, AreaChart, CartesianGrid, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { dashboardPreview, previewProgress } from '../../features/sessions/dashboardPreview'
-import { useReducedMotion } from '../../lib/motion'
 import { chartDimensions, chartPalette } from '../../theme/designSystem'
 
 export function PanelHeading({ title, description, action }) {
@@ -39,14 +38,13 @@ function AreaGradient({ id, color }) {
 
 export function MetricSparkline({ data, label }) {
   const { token } = theme.useToken()
-  const reduced = useReducedMotion()
   const gradient = useId()
   return <div role="img" aria-label={label} style={{ width: chartDimensions.sparklineWidth, height: chartDimensions.sparklineHeight }}>
     <ResponsiveContainer width="100%" height="100%" minWidth={0}>
       <AreaChart data={data.map(value => ({ value }))} margin={{ top: 2, right: 2, bottom: 2, left: 2 }}>
         <AreaGradient id={gradient} color={token.colorPrimary} />
         <YAxis hide domain={['dataMin - 4', 'dataMax + 2']} />
-        <Area type="monotone" dataKey="value" stroke={token.colorPrimary} strokeWidth={1.5} fill={`url(#${gradient})`} dot={false} activeDot={false} isAnimationActive={!reduced} animationDuration={900} />
+        <Area type="monotone" dataKey="value" stroke={token.colorPrimary} strokeWidth={1.5} fill={`url(#${gradient})`} dot={false} activeDot={false} isAnimationActive={false} />
       </AreaChart>
     </ResponsiveContainer>
   </div>
@@ -55,7 +53,6 @@ export function MetricSparkline({ data, label }) {
 export function DistributionChart({ data, value, caption, small = false, label }) {
   const { token } = theme.useToken()
   const screens = Grid.useBreakpoint()
-  const reduced = useReducedMotion()
   const [active, setActive] = useState(null)
   const colors = chartPalette(token)
   const size = small || screens.sm === false ? chartDimensions.vocabularyDonut : chartDimensions.categoryDonut
@@ -66,7 +63,7 @@ export function DistributionChart({ data, value, caption, small = false, label }
       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
         <PieChart accessibilityLayer aria-label={label}>
           <Pie data={sectors} dataKey="value" nameKey="name" innerRadius="76%" outerRadius="100%" paddingAngle={2} cornerRadius={4} startAngle={90} endAngle={-270} stroke="none"
-            isAnimationActive={!reduced} animationDuration={800}
+            isAnimationActive={false}
             onMouseEnter={(_, index) => setActive(index)} onMouseLeave={() => setActive(null)} />
         </PieChart>
       </ResponsiveContainer>
@@ -91,7 +88,6 @@ export function DistributionChart({ data, value, caption, small = false, label }
 
 function SpeakingProgress({ now }) {
   const { token } = theme.useToken()
-  const reduced = useReducedMotion()
   const gradient = useId()
   const [weeks, setWeeks] = useState(8)
   const data = previewProgress(now, weeks)
@@ -113,7 +109,7 @@ function SpeakingProgress({ now }) {
         <YAxis domain={[0, 100]} ticks={[0, 50, 100]} axisLine={false} tickLine={false} tick={tickStyle} width={28} />
         <Tooltip content={<ChartTooltip />} cursor={{ stroke: token.colorTextQuaternary, strokeDasharray: '3 3' }} animationDuration={150} />
         <Area key={weeks} type="monotone" dataKey="score" name="Speaking score" stroke={token.colorPrimary} strokeWidth={2} fill={`url(#${gradient})`} dot={false}
-          activeDot={{ r: 5, fill: token.colorPrimary, stroke: token.colorBgContainer, strokeWidth: 2 }} isAnimationActive={!reduced} animationDuration={700} />
+          activeDot={{ r: 5, fill: token.colorPrimary, stroke: token.colorBgContainer, strokeWidth: 2 }} isAnimationActive={false} />
       </AreaChart>
     </ResponsiveContainer>
   </Card>
@@ -122,10 +118,10 @@ function SpeakingProgress({ now }) {
 export default function PracticeCharts({ now }) {
   const { token } = theme.useToken()
   return <Row gutter={[token.margin, token.margin]}>
-    <Col xs={24} xl={14} className="reveal-in" style={{ '--reveal-index': 4 }}>
+    <Col xs={24} xl={14}>
       <SpeakingProgress now={now} />
     </Col>
-    <Col xs={24} xl={10} className="reveal-in" style={{ '--reveal-index': 5 }}>
+    <Col xs={24} xl={10}>
       <Card className="overview-panel">
         <PanelHeading title="Practice by Category" description="Time spent in each practice area" />
         <DistributionChart data={dashboardPreview.categories} value="12.5h" caption="Total practice" label="Sample practice distribution: conversation 38%, pronunciation 22%, grammar 18%, listening 12%, vocabulary 10%" />

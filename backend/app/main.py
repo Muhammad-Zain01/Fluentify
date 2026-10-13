@@ -9,12 +9,14 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import settings
+from app.api.vocabulary import router as vocabulary_router
 from app.api.voice import router as voice_router
 from app.controllers.session_registry import SessionRegistry
 from app.services import dependencies
 from app.lib.logger import app_logger
 from app.lib.database import engine, get_db, session_factory
 from app.services.session_persistence import SessionPersistence
+from app.services.vocabulary import VocabularyStore
 
 
 def create_app() -> FastAPI:
@@ -31,6 +33,7 @@ def create_app() -> FastAPI:
             app.state.voice_deps = runtime.dependencies()
             app.state.session_registry = SessionRegistry()
             app.state.session_persistence = SessionPersistence(session_factory)
+            app.state.vocabulary_store = VocabularyStore(session_factory)
             yield
         finally:
             try:
@@ -43,10 +46,11 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.FRONTEND_ORIGINS,
         allow_credentials=True,
-        allow_methods=["POST", "GET"],
+        allow_methods=["POST", "GET", "PATCH", "DELETE"],
         allow_headers=["Content-Type"],
     )
     app.include_router(voice_router)
+    app.include_router(vocabulary_router)
 
     @app.get("/health")
     async def health(session: AsyncSession = Depends(get_db)) -> dict[str, str]:

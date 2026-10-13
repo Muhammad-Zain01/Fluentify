@@ -58,6 +58,8 @@ LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
 PERFORMANCE_WINDOW = int(os.getenv("PERFORMANCE_WINDOW", "10"))
 PERFORMANCE_EVERY_LEARNER_MESSAGES = int(os.getenv("PERFORMANCE_EVERY_LEARNER_MESSAGES", "5"))
 PERFORMANCE_TIMEOUT_SECONDS = float(os.getenv("PERFORMANCE_TIMEOUT_SECONDS", "30"))
+# Most recently changed active vocabulary items included in each tutor reply.
+VOCABULARY_TUTOR_LIMIT = _env_int("VOCABULARY_TUTOR_LIMIT", 12)
 
 # STT supports local/Deepgram; spoken output uses local Kokoro-FastAPI.
 STT_PROVIDER = os.getenv("STT_PROVIDER", "local").strip().lower()

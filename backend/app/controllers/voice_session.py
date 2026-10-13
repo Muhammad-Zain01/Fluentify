@@ -32,6 +32,8 @@ from app.services.performance_evaluator import PerformanceEvaluator
 from app.services.voice_turn import VoiceTurnService
 from app.services.voice_input import VoiceInputService
 from app.services.session_persistence import PersistenceError, SessionPersistence
+from app.services.vocabulary import VocabularyStore
+from app.services.vocabulary_context import ActiveVocabularyContext
 
 logger = app_logger
 
@@ -47,6 +49,7 @@ class VoiceSession:
         history: list[dict[str, str]] | None = None,
         registry: SessionRegistry | None = None,
         persistence: SessionPersistence | None = None,
+        vocabulary: VocabularyStore | None = None,
     ) -> None:
         self.session_id = session_id
         self.resume_token = resume_token or protocol.new_id()
@@ -81,10 +84,12 @@ class VoiceSession:
             session_id=session_id, deps=deps, sink=self._dispatcher,
             conversations=self.conversations, is_listening=self._capture_streaming,
             request_close=self.request_close,
+            context=ActiveVocabularyContext(vocabulary).messages if vocabulary is not None else None,
         )
         self._performance = (
             PerformanceTracker(persistence=persistence, evaluator=PerformanceEvaluator(deps.create_llm()),
-                               send=self._send_performance, is_open=lambda: not self.closed)
+                               send=self._send_performance, send_failed=self._send_performance_failed,
+                               is_open=lambda: self._performance_target() is not None)
             if persistence is not None else None
         )
         self._ignore_from_finalize = False
@@ -227,6 +232,10 @@ class VoiceSession:
                 session_id=self.session_id,
                 database_session_id=self._database_session_id,
                 resume_token=self.resume_token,
+                performance_cadence=(
+                    {"every": settings.PERFORMANCE_EVERY_LEARNER_MESSAGES, "window": settings.PERFORMANCE_WINDOW}
+                    if self._performance is not None else None
+                ),
                 input={"encoding": "pcm_s16le", "sample_rate": self._input_sample_rate},
                 output={"encoding": "pcm_s16le", "sample_rate": tts.sample_rate, "channels": 1},
                 capabilities={
@@ -628,10 +637,25 @@ class VoiceSession:
         self._performance.restore(database_id, pending)
         return performance.to_json() if performance is not None else None
 
+    @property
+    def database_session_id(self) -> str:
+        return self._database_session_id
+
+    def _performance_target(self) -> VoiceSession | None:
+        """This socket, or the one that replaced it after a reconnect mid-evaluation."""
+        if not self.closed:
+            return self
+        return self._registry.live_for_database(self._database_session_id)
+
     async def _send_performance(self, performance: dict) -> None:
-        await self._writer.send_control(
-            protocol.event("performance.updated", session_id=self.session_id, performance=performance)
-        )
+        if target := self._performance_target():
+            await target._writer.send_control(
+                protocol.event("performance.updated", session_id=target.session_id, performance=performance)
+            )
+
+    async def _send_performance_failed(self) -> None:
+        if target := self._performance_target():
+            await target._writer.send_control(protocol.event("performance.failed", session_id=target.session_id))
 
     @property
     def history(self) -> list[dict[str, str]]:

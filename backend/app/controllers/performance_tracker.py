@@ -25,15 +25,17 @@ from app.services.session_persistence import PersistenceError, SessionPersistenc
 _RUNNING: set[asyncio.Task] = set()
 
 SendPerformance = Callable[[dict[str, Any]], Awaitable[None]]
+SendFailure = Callable[[], Awaitable[None]]
 
 
 class PerformanceTracker:
     def __init__(self, *, persistence: SessionPersistence, evaluator: PerformanceEvaluator,
-                 send: SendPerformance, is_open: Callable[[], bool],
+                 send: SendPerformance, send_failed: SendFailure, is_open: Callable[[], bool],
                  every: int | None = None, window: int | None = None) -> None:
         self._persistence = persistence
         self._evaluator = evaluator
         self._send = send
+        self._send_failed = send_failed
         self._is_open = is_open
         self._every = every or settings.PERFORMANCE_EVERY_LEARNER_MESSAGES
         self._window = window or settings.PERFORMANCE_WINDOW
@@ -91,6 +93,17 @@ class PerformanceTracker:
         except (LlmJsonError, EvaluationError, PersistenceError) as error:
             log_event("performance.failed", level=logging.WARNING, session_id=str(session_id),
                       stage=stage, error=type(error).__name__, detail=str(error)[:300])
+            await self._notify_failed()
         except Exception as error:
             app_logger.error("performance.failed", exception=error, session_id=str(session_id), stage=stage)
+            await self._notify_failed()
+
+    async def _notify_failed(self) -> None:
+        """Let the client leave its scoring state; the stored snapshot is unchanged."""
+        if not self._is_open():
+            return
+        try:
+            await self._send_failed()
+        except Exception as error:
+            app_logger.error("performance.failed_notice", exception=error)
 

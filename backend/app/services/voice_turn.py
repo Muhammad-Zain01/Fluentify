@@ -41,11 +41,14 @@ class ReplyGenerationError(RuntimeError):
 class VoiceTurnService:
     def __init__(self, *, session_id: str, deps: TurnProviders, sink: VoiceEventSink,
                  conversations: ConversationHistory, is_listening: Callable[[], bool],
-                 request_close: Callable[[], Awaitable[None]]) -> None:
+                 request_close: Callable[[], Awaitable[None]],
+                 context: Callable[[], Awaitable[list[dict[str, str]]]] | None = None) -> None:
         self.session_id = session_id
         self._deps, self._sink = deps, sink
         self._conversations = conversations
         self._is_listening, self._request_close = is_listening, request_close
+        # Extra system messages (active vocabulary) loaded fresh for each reply.
+        self._context = context
         self.active_turn: ResponseTurn | None = None
         self._reply_stream = ReplyStreamService()
         self._tts: tts_service.StreamingTts | None = None
@@ -73,9 +76,10 @@ class VoiceTurnService:
                 raise ReplyGenerationError("tts", str(error)) from error
             turn.timings.mark("tts_ready")
             llm = self._deps.create_llm()
+            context = await self._context() if self._context is not None else []
             turn.timings.mark("llm_start")
             async with contextlib.aclosing(
-                self._reply_stream.stream_reply(llm, self._conversations.snapshot())
+                self._reply_stream.stream_reply(llm, [*context, *self._conversations.snapshot()])
             ) as events:
                 async for event in events:
                     if turn.cancelled:

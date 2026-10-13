@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { learnerMessageCount, metricChange, metricScore, mistakesFor, performanceMetrics } from '../src/features/sessions/performance.js'
+import { DEFAULT_CADENCE, learnerMessageCount, performanceCadence, metricChange, metricScore, mistakesFor, performanceMetrics } from '../src/features/sessions/performance.js'
 
 const snapshot = (scores, mistakes = []) => ({ scores, mistakes, summary: '', evaluated_through: 10, created_at: '2026-10-13T12:00:00Z' })
 
@@ -32,4 +32,10 @@ test('mistakes are grouped by metric and learner messages are counted', () => {
   assert.deepEqual(mistakesFor(null, 'grammar'), [])
   assert.equal(learnerMessageCount([{ role: 'user' }, { role: 'assistant' }, { role: 'user' }]), 2)
   assert.deepEqual(performanceMetrics.map(metric => metric.key), ['grammar', 'vocabulary', 'fluency'])
+})
+
+test('cadence comes from the backend with safe fallbacks', () => {
+  assert.deepEqual(performanceCadence({ every: 3, window: 12 }), { every: 3, window: 12 })
+  assert.deepEqual(performanceCadence(null), DEFAULT_CADENCE)
+  assert.deepEqual(performanceCadence({ every: 0, window: 'x' }), DEFAULT_CADENCE)
 })

@@ -10,6 +10,6 @@ export default function SessionMetrics({ summary }) {
     { title: 'This week', value: summary.thisWeek, icon: <CalendarOutlined />, tone: 'purple', caption: 'Since Monday' },
   ]
   return <Row gutter={[token.margin, token.margin]}>
-    {metrics.map((metric, index) => <Col xs={24} sm={8} key={metric.title} className="reveal-in" style={{ '--reveal-index': index }}><MetricCard {...metric} /></Col>)}
+    {metrics.map(metric => <Col xs={24} sm={8} key={metric.title}><MetricCard {...metric} /></Col>)}
   </Row>
 }

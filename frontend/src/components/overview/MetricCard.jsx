@@ -1,12 +1,10 @@
 import { ArrowUpOutlined } from '@ant-design/icons'
 import { Avatar, Card, Flex, Statistic, Tag, Typography, theme } from 'antd'
-import { useCountUp } from '../../lib/motion'
 import { semanticTone } from '../../theme/designSystem'
 
 export default function MetricCard({ title, value, icon, tone = 'primary', caption, suffix, trend, chart }) {
   const { token } = theme.useToken()
   const { color, background } = semanticTone(token, tone)
-  const counted = useCountUp(typeof value === 'number' ? value : 0)
   return <Card className="metric-card">
     <Flex vertical gap={token.marginXS} className="metric-content">
       <Flex justify="space-between" align="center" gap="small">
@@ -18,7 +16,7 @@ export default function MetricCard({ title, value, icon, tone = 'primary', capti
       </Flex>
       <Flex justify="space-between" align="flex-end" gap="small">
         <Flex vertical gap={token.marginXXS}>
-          <Statistic value={typeof value === 'number' ? counted : value} suffix={suffix && <Typography.Text type="secondary" style={{ fontSize: token.fontSize }}>{suffix}</Typography.Text>} styles={{ content: { fontWeight: token.fontWeightStrong, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' } }} />
+          <Statistic value={value} suffix={suffix && <Typography.Text type="secondary" style={{ fontSize: token.fontSize }}>{suffix}</Typography.Text>} styles={{ content: { fontWeight: token.fontWeightStrong, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' } }} />
           {caption && <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{caption}</Typography.Text>}
         </Flex>
         {chart && <div className="metric-chart">{chart}</div>}

@@ -23,5 +23,5 @@ export async function request(path, options = {}) {
     }
     throw new ApiError(detail, response.status)
   }
-  return response.json()
+  return response.status === 204 ? null : response.json()
 }

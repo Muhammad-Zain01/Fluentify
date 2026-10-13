@@ -180,6 +180,9 @@ failures keep the previous snapshot and are logged as `performance.failed`.
 - `session.ready` includes `performance` (omitted when none exists yet).
 - After each saved evaluation the server sends
   `{"type": "performance.updated", "session_id", "performance": {"current", "previous"}}`.
+- When an evaluation fails it sends `{"type": "performance.failed", "session_id"}`
+  so the client can leave its scoring state; the next attempt runs after the
+  next `PERFORMANCE_EVERY_LEARNER_MESSAGES` learner messages.
 - A snapshot contains `scores` (`grammar`, `vocabulary`, `fluency`: 0–100 or
   `null` when there is not enough evidence), `mistakes` (`category`, `said`,
   `better`, `why`; each quote is verified against the learner's own words),
