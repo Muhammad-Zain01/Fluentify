@@ -261,6 +261,7 @@ class VoiceSessionPerformanceTests(unittest.IsolatedAsyncioTestCase):
         stored = SessionPerformance(current=snapshot(4))
         persistence = Mock(spec=SessionPersistence)
         persistence.start.return_value = []
+        persistence.duration.return_value = 0
         persistence.performance_state.return_value = (stored, 2)
         writer = Mock()
         writer.send_control = AsyncMock()

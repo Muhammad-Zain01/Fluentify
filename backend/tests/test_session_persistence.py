@@ -35,6 +35,7 @@ class ConversationPersistenceTests(unittest.IsolatedAsyncioTestCase):
     async def test_voice_lifecycle_persists_and_preserves_id_on_resume(self):
         persistence = Mock(spec=SessionPersistence)
         persistence.start.return_value = []
+        persistence.duration.return_value = 0
         persistence.performance_state.return_value = (None, 0)
         writer = Mock()
         writer.send_control = AsyncMock()
@@ -79,6 +80,7 @@ class ConversationPersistenceTests(unittest.IsolatedAsyncioTestCase):
     async def test_database_history_is_recovered_without_a_resume_snapshot(self):
         persistence = Mock(spec=SessionPersistence)
         persistence.start.return_value = [{"role": "user", "content": "Earlier message"}]
+        persistence.duration.return_value = 0
         persistence.performance_state.return_value = (None, 0)
         writer = Mock()
         writer.send_control = AsyncMock()
@@ -158,7 +160,7 @@ class PostgresPersistenceTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNotNone(saved.created_at.tzinfo)
             self.assertIsNotNone(saved.started_at.tzinfo)
             self.assertIsNone(saved.ended_at)
-            self.assertIsNone(saved.duration_seconds)
+            self.assertEqual(saved.duration_seconds, 0)
             self.assertEqual([item.sequence_number for item in messages], [1, 2, 3])
             self.assertEqual([item.content for item in messages], ["Hello", "Hi", "How are you?"])
         await self.persistence.complete(self.identity)
@@ -169,8 +171,8 @@ class PostgresPersistenceTests(unittest.IsolatedAsyncioTestCase):
         async with self.factory() as session:
             saved = await session.get(Session, self.identity)
             self.assertEqual(saved.status, "completed")
-            self.assertIsNone(saved.ended_at)
-            self.assertIsNone(saved.duration_seconds)
+            self.assertIsNotNone(saved.ended_at)
+            self.assertEqual(saved.duration_seconds, 0)
 
     async def test_message_and_session_constraints_and_cascade(self):
         await self.persistence.start(self.identity)
@@ -293,8 +295,8 @@ class PostgresPersistenceTests(unittest.IsolatedAsyncioTestCase):
             async with self.factory() as session:
                 saved = await session.get(Session, UUID(second._database_session_id))
                 self.assertEqual(saved.status, "completed")
-                self.assertIsNone(saved.ended_at)
-                self.assertIsNone(saved.duration_seconds)
+                self.assertIsNotNone(saved.ended_at)
+                self.assertEqual(saved.duration_seconds, 0)
         finally:
             await first.on_disconnect()
             if second is not None:

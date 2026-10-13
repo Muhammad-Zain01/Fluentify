@@ -127,8 +127,8 @@ without duplicating prior messages. Reconnects still require a valid resume
 snapshot; this change does not add retrieval endpoints or restart-proof resume
 tokens. Explicit reset/stop marks the previous session completed and preserves
 its stored messages. Transport disconnects leave it active for reconnects.
-`started_at` defaults to the creation timestamp; `ended_at` and
-`duration_seconds` stay nullable and are not updated by application timer code.
+`started_at` defaults to the creation timestamp. Explicit completion sets
+`ended_at`; `duration_seconds` stores cumulative active practice time (see below).
 
 Run PostgreSQL integration tests against the migrated local database with:
 
@@ -247,3 +247,65 @@ Run backend tests from this directory with:
 ```sh
 .venv/bin/python -m unittest discover -s tests -v
 ```
+
+## Active practice time (protocol v1)
+
+After `alembic upgrade head`, `sessions.duration_seconds` is a non-null integer
+with default zero. It stores cumulative active speaking/listening time, never
+`ended_at - started_at`. The migration backfills nulls and preserves non-null
+legacy values; review legacy elapsed-time data before interpreting it as measured
+active practice. Downgrade removes the default and restores nullable behavior
+without deleting accumulated values. Explicit completion sets `ended_at`.
+
+`session.ready` adds `duration_seconds` and `capabilities.active_time`, retaining
+history, audio settings and existing capabilities. Clients should send
+`session.duration.update` only when ready advertises `active_time: true`, with the bound
+`session_id`, `database_session_id`, `protocol_version: 1`, and cumulative whole
+`duration_seconds` (integer 0–2147483647). PostgreSQL atomically stores the greater
+of its saved total and the reported total. `session.duration.saved` returns the
+actual total **after commit**. `session.duration.error` is nonfatal and includes a
+safe message plus `database`, `invalid_timing`, `session_inactive`, or `writer_lost`
+code. Timing errors never cancel a tutor reply.
+
+A single-process registry grants one timing writer per durable session before
+ready. A second open socket receives `session.error` with `session_in_use`.
+Claims, release and database writes share a lock, preventing an old writer from
+committing after ownership changes. Multiple workers/servers require shared
+ownership coordination before deployment.
+
+Stop/reset may include the same identifiers and optional final `duration_seconds`.
+The final total, completed status and `ended_at` commit atomically; omission
+preserves the saved total for older clients. A final saved event adds `final: true`
+and `action: 'session.stop'` or `'session.reset'`. Stop drains this acknowledgement
+before closing. Reset acknowledges the old ID and sends a new ready event with a
+new durable ID and its own zero baseline. A failed final transaction does neither.
+Stopping the microphone and transport disconnects leave the durable session active.
+
+The browser measures confirmed positive VAD frames (including initial tentative
+frames after confirmation), excluding pre-padding, rejected noise and silence.
+Web Audio tracks rendered scheduled PCM spans on its audio clock, excluding gaps,
+future buffers and suspended clock time. Replay tracks audible media events on a
+monotonic clock, excluding autoplay failure, buffering and seeks. Speech and
+playback intervals are merged before rounding the cumulative total down.
+
+Checkpoints target five seconds and activity boundaries, with one request in
+flight and a latest-total retry timeout doubling from 5 to at most 30 seconds.
+The small `voice.active-time.v1:<database-session-id>` local-storage record contains
+only fractional total and last acknowledged seconds. Reconnection uses the greater
+of cached and database totals, retries pending recovered progress before new
+activity, and never reconstructs time from wall-clock elapsed duration. Storage
+failure falls back to memory and server saves. Navigation attempts a final flush;
+page exit and crashes can lose progress, and throttling makes the save cadence a
+target rather than a guaranteed loss bound. This is client-reported practice,
+not a billing clock.
+
+Run timing contracts and isolated, rolled-back PostgreSQL migration/storage tests:
+
+```sh
+.venv/bin/python -m pytest tests/test_active_time.py -q
+RUN_POSTGRES_TESTS=1 .venv/bin/python -m pytest tests/test_active_time.py -q
+cd ../frontend && npm test && npm run lint && npm run build
+```
+
+Use real learner recordings and device/browser playback to calibrate VAD estimates
+before calling this feature production-ready.

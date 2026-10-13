@@ -10,9 +10,9 @@ export function performanceCadence(cadence) {
 }
 
 export const performanceMetrics = [
-  { key: 'grammar', title: 'Grammar', tone: 'primary' },
+  { key: 'grammar', title: 'Grammar', tone: 'success' },
   { key: 'vocabulary', title: 'Vocabulary', tone: 'purple' },
-  { key: 'fluency', title: 'Fluency', tone: 'warning' },
+  { key: 'fluency', title: 'Fluency', tone: 'primary' },
 ]
 
 export function metricScore(performance, key) {

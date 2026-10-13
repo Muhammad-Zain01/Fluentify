@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises'
 import vm from 'node:vm'
 import { PROTOCOL_VERSION, HEADER_SIZE, decodeReply, encodeRecording, pcmWav, speechWav } from '../src/features/voice/voiceProtocol.js'
 import { PcmPlayer } from '../src/features/voice/pcmPlayer.js'
+import * as activeTime from '../src/features/voice/activeTime.js'
+import * as replyParts from '../src/features/voice/replyParts.js'
 
 const id = '12345678-1234-1234-1234-123456789abc'
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -89,7 +91,9 @@ test('short reply drains after end-of-generation; cancellation prevents callback
   assert.deepEqual(events, ['started', 'ended'])
 })
 
-async function loadHook({ microphoneError, detectorGate, replayError, databaseSessionId, history } = {}) {
+async function loadHook({ microphoneError, detectorGate, replayError, databaseSessionId, history,
+  activeTimeEnabled = false, savedDuration = 0, autoAck = true, storage, resetError = false,
+  resetAck = true, resetWaitMs = 5000 } = {}) {
   const states = []
   const refs = []
   let effects = []
@@ -98,9 +102,15 @@ async function loadHook({ microphoneError, detectorGate, replayError, databaseSe
   const detectors = []
   const audios = []
   class Audio {
-    constructor() { audios.push(this) }
-    pause() { this.paused = true }
-    play() { return replayError ? Promise.reject(new Error(replayError)) : Promise.resolve() }
+    constructor() { audios.push(this); this.listeners = new Map() }
+    addEventListener(name, listener) { this.listeners.set(name, listener) }
+    removeEventListener(name) { this.listeners.delete(name) }
+    pause() { this.paused = true; this.listeners.get('pause')?.() }
+    play() {
+      if (replayError) return Promise.reject(new Error(replayError))
+      this.listeners.get('playing')?.()
+      return Promise.resolve()
+    }
   }
   let stoppedTracks = 0
   class WebSocket {
@@ -108,15 +118,27 @@ async function loadHook({ microphoneError, detectorGate, replayError, databaseSe
     constructor() { this.readyState = 1; sockets.push(this); queueMicrotask(() => this.onopen?.()) }
     send(data) {
       sent.push(data)
-      if (typeof data === 'string' && JSON.parse(data).type === 'session.start') {
+      const payload = typeof data === 'string' ? JSON.parse(data) : null
+      if (payload?.type === 'session.start') {
         queueMicrotask(() => this.receive({ type: 'session.ready', protocol_version: 1, session_id: 'session', resume_token: 'resume',
-          history, output: { sample_rate: 24000 }, capabilities: { batch_stt: true } }))
+          database_session_id: databaseSessionId ?? id, duration_seconds: savedDuration,
+          history, output: { sample_rate: 24000 }, capabilities: { batch_stt: true, active_time: activeTimeEnabled } }))
+      } else if (payload?.type === 'session.duration.update' && autoAck) {
+        queueMicrotask(() => this.receive({ ...payload, type: 'session.duration.saved' }))
+      } else if (payload?.type === 'session.reset' && activeTimeEnabled) {
+        if (!resetAck) return
+        queueMicrotask(() => {
+          if (resetError) { this.receive({ ...payload, type: 'session.duration.error', code: 'database', message: 'Save failed' }); return }
+          this.receive({ ...payload, type: 'session.duration.saved', final: true, action: 'session.reset' })
+          this.receive({ type: 'session.ready', protocol_version: 1, session_id: 'session', resume_token: 'new-resume',
+            database_session_id: 'new-session', duration_seconds: 0, output: { sample_rate: 24000 }, capabilities: { batch_stt: true, active_time: true } })
+        })
       }
     }
     receive(payload) { this.onmessage?.({ data: payload instanceof ArrayBuffer ? payload : JSON.stringify(payload) }) }
     close() { this.readyState = 3; queueMicrotask(() => this.onclose?.()) }
   }
-  const context = vm.createContext({ window: { AudioContext, MediaRecorder: function () {} }, WebSocket, Audio,
+  const context = vm.createContext({ window: { AudioContext, MediaRecorder: function () {}, localStorage: storage }, WebSocket, Audio,
     navigator: { mediaDevices: { getUserMedia: async () => { if (microphoneError) throw microphoneError; return { getTracks: () => [{ stop: () => { stoppedTracks++ } }] } } } },
     URL, Blob, crypto, performance, console, setTimeout, clearTimeout, setInterval, clearInterval, ArrayBuffer, DataView, Float32Array })
   const react = new vm.SyntheticModule(['useState', 'useRef', 'useEffect'], function () {
@@ -137,15 +159,22 @@ async function loadHook({ microphoneError, detectorGate, replayError, databaseSe
     })
   }, { context })
   const client = new vm.SyntheticModule(['API_URL'], function () { this.setExport('API_URL', 'http://localhost:8000') }, { context })
+  const timing = new vm.SyntheticModule(Object.keys(activeTime), function () {
+    for (const [name, value] of Object.entries(activeTime)) this.setExport(name, value)
+  }, { context })
+  const partsModule = new vm.SyntheticModule(Object.keys(replyParts), function () {
+    for (const [name, value] of Object.entries(replyParts)) this.setExport(name, value)
+  }, { context })
   // The app waits 5s before sending; tests keep a 2s countdown so they run quickly.
   const source = (await readFile(new URL('../src/features/voice/useVoiceChat.js', import.meta.url), 'utf8'))
     .replace(/const SILENCE_CONFIRMATION_MS = \d+/, 'const SILENCE_CONFIRMATION_MS = 2000')
+    .replace('}, 5000)', `}, ${resetWaitMs})`)
   // useState calls are recorded in declaration order; map names so tests survive new state.
   const stateNames = [...source.matchAll(/const \[(\w+), \w+\] = useState\(/g)].map(match => match[1])
   const module = new vm.SourceTextModule(source, {
     context, initializeImportMeta: meta => { meta.env = {} },
   })
-  await module.link(specifier => specifier === 'react' ? react : specifier.includes('apiClient') ? client : specifier.includes('pcmPlayer') ? player : specifier.includes('voiceDetector') ? detector : protocol)
+  await module.link(specifier => specifier === 'react' ? react : specifier.includes('apiClient') ? client : specifier.includes('activeTime') ? timing : specifier.includes('replyParts') ? partsModule : specifier.includes('pcmPlayer') ? player : specifier.includes('voiceDetector') ? detector : protocol)
   await module.evaluate()
   const notices = []
   const notify = Object.fromEntries(['info', 'warning'].map(key => [key, message => notices.push(message)]))
@@ -426,7 +455,8 @@ test('speaker echo cannot interrupt or submit during playback, generation gaps, 
     await vad.onSpeechEnd(new Float32Array(8000))
     await waitForCaptures(app, 2)
     assert.equal(app.sent.filter(x => x instanceof ArrayBuffer).length, 2)
-    assert.deepEqual(app.detectors[0].suppression, [true, false, true, false, true])
+    // Only the playback gate suppresses input; sending speech no longer mutes the microphone.
+    assert.deepEqual(app.detectors[0].suppression, [true, false])
     assert.equal(app.states[4], '')
   } finally { app.cleanup() }
 })
@@ -562,7 +592,7 @@ test('detector uses local assets and releases ONNX resources if audio startup fa
     let options, instance, finishInference, released = 0, stopped = 0
     const lifecycle = []
     const inference = new Promise(resolve => { finishInference = resolve })
-    const context = vm.createContext({})
+    const context = vm.createContext({ performance })
     const dependency = new vm.SyntheticModule(['MicVAD'], function () {
       this.setExport('MicVAD', { new: async value => {
         options = value
@@ -664,5 +694,189 @@ test('a new replay cancels the old resume timer and reset cannot restart detecti
     assert.equal(app.states[3], false)
     assert.equal(app.detectors[0].destroyed, true)
     assert.deepEqual(app.detectors[0].suppression, [true, true])
+  } finally { app.cleanup() }
+})
+
+test('hook counts confirmed initial speech, saves on cancel/mute/stop, and preserves fractional practice', async () => {
+  const cache = new Map()
+  const app = await loadHook({ activeTimeEnabled: true, savedDuration: 60,
+    storage: { getItem: key => cache.get(key), setItem: (key, value) => cache.set(key, value) } })
+  try {
+    await app.hook.startConversation()
+    const vad = app.detectors[0].options
+    for (let index = 0; index < 1250; index++) {
+      vad.onFrameProcessed({ isSpeech: 0.9 }, new Float32Array(512), { start: index * 32, end: (index + 1) * 32 })
+      if (index === 0) vad.onSpeechStart()
+      if (index === 11) vad.onSpeechRealStart()
+    }
+    for (let i = 0; i < 25; i++) vad.onFrameProcessed({ isSpeech: 0 }, new Float32Array(512), { start: 40000 + i * 32, end: 40032 + i * 32 })
+    await vad.onSpeechEnd(new Float32Array(512))
+    app.hook.cancelPendingSpeech()
+    assert.equal(app.state('activeSeconds'), 100)
+    await delay(0)
+    const checkpoints = app.sent.filter(x => typeof x === 'string').map(JSON.parse).filter(x => x.type === 'session.duration.update')
+    assert.equal(checkpoints.at(-1).duration_seconds, 100)
+    assert.equal(checkpoints.at(-1).database_session_id, id)
+    vad.onFrameProcessed({ isSpeech: 0.9 }, new Float32Array(512), { start: 50000, end: 50032 })
+    vad.onVADMisfire()
+    app.hook.toggleMute()
+    await delay(0)
+    app.hook.stopConversation()
+    assert.equal(app.state('activeSeconds'), 100)
+    const record = JSON.parse(cache.values().next().value)
+    assert.equal(record.total, 100)
+    assert.equal(record.saved, 100)
+    assert.equal(app.sent.some(x => typeof x === 'string' && JSON.parse(x).type === 'session.stop'), false)
+  } finally { app.cleanup() }
+})
+
+test('replay still counts while microphone muted and failed autoplay adds no practice', async () => {
+  for (const replayError of [undefined, 'blocked']) {
+    const app = await loadHook({ activeTimeEnabled: true, replayError })
+    try {
+      await app.hook.startConversation()
+      await app.hook.replay({ id: 'replay', audio: ['blob:1'] })
+      app.hook.toggleMute()
+      await delay(1100)
+      app.hook.stopConversation()
+      assert.equal(app.state('activeSeconds'), replayError ? 0 : 1)
+      if (!replayError) assert.equal(app.state('durationWarning'), '')
+    } finally { app.cleanup() }
+  }
+})
+
+test('reset receives final acknowledgement before new baseline; failed finalization preserves history', async () => {
+  for (const resetError of [false, true]) {
+    const app = await loadHook({ activeTimeEnabled: true, savedDuration: 12, resetError,
+      history: [{ role: 'user', text: 'Earlier practice' }] })
+    try {
+      await app.hook.startConversation()
+      assert.equal(await app.hook.reset(), !resetError)
+      const reset = app.sent.filter(x => typeof x === 'string').map(JSON.parse).find(x => x.type === 'session.reset')
+      assert.equal(reset.duration_seconds, 12)
+      assert.equal(reset.database_session_id, id)
+      assert.equal(app.state('activeSeconds'), resetError ? 12 : 0)
+      assert.equal(app.state('messages').length, resetError ? 1 : 0)
+      assert.equal(app.sockets[0].readyState, 1)
+    } finally { app.cleanup() }
+  }
+})
+
+test('an unacknowledged reset preserves fractional local recovery and closes after a bounded wait', async () => {
+  const cache = new Map()
+  const app = await loadHook({ activeTimeEnabled: true, savedDuration: 60, resetAck: false, resetWaitMs: 50,
+    storage: { getItem: key => cache.get(key), setItem: (key, value) => cache.set(key, value) } })
+  try {
+    await app.hook.startConversation()
+    const vad = app.detectors[0].options
+    for (let i = 0; i < 16; i++) vad.onFrameProcessed({ isSpeech: 0.9 }, new Float32Array(512), { start: i * 32, end: (i + 1) * 32 })
+    vad.onSpeechRealStart()
+    assert.equal(await app.hook.reset(), false)
+    const record = JSON.parse(cache.values().next().value)
+    assert.equal(record.total, 60.512)
+    assert.equal(record.saved, 60)
+    assert.equal(app.sockets[0].readyState, 3)
+    assert.match(app.state('durationWarning'), /not confirmed/)
+    assert.equal(app.detectors[0].destroyed, true)
+  } finally { app.cleanup() }
+})
+
+test('duration database errors leave replay and microphone behavior intact', async () => {
+  const app = await loadHook({ activeTimeEnabled: true })
+  try {
+    await app.hook.startConversation()
+    await app.hook.replay({ id: 'replay', audio: ['blob:1'] })
+    app.sockets[0].receive({ type: 'session.duration.error', session_id: 'session', database_session_id: id,
+      code: 'database', message: 'Practice time could not be saved.' })
+    assert.equal(app.state('recording'), true)
+    assert.equal(app.state('playingId'), 'replay')
+    assert.equal(app.audios[0].paused, undefined)
+    assert.equal(app.state('error'), '')
+    assert.match(app.state('durationWarning'), /could not be saved/)
+  } finally { app.cleanup() }
+})
+
+test('visual cards stream in order, stay hidden with the reply, and survive the final snapshot', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.sendText('Yesterday I go to work.')
+    const handshake = app.sent.map(value => typeof value === 'string' ? JSON.parse(value) : null).find(value => value?.type === 'session.start')
+    assert.deepEqual(handshake.capabilities, { ui_cards: true })
+    const card = { type: 'correction', data: { original: 'Yesterday I go to work.', corrected: 'Yesterday I went to work.', reason: 'Use the past tense.' } }
+    const ws = app.sockets[0]
+    ws.receive({ type: 'turn.started', turn_id: id })
+    ws.receive({ type: 'assistant.text.delta', turn_id: id, seq: 0, part_index: 0, text: 'Use the past tense. ' })
+    ws.receive({ type: 'assistant.ui', turn_id: id, part_index: 1, ui: card })
+    ws.receive({ type: 'assistant.ui', turn_id: id, part_index: 1, ui: card })
+    ws.receive({ type: 'assistant.ui', turn_id: id, part_index: 2, ui: { type: 'quiz', data: {} } })
+    ws.receive({ type: 'assistant.text.delta', turn_id: id, seq: 1, part_index: 2, text: 'Try again?' })
+    ws.receive({ type: 'assistant.text.delta', turn_id: id, seq: 1, part_index: 2, text: 'Try again?' })
+    // Nothing is shown before the spoken reply starts.
+    assert.equal(app.states[0].at(-1).text, '')
+    assert.equal(app.states[0].at(-1).parts, undefined)
+    ws.receive({ type: 'audio.start', turn_id: id, sample_rate: 24000 })
+    ws.receive(replyFrame(new ArrayBuffer(480)))
+    const final = [{ type: 'text', data: { text: 'Use the past tense.' } }, card, { type: 'text', data: { text: 'Try again?' } }]
+    ws.receive({ type: 'assistant.text.done', turn_id: id, text: 'Use the past tense.\n\nTry again?', parts: final })
+    ws.receive({ type: 'audio.end', turn_id: id })
+    ws.receive({ type: 'turn.completed', turn_id: id })
+    await delay(70)
+    const message = app.states[0].at(-1)
+    assert.deepEqual(message.parts, final)
+    assert.equal(message.text, 'Use the past tense.\n\nTry again?')
+    assert.equal(message.audio.length, 1)
+    // A late card for a finished turn cannot change it.
+    ws.receive({ type: 'assistant.ui', turn_id: id, part_index: 3, ui: { type: 'practice', data: { instruction: 'Late.' } } })
+    assert.deepEqual(app.states[0].at(-1).parts, final)
+  } finally { app.cleanup() }
+})
+
+test('interrupted replies keep completed cards; cancelled turns ignore later cards', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.sendText('Hello')
+    const card = { type: 'vocabulary', data: { expression: 'figure out', meaning: 'Find a solution.', example: 'I figured it out.' } }
+    const ws = app.sockets[0]
+    ws.receive({ type: 'turn.started', turn_id: id })
+    ws.receive({ type: 'assistant.text.delta', turn_id: id, seq: 0, part_index: 0, text: 'Here is a phrase.' })
+    ws.receive({ type: 'assistant.ui', turn_id: id, part_index: 1, ui: card })
+    ws.receive({ type: 'turn.cancelled', turn_id: id })
+    ws.receive({ type: 'assistant.ui', turn_id: id, part_index: 2, ui: { type: 'practice', data: { instruction: 'Too late.' } } })
+    const message = app.states[0].at(-1)
+    assert.equal(message.incomplete, true)
+    assert.deepEqual(message.parts, [{ type: 'text', data: { text: 'Here is a phrase.' } }, card])
+  } finally { app.cleanup() }
+})
+
+test('restored history renders stored cards and falls back to text for incompatible parts', async () => {
+  const card = { type: 'practice', data: { instruction: 'Say it again.' } }
+  const app = await loadHook({ databaseSessionId: id, history: [
+    { role: 'user', text: 'I go yesterday.' },
+    { role: 'assistant', text: 'Use went.', parts: [{ type: 'text', data: { text: 'Use went.' } }, card] },
+    { role: 'assistant', text: 'Old reply.', parts: [{ type: 'quiz', data: {} }] },
+  ] })
+  try {
+    await app.hook.sendText('Next')
+    const [user, withCard, fallback] = app.states[0]
+    assert.equal(user.parts, undefined)
+    assert.deepEqual(withCard.parts, [{ type: 'text', data: { text: 'Use went.' } }, card])
+    assert.equal(fallback.text, 'Old reply.')
+    assert.equal(fallback.parts, undefined)
+  } finally { app.cleanup() }
+})
+
+test('streamed cards are revealed with the reply when playback starts', async () => {
+  const app = await loadHook({ replayError: 'blocked' })
+  try {
+    await app.hook.sendText('Hello')
+    const card = { type: 'practice', data: { instruction: 'Say it again.' } }
+    const ws = app.sockets[0]
+    ws.receive({ type: 'turn.started', turn_id: id })
+    ws.receive({ type: 'assistant.text.delta', turn_id: id, seq: 0, part_index: 0, text: 'Nice. ' })
+    ws.receive({ type: 'assistant.ui', turn_id: id, part_index: 1, ui: card })
+    ws.receive({ type: 'turn.completed', turn_id: id })
+    await delay(20)
+    // Text-only snapshots (no parts) never remove a card that already arrived.
+    assert.deepEqual(app.states[0].at(-1).parts, [{ type: 'text', data: { text: 'Nice. ' } }, card])
   } finally { app.cleanup() }
 })

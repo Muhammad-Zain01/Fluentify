@@ -6,7 +6,7 @@ from dataclasses import asdict
 
 from app.lib import protocol
 from app.domain.voice_events import (
-    AssistantTextDelta, AssistantTextDone, AudioPcm, AudioStarted, AudioEnded,
+    AssistantTextDelta, AssistantTextDone, AssistantUi, AudioPcm, AudioStarted, AudioEnded,
     TranscriptFinal, TurnStarted, TurnCompleted, TurnCancelled, TurnFailed,
     VoiceEvent, VoiceStatus,
 )
@@ -25,7 +25,12 @@ class VoiceEventDispatcher:
         if isinstance(event, AssistantTextDelta):
             await self._writer.send_control(protocol.event(
                 "assistant.text.delta", session_id=self._session_id,
-                turn_id=event.turn_id, seq=event.sequence, text=event.text,
+                turn_id=event.turn_id, seq=event.sequence, part_index=event.part_index, text=event.text,
+            ))
+        elif isinstance(event, AssistantUi):
+            await self._writer.send_control(protocol.event(
+                "assistant.ui", session_id=self._session_id,
+                turn_id=event.turn_id, part_index=event.part_index, ui=event.ui,
             ))
         elif isinstance(event, TranscriptFinal):
             await self._writer.send_control(protocol.event(

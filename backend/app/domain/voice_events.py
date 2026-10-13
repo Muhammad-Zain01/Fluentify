@@ -16,6 +16,15 @@ class AssistantTextDelta:
     turn_id: str
     sequence: int
     text: str
+    part_index: int = 0
+
+
+@dataclass(frozen=True)
+class AssistantUi:
+    """One validated visual card at its position in the reply."""
+    turn_id: str
+    part_index: int
+    ui: dict[str, Any]
 
 
 @dataclass(frozen=True)
@@ -56,6 +65,7 @@ class TurnFailed:
 class AssistantTextDone:
     turn_id: str
     text: str
+    parts: list[dict[str, Any]] | None = None
 
 
 @dataclass(frozen=True)
@@ -86,6 +96,16 @@ class SpeechPhrase:
 
 
 @dataclass(frozen=True)
+class ReplyCard:
+    card: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ReplyCardDropped:
+    reason: str
+
+
+@dataclass(frozen=True)
 class ReplyTools:
     calls: list[Any]
 
@@ -102,7 +122,7 @@ class ReplyFailed:
     stage: str
 
 
-VoiceEvent = (TranscriptFinal | AssistantTextDelta | AssistantTextDone | AudioPcm |
+VoiceEvent = (TranscriptFinal | AssistantTextDelta | AssistantUi | AssistantTextDone | AudioPcm |
               AudioStarted | AudioEnded | VoiceStatus | TurnStarted | TurnCompleted |
               TurnCancelled | TurnFailed)
 

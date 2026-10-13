@@ -19,7 +19,7 @@ class SessionsApiTests(unittest.TestCase):
         record = {
             "id": uuid4(), "title": None, "status": "active",
             "created_at": datetime.now(timezone.utc), "started_at": datetime.now(timezone.utc),
-            "ended_at": None, "duration_seconds": None, "message_count": 0,
+            "ended_at": None, "duration_seconds": 0, "message_count": 0,
         }
         persistence.create_session.return_value = record
         persistence.list_sessions.return_value = [record]

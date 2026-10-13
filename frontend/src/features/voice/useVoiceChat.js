@@ -3,6 +3,8 @@ import { PcmPlayer } from './pcmPlayer'
 import { createVoiceDetector } from './voiceDetector'
 import { PROTOCOL_VERSION, decodeReply, encodeRecording, pcmWav, speechWav } from './voiceProtocol'
 import { API_URL } from '../../lib/apiClient'
+import { ActiveTimeSync, ConfirmedSpeechTime, MediaPlaybackTime } from './activeTime'
+import { addCardPart, addTextPart, hasCards, validateParts } from './replyParts'
 
 const WS_URL = `${API_URL.replace(/^http/, 'ws')}/api/voice/ws`
 const ECHO_TAIL_MS = 500
@@ -52,6 +54,26 @@ export default function useVoiceChat(notify, databaseSessionId) {
   const [muted, setMuted] = useState(false)
   const [performanceCadence, setPerformanceCadence] = useState(null)
   const startingRef = useRef(false)
+  const [activeSeconds, setActiveSeconds] = useState(0)
+  const [durationWarning, setDurationWarning] = useState('')
+  const timingRef = useRef(null)
+  const speechTimeRef = useRef(null)
+  const mediaTimeRef = useRef(null)
+  const resetWaiterRef = useRef(null)
+  const resettingRef = useRef(false)
+  const databaseIdRef = useRef(databaseSessionId)
+  if (!timingRef.current) {
+    let storage
+    try { storage = window.localStorage } catch { /* timing works without storage */ }
+    timingRef.current = new ActiveTimeSync({
+      send: emit, storage, onChange: setActiveSeconds, onWarning: setDurationWarning,
+      sample: () => { playerRef.current?.sample(); mediaTimeRef.current?.sample() },
+      onWriterLost: () => { cancelVoice(); stopPlayback(); socketRef.current?.close() },
+    })
+    speechTimeRef.current = new ConfirmedSpeechTime((start, end) => timingRef.current.add(start, end))
+  }
+
+  function timingBoundary() { timingRef.current.checkpoint() }
 
   function emit(type, fields = {}) {
     if (socketRef.current?.readyState === WebSocket.OPEN) {
@@ -70,6 +92,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
   function stopPlayback() {
     playerRef.current?.stop()
     playerRef.current = null
+    mediaTimeRef.current?.dispose()
+    mediaTimeRef.current = null
     if (audioRef.current) {
       audioRef.current.onended = null
       audioRef.current.onerror = null
@@ -78,6 +102,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
     }
     releasePlaybackGate()
     setPlayingId(null)
+    timingBoundary()
   }
 
   function detectorFailure(detector, error) {
@@ -87,6 +112,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
   }
 
   function blockPlaybackInput() {
+    speechTimeRef.current.reset()
+    timingBoundary()
     clearTimeout(echoTimerRef.current)
     echoEpochRef.current += 1
     outputActiveRef.current = true
@@ -114,8 +141,10 @@ export default function useVoiceChat(notify, databaseSessionId) {
     }, ECHO_TAIL_MS + deviceDelay)
   }
 
+  // Cards follow the same reveal gating as text, so they never show a hidden reply early.
   function reveal(turn) {
-    setMessages(current => current.map(item => item.id === turn.id ? { ...item, text: turn.text } : item))
+    const parts = hasCards(turn.parts) ? turn.parts : undefined
+    setMessages(current => current.map(item => item.id === turn.id ? { ...item, text: turn.text, parts } : item))
   }
 
   function fail(text) {
@@ -197,6 +226,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
   }
 
   async function setInputMuted(value) {
+    if (value) { speechTimeRef.current.reset(); timingBoundary() }
     mutedRef.current = value
     setMuted(value)
     const detector = detectorRef.current
@@ -290,6 +320,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
     }
     turn.playbackDone = false
     turn.player = new PcmPlayer(context, {
+      onInterval: (start, end) => timingRef.current.add(start, end),
+      onBoundary: timingBoundary,
       onBeforeStart: blockPlaybackInput,
       onStarted: () => {
         if (activeRef.current !== turn) return
@@ -338,7 +370,21 @@ export default function useVoiceChat(notify, databaseSessionId) {
     }
     let payload
     try { payload = JSON.parse(event.data) } catch { fail('The reply could not be read. Please try again.'); return }
-    if (payload.type === 'status') {
+    if (payload.type === 'session.duration.saved') {
+      if (!timingRef.current.matches(payload)) return
+      timingRef.current.acknowledge(payload)
+      if (payload.final && payload.action === 'session.reset') {
+        resetWaiterRef.current?.(true)
+        setMessages([])
+        setSessionPerformance(null)
+        urlsRef.current.forEach(url => URL.revokeObjectURL(url))
+        urlsRef.current = []
+        activeRef.current = null
+      }
+    } else if (payload.type === 'session.duration.error') {
+      timingRef.current.error(payload)
+      resetWaiterRef.current?.(false)
+    } else if (payload.type === 'status') {
       if (payload.capture_id && payload.capture_id !== inputRef.current) return
       if (payload.message) fail(payload.message)
       else if (!mutedRef.current && !echoBlockedRef.current && !userSpeakingRef.current && (!busyRef.current || !['ready', 'listening'].includes(payload.state))) {
@@ -353,7 +399,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
         return
       }
       stopPlayback()
-      const turn = { id: payload.turn_id, text: '', chunks: [], bytes: 0, lastSeq: -1, sampleRate: sessionRef.current.output.sample_rate,
+      const turn = { id: payload.turn_id, text: '', parts: [], lastTextSeq: -1, chunks: [], bytes: 0, lastSeq: -1, sampleRate: sessionRef.current.output.sample_rate,
         visible: false, serverDone: false, playbackDone: true }
       activeRef.current = turn
       busyRef.current = true
@@ -369,10 +415,22 @@ export default function useVoiceChat(notify, databaseSessionId) {
       const turn = activeRef.current
       if (!turn || turn.id !== payload.turn_id || turn.failed) return
       if (payload.type === 'assistant.text.delta') {
+        if (Number.isInteger(payload.seq)) {
+          if (payload.seq <= turn.lastTextSeq) return
+          turn.lastTextSeq = payload.seq
+        }
         turn.text += payload.text
+        turn.parts = addTextPart(turn.parts, payload.part_index, payload.text)
+        if (turn.visible || turn.blocked) reveal(turn)
+      } else if (payload.type === 'assistant.ui') {
+        turn.parts = addCardPart(turn.parts, payload.part_index, payload.ui)
         if (turn.visible || turn.blocked) reveal(turn)
       } else if (payload.type === 'assistant.text.done') {
         turn.text = payload.text
+        // The final snapshot is authoritative; a text-only snapshot never removes cards already shown.
+        const parts = validateParts(payload.parts)
+        if (parts) turn.parts = parts
+        else if (!hasCards(turn.parts)) turn.parts = []
         if (turn.visible || turn.blocked) reveal(turn)
       } else if (payload.type === 'audio.start') {
         turn.sampleRate = payload.sample_rate
@@ -417,8 +475,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
       }, 15000)
       socket.onopen = () => {
         socket.send(JSON.stringify({ type: 'session.start', protocol_version: PROTOCOL_VERSION, resume_token: resumeRef.current,
-          ...(databaseSessionId ? { database_session_id: databaseSessionId } : {}),
-          input: { encoding: 'pcm_s16le', sample_rate: 16000 } }))
+          ...(databaseIdRef.current ? { database_session_id: databaseIdRef.current } : {}),
+          input: { encoding: 'pcm_s16le', sample_rate: 16000 }, capabilities: { ui_cards: true } }))
       }
       socket.onmessage = event => {
         if (socketRef.current !== socket) return
@@ -433,12 +491,15 @@ export default function useVoiceChat(notify, databaseSessionId) {
               return
             }
             sessionRef.current = payload
+            databaseIdRef.current = payload.database_session_id ?? databaseIdRef.current
+            timingRef.current.ready(payload)
             resumeRef.current = payload.resume_token
             connectingRef.current = null
             if (Array.isArray(payload.history)) {
-              setMessages(current => current.length ? current : payload.history.map(item => ({
-                id: crypto.randomUUID(), role: item.role, text: item.text,
-              })))
+              setMessages(current => current.length ? current : payload.history.map(item => {
+                const parts = item.role === 'assistant' ? validateParts(item.parts) : null
+                return { id: crypto.randomUUID(), role: item.role, text: item.text, ...(hasCards(parts) ? { parts } : {}) }
+              }))
             }
             setSessionPerformance(payload.performance ?? null)
             setPerformanceCadence(payload.performance_cadence ?? null)
@@ -461,10 +522,12 @@ export default function useVoiceChat(notify, databaseSessionId) {
         const message = failure || 'The voice API disconnected.'
         reject(new Error(message))
         if (socketRef.current !== socket) return
+        cancelVoice()
+        stopPlayback()
+        timingRef.current.detach()
         socketRef.current = null
         connectingRef.current = null
         sessionRef.current = null
-        cancelVoice()
         setConnection('disconnected')
         // A close without a recorded failure is the server ending the session
         // (for example after inactivity). The next microphone or text action
@@ -485,6 +548,12 @@ export default function useVoiceChat(notify, databaseSessionId) {
     try {
       await connect()
       if (generation !== generationRef.current) return false
+      if (!await timingRef.current.waitForRecovery()) {
+        busyRef.current = false
+        setDurationWarning('Your recovered practice time is still waiting to save. Try sending again shortly.')
+        return false
+      }
+      if (generation !== generationRef.current) return false
       stopPlayback()
       setError('')
       setStatus('thinking')
@@ -499,6 +568,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
   }
 
   function cancelVoice() {
+    speechTimeRef.current.reset()
+    timingBoundary()
     voiceTokenRef.current += 1
     voiceActiveRef.current = false
     userSpeakingRef.current = false
@@ -548,6 +619,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
     try {
       const socket = await connect()
       if (!current()) return
+      if (!await timingRef.current.waitForRecovery()) throw new Error('Your recovered practice time is still waiting to save. Try starting the microphone again shortly.')
+      if (!current()) return
       if (!sessionRef.current.capabilities?.batch_stt) throw new Error('Voice transcription is not configured on the backend. You can still type a message.')
       stream = await navigator.mediaDevices.getUserMedia({ audio: {
         channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true,
@@ -577,14 +650,19 @@ export default function useVoiceChat(notify, databaseSessionId) {
           interruptReply()
           setError('')
           setStatus('listening')
+          speechTimeRef.current.confirm()
         },
         onVADMisfire: () => {
+          speechTimeRef.current.reset()
           candidateSpeech = false
           if (!current() || echoBlockedRef.current || mutedRef.current || submittingSpeechRef.current) return
           // A rejected noise segment must not discard an earlier real segment, or end a pause.
           if (pendingSpeechRef.current && !silencePausedRef.current) startSilenceConfirmation()
         },
-        onFrameProcessed: (_probabilities, frame) => {
+        onFrameProcessed: (probabilities, frame, timing) => {
+          if (current() && !echoBlockedRef.current && !mutedRef.current && !submittingSpeechRef.current) {
+            speechTimeRef.current.frame(probabilities, frame, timing)
+          }
           if (!current() || echoBlockedRef.current || mutedRef.current || !candidateSpeech) return
           speechSamples += frame.length
           if ((pendingSpeechRef.current?.sampleCount ?? 0) + speechSamples >= MAX_SPEECH_SAMPLES) {
@@ -593,6 +671,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
           }
         },
         onSpeechEnd: async samples => {
+          speechTimeRef.current.reset()
+          timingBoundary()
           candidateSpeech = false
           if (!current() || echoBlockedRef.current || mutedRef.current || submittingSpeechRef.current || !userSpeakingRef.current) return
           userSpeakingRef.current = false
@@ -627,7 +707,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
     }
   }
 
-  function replay(item) {
+  async function replay(item) {
     if (busyRef.current || startingRef.current) return
     if (audioRef.current?.replyId === item.id) {
       stopPlayback()
@@ -635,15 +715,30 @@ export default function useVoiceChat(notify, databaseSessionId) {
       return
     }
     stopPlayback()
+    const generation = generationRef.current
+    try {
+      if (!sessionRef.current || socketRef.current?.readyState !== WebSocket.OPEN) await connect()
+      if (generation !== generationRef.current) return
+      if (timingRef.current.enabled && timingRef.current.recoveryTarget > timingRef.current.saved &&
+          !await timingRef.current.waitForRecovery()) {
+        setDurationWarning('Your recovered practice time is still waiting to save. Try playback again shortly.')
+        return
+      }
+    } catch (error) { fail(error.message); return }
+    if (generation !== generationRef.current) return
     const audio = new Audio(item.audio[0])
     audio.replyId = item.id
     audioRef.current = audio
+    mediaTimeRef.current = new MediaPlaybackTime(audio,
+      (start, end) => timingRef.current.add(start, end), timingBoundary)
     setPlayingId(item.id)
     // Replay uses HTMLAudio rather than PcmPlayer and needs the same echo gate.
     blockPlaybackInput()
     setStatus('speaking')
     audio.onended = () => {
       if (audioRef.current !== audio) return
+      mediaTimeRef.current?.dispose()
+      mediaTimeRef.current = null
       audioRef.current = null
       releasePlaybackGate()
       setPlayingId(null)
@@ -660,14 +755,16 @@ export default function useVoiceChat(notify, databaseSessionId) {
 
   function disconnect() {
     generationRef.current += 1
+    cancelVoice()
+    stopPlayback()
+    timingBoundary()
+    timingRef.current.detach()
     const socket = socketRef.current
     socketRef.current = null
     connectingRef.current = null
     sessionRef.current = null
     resumeRef.current = null
     if (socket) { socket.onmessage = null; socket.onerror = null; socket.close() }
-    cancelVoice()
-    stopPlayback()
     void contextRef.current?.close().catch(() => {})
     contextRef.current = null
     activeRef.current = null
@@ -681,21 +778,62 @@ export default function useVoiceChat(notify, databaseSessionId) {
     setStatus('ready')
   }
 
-  function reset() {
-    emit('session.reset')
-    disconnect()
+  async function reset() {
+    if (resettingRef.current) return false
+    resettingRef.current = true
+    const generation = ++generationRef.current
+    cancelVoice()
+    interruptReply()
+    busyRef.current = true
+    const timing = timingRef.current
+    try {
+      // Older servers keep their existing reset behavior.
+      if (!timing.enabled) { emit('session.reset'); disconnect(); return true }
+      await timing.waitForSaved(1000)
+      if (generation !== generationRef.current || socketRef.current?.readyState !== WebSocket.OPEN) return false
+      return await new Promise(resolve => {
+        const timeout = setTimeout(() => {
+          resetWaiterRef.current = null
+          setDurationWarning('The reset was not confirmed. Practice time is retained for recovery.')
+          disconnect()
+          resolve(false)
+        }, 5000)
+        resetWaiterRef.current = success => {
+          clearTimeout(timeout)
+          resetWaiterRef.current = null
+          resolve(success)
+        }
+        emit('session.reset', { database_session_id: timing.id, duration_seconds: Math.floor(timing.clock.seconds) })
+      })
+    } finally {
+      resettingRef.current = false
+      if (generation === generationRef.current) busyRef.current = false
+    }
   }
 
   // Open the session socket on entry so persisted history is displayed immediately.
   // Leaving a route releases browser resources, not the durable conversation.
   useEffect(() => {
     void connect().catch(() => {})
-    return () => { disconnect() }
+    let ticks = 0
+    const refresh = setInterval(() => {
+      timingRef.current.sample()
+      setActiveSeconds(Math.floor(timingRef.current.clock.seconds))
+      if (++ticks % 5 === 0) timingBoundary()
+    }, 1000)
+    const leaving = () => { disconnect() }
+    window.addEventListener?.('pagehide', leaving)
+    return () => {
+      clearInterval(refresh)
+      window.removeEventListener?.('pagehide', leaving)
+      resetWaiterRef.current?.(false)
+      disconnect()
+    }
   // connect and disconnect are intentionally kept stable for this hook lifecycle.
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [databaseSessionId])
 
-  return { messages, connection, status, recording, voiceStarting, error, performance: sessionPerformance, performanceCadence, playingId,
+  return { messages, connection, status, recording, voiceStarting, error, activeSeconds, durationWarning, performance: sessionPerformance, performanceCadence, playingId,
     silenceCountdown, silencePaused, silenceProgress: silenceCountdown > 0 ? Math.max(0, Math.min(100, ((SILENCE_CONFIRMATION_MS - silenceCountdown) / SILENCE_CONFIRMATION_MS) * 100)) : 0,
     muted, sendText, startConversation, stopConversation, toggleMute, cancelPendingSpeech, pausePendingSpeech, resumePendingSpeech, sendPendingSpeechNow, replay, reset,
     busy: busyRef.current }

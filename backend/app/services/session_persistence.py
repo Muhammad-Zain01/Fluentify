@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.domain.learning_ui import validate_parts
 from app.domain.performance import PerformanceSnapshot, SessionPerformance, WindowMessage
 from app.lib.logger import app_logger
 from app.models import Message, Session
@@ -18,6 +19,16 @@ from app.models import Message, Session
 
 class PersistenceError(RuntimeError):
     """Safe client-facing failure without SQL, content, or connection details."""
+
+
+class DurationError(PersistenceError):
+    """The bound timing session is missing or no longer active."""
+
+
+def validate_duration(value: object) -> int:
+    if type(value) is not int or not 0 <= value <= 2_147_483_647:
+        raise DurationError("duration_seconds must be an integer between 0 and 2147483647.")
+    return value
 
 
 class SessionPersistence:
@@ -95,9 +106,10 @@ class SessionPersistence:
             messages = (await session.scalars(select(Message).where(
                 Message.session_id == session_id
             ).order_by(Message.sequence_number.desc()).limit(history_limit))).all()
-            return [{"role": message.role, "content": message.content} for message in reversed(messages)]
+            return [_history_message(message, session_id) for message in reversed(messages)]
 
-    async def append_message(self, session_id: UUID, role: str, content: str) -> None:
+    async def append_message(self, session_id: UUID, role: str, content: str,
+                             parts: list[dict] | None = None) -> None:
         async with self._transaction(session_id, "append_message") as session:
             await self._ensure_session(session, session_id)
             # Every writer locks the parent before allocating a sequence number.
@@ -110,7 +122,7 @@ class SessionPersistence:
                 func.coalesce(func.max(Message.sequence_number), 0) + 1
             ).where(Message.session_id == session_id))
             session.add(Message(session_id=session_id, sequence_number=sequence,
-                                role=role, content=content))
+                                role=role, content=content, parts=parts or None))
 
     async def recent_messages(self, session_id: UUID, limit: int) -> list[WindowMessage]:
         """Return the latest persisted messages, oldest first, for evaluation."""
@@ -148,9 +160,51 @@ class SessionPersistence:
             conversation.performance = performance.to_json()
             return performance
 
-    async def complete(self, session_id: UUID) -> None:
+    async def duration(self, session_id: UUID) -> int:
+        async with self._transaction(session_id, "duration") as session:
+            value = await session.scalar(select(Session.duration_seconds).where(
+                Session.id == session_id, Session.status == "active"))
+            if value is None:
+                raise DurationError("This practice session is missing or already completed.")
+            return value
+
+    async def update_duration(self, session_id: UUID, reported_total: int) -> int:
+        validate_duration(reported_total)
+        async with self._transaction(session_id, "update_duration") as session:
+            value = await session.scalar(update(Session).where(
+                Session.id == session_id, Session.status == "active"
+            ).values(duration_seconds=func.greatest(Session.duration_seconds, reported_total))
+                .returning(Session.duration_seconds))
+            if value is None:
+                raise DurationError("This practice session is missing or already completed.")
+        # Leave the transaction context (commit) before the caller acknowledges.
+        return value
+
+    async def complete(self, session_id: UUID, duration_seconds: int | None = None) -> int:
+        if duration_seconds is not None:
+            validate_duration(duration_seconds)
+        values = {"status": "completed", "ended_at": func.now()}
+        if duration_seconds is not None:
+            values["duration_seconds"] = func.greatest(Session.duration_seconds, duration_seconds)
         async with self._transaction(session_id, "complete") as session:
-            await session.execute(update(Session).where(Session.id == session_id).values(status="completed"))
+            value = await session.scalar(update(Session).where(
+                Session.id == session_id, Session.status == "active"
+            ).values(**values).returning(Session.duration_seconds))
+            if value is None:
+                raise DurationError("This practice session is missing or already completed.")
+        return value
+
+
+def _history_message(message: Message, session_id: UUID) -> dict:
+    """Stored parts are validated again; incompatible ones fall back to plain text."""
+    item = {"role": message.role, "content": message.content}
+    if message.parts is not None:
+        parts = validate_parts(message.parts)
+        if parts is None:
+            app_logger.warning("database.parts.invalid", session_id=str(session_id))
+        else:
+            item["parts"] = parts
+    return item
 
 
 def _load_performance(raw: dict | None, session_id: UUID) -> SessionPerformance | None:

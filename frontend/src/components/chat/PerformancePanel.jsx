@@ -1,10 +1,13 @@
-import { ArrowDownOutlined, ArrowUpOutlined, CheckCircleFilled, CloseCircleFilled, RightOutlined } from '@ant-design/icons'
-import { Button, Card, Divider, Flex, Modal, Progress, Spin, Typography, theme } from 'antd'
+import { ArrowDownOutlined, ArrowUpOutlined, CheckCircleFilled, CloseCircleFilled, ReadOutlined, SafetyCertificateOutlined, SoundOutlined } from '@ant-design/icons'
+import { Avatar, Badge, Button, Card, Divider, Flex, Modal, Progress, Spin, Typography, theme } from 'antd'
 import { useState } from 'react'
 import {
   learnerMessageCount, performanceCadence, metricChange, metricScore, mistakesFor, performanceMetrics,
 } from '../../features/sessions/performance'
 import Caption from '../Caption'
+import { semanticTone } from '../../theme/designSystem'
+
+const metricIcons = { grammar: <SafetyCertificateOutlined />, vocabulary: <ReadOutlined />, fluency: <SoundOutlined /> }
 
 function ChangeLabel({ change }) {
   const { token } = theme.useToken()
@@ -42,9 +45,20 @@ function MistakeList({ mistakes }) {
   </Flex>
 }
 
-function ScoreBar({ score }) {
+function ScoreBar({ score, tone }) {
   const { token } = theme.useToken()
-  return <Progress percent={score ?? 0} showInfo={false} size={{ height: 6 }} strokeColor={token.colorPrimary} railColor={token.colorFillSecondary} aria-hidden="true" />
+  return <Progress percent={score ?? 0} showInfo={false} size={{ height: 8 }} strokeColor={semanticTone(token, tone).color} railColor={token.colorFillSecondary} aria-hidden="true" style={{ flex: 1, minWidth: 0, margin: 0 }} />
+}
+
+// Tinted round icon, name, a bar in the metric's color and the score at the right.
+function MetricLine({ metric, score, trailing }) {
+  const { token } = theme.useToken()
+  return <Flex align="center" gap={token.marginSM} style={{ width: '100%' }}>
+    <Avatar size={token.controlHeight} icon={metricIcons[metric.key]} style={{ ...semanticTone(token, metric.tone), flexShrink: 0, fontSize: token.fontSizeLG }} aria-hidden="true" />
+    <Typography.Text style={{ width: 76, flexShrink: 0, textAlign: 'start' }}>{metric.title}</Typography.Text>
+    <ScoreBar score={score} tone={metric.tone} />
+    <Flex align="center" justify="flex-end" gap={token.marginXXS} style={{ minWidth: 36, flexShrink: 0 }}>{trailing}</Flex>
+  </Flex>
 }
 
 function PerformancePlaceholder({ learnerCount, failed, every }) {
@@ -55,10 +69,7 @@ function PerformancePlaceholder({ learnerCount, failed, every }) {
     : scoring ? 'Scoring your recent messages…' : `Keep talking — scores after ${every} messages`
   return <Flex vertical gap="middle" role="status">
     <Flex vertical gap={token.marginSM} aria-hidden="true" className="performance-placeholder">
-      {performanceMetrics.map(metric => <Flex vertical gap={token.marginXXS} key={metric.key}>
-        <Flex justify="space-between"><Typography.Text>{metric.title}</Typography.Text><Caption>—</Caption></Flex>
-        <ScoreBar score={0} />
-      </Flex>)}
+      {performanceMetrics.map(metric => <MetricLine key={metric.key} metric={metric} score={0} trailing={<Caption>—</Caption>} />)}
     </Flex>
     <Flex vertical gap={token.marginXS}>
       <Flex justify="space-between" align="center" gap="small">
@@ -76,21 +87,16 @@ function MetricRow({ metric, score, change, onOpen }) {
   return <Button type="text" block className="performance-metric" onClick={onOpen}
     aria-label={`${metric.title}: ${score == null ? 'not enough evidence yet' : `${score} out of 100`}${changeDescription(change)}. Show details.`}
     style={{ height: 'auto', padding: token.paddingXS, marginInline: -token.paddingXS, width: `calc(100% + ${token.paddingXS * 2}px)` }}>
-    <Flex vertical gap={token.marginXXS} style={{ width: '100%' }}>
-      <Flex justify="space-between" align="center" gap="small">
-        <Typography.Text>{metric.title}</Typography.Text>
-        <Flex align="center" gap={token.marginXS}>
-          {score == null ? <Caption>Not enough yet</Caption> : <ChangeLabel change={change} />}
-          {score != null && <Typography.Text strong style={{ fontVariantNumeric: 'tabular-nums' }}>{score}</Typography.Text>}
-          <RightOutlined style={{ color: token.colorTextQuaternary, fontSize: token.fontSizeSM - 2 }} />
-        </Flex>
-      </Flex>
-      <ScoreBar score={score} />
+    <Flex vertical gap={2} style={{ width: '100%' }}>
+      <MetricLine metric={metric} score={score} trailing={score == null
+        ? <Caption>—</Caption>
+        : <Typography.Text strong style={{ fontVariantNumeric: 'tabular-nums' }}>{score}%</Typography.Text>} />
+      {change && <Flex justify="flex-end"><ChangeLabel change={change} /></Flex>}
     </Flex>
   </Button>
 }
 
-export default function PerformancePanel({ performance, cadence, messages, styles }) {
+export default function PerformancePanel({ performance, cadence, messages, styles, live = false }) {
   const { token } = theme.useToken()
   const { every, window } = performanceCadence(cadence)
   const [openKey, setOpenKey] = useState(null)
@@ -100,11 +106,14 @@ export default function PerformancePanel({ performance, cadence, messages, style
   const openMistakes = openMetric ? mistakesFor(performance, openMetric.key) : []
   const learnerCount = learnerMessageCount(messages)
 
-  return <Card title="Performance This Session" styles={styles}>
+  const status = <Badge status={live ? 'processing' : 'default'} color={live ? token.colorSuccess : undefined}
+    text={<Typography.Text style={{ color: live ? token.colorSuccess : token.colorTextSecondary, fontSize: token.fontSizeSM }}>{live ? 'Session active' : 'Not listening'}</Typography.Text>} />
+
+  return <Card title="Live Performance" extra={status} styles={styles}>
     {!performance?.current
       ? <PerformancePlaceholder learnerCount={learnerCount} failed={Boolean(performance?.failed)} every={every} />
       : <>
-        <Flex vertical gap={token.marginXXS} role="list" aria-label="Session performance scores">
+        <Flex vertical gap={2} role="list" aria-label="Session performance scores">
           {performanceMetrics.map(metric => <div role="listitem" key={metric.key}>
             <MetricRow metric={metric} score={metricScore(performance, metric.key)} change={metricChange(performance, metric.key)} onOpen={() => setOpenKey(metric.key)} />
           </div>)}
@@ -132,7 +141,7 @@ export default function PerformancePanel({ performance, cadence, messages, style
             <Caption>/ 100</Caption>
             <ChangeLabel change={openChange} />
           </Flex>
-          <ScoreBar score={openScore} />
+          <ScoreBar score={openScore} tone={openMetric.tone} />
         </Flex>
         {performance?.current?.summary && <Typography.Paragraph type="secondary" className="page-title">{performance.current.summary}</Typography.Paragraph>}
         <Divider titlePlacement="start" plain style={{ margin: 0 }}>

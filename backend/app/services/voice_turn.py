@@ -12,15 +12,16 @@ from typing import Protocol
 
 from app import settings
 from app.domain.voice_events import (
-    AssistantTextDelta, AssistantTextDone, AudioPcm, AudioStarted, AudioEnded,
-    ReplyComplete, ReplyFailed, ReplyText, ReplyTools, SpeechPhrase,
+    AssistantTextDelta, AssistantTextDone, AssistantUi, AudioPcm, AudioStarted, AudioEnded,
+    ReplyCard, ReplyCardDropped, ReplyComplete, ReplyFailed, ReplyText, ReplyTools, SpeechPhrase,
     TurnStarted, TurnCompleted, TurnCancelled, TurnFailed, VoiceEventSink,
     VoiceStatus, VoiceTransportError,
 )
 from app.domain.voice_turn import CUT_OFF_MARKER, INTERRUPTED_MARKER, ResponseTurn
 from app.lib.logger import app_logger
 from app.observability import log_content, log_event
-from app.services.conversation_store import ConversationHistory
+from app.services.conversation_store import ConversationHistory, llm_messages
+from app.services.prompt import visual_card_instructions
 from app.services.llm import LlmClient, ToolArgumentsError
 from app.services.reply_stream import ReplyStreamService
 from app.services.session_persistence import PersistenceError
@@ -50,6 +51,8 @@ class VoiceTurnService:
         # Extra system messages (active vocabulary) loaded fresh for each reply.
         self._context = context
         self.active_turn: ResponseTurn | None = None
+        # Set once the client declares it can render visual cards.
+        self.ui_cards = False
         self._reply_stream = ReplyStreamService()
         self._tts: tts_service.StreamingTts | None = None
         self._tts_events_task: asyncio.Task | None = None
@@ -77,9 +80,11 @@ class VoiceTurnService:
             turn.timings.mark("tts_ready")
             llm = self._deps.create_llm()
             context = await self._context() if self._context is not None else []
+            if self.ui_cards:
+                context = [*context, {"role": "system", "content": visual_card_instructions()}]
             turn.timings.mark("llm_start")
             async with contextlib.aclosing(
-                self._reply_stream.stream_reply(llm, [*context, *self._conversations.snapshot()])
+                self._reply_stream.stream_reply(llm, [*context, *llm_messages(self._conversations.snapshot())])
             ) as events:
                 async for event in events:
                     if turn.cancelled:
@@ -89,6 +94,11 @@ class VoiceTurnService:
                     elif isinstance(event, SpeechPhrase):
                         await tts.send_text(event.text)
                         await tts.flush(final=False)
+                    elif isinstance(event, ReplyCard):
+                        await self._on_card(turn, event.card)
+                    elif isinstance(event, ReplyCardDropped):
+                        log_event("reply.card.dropped", session_id=self.session_id, turn_id=turn.turn_id,
+                                  reason=event.reason, level=logging.WARNING)
                     elif isinstance(event, ReplyTools):
                         self._validate_tool_calls(event.calls)
                     elif isinstance(event, ReplyComplete):
@@ -98,9 +108,10 @@ class VoiceTurnService:
                         raise ReplyGenerationError(f"llm_{event.stage}", event.message)
             if turn.cancelled:
                 return
-            if not turn.text_parts:
+            if not turn.text.strip():
+                # A card alone is not a reply: every reply must have spoken text.
                 raise ReplyGenerationError("llm", "The tutor returned an empty reply.")
-            await self._sink.dispatch(AssistantTextDone(turn.turn_id, turn.text))
+            await self._sink.dispatch(AssistantTextDone(turn.turn_id, turn.text, turn.snapshot_parts()))
             try:
                 async with asyncio.timeout(settings.VOICE_TTS_FLUSH_TIMEOUT_SECONDS):
                     flush_id = await tts.flush(final=True)
@@ -113,13 +124,13 @@ class VoiceTurnService:
                 return
             turn.timings.mark("tts_flush_acked")
             await self._sink.dispatch(AudioEnded(turn.turn_id))
-            await self._conversations.commit("assistant", turn.text)
+            await self._conversations.commit("assistant", turn.text, parts=turn.snapshot_parts())
             turn.history_committed = True
             await self._sink.dispatch(TurnCompleted(turn.turn_id, turn.finish_reason))
             log_event("turn.completed", session_id=self.session_id, turn_id=turn.turn_id,
                       finish_reason=turn.finish_reason, usage=turn.usage,
-                      text_chars=len(turn.text), audio_bytes=turn.audio_bytes,
-                      timings=turn.timings.summary())
+                      text_chars=len(turn.text), cards=[card["type"] for card in turn.cards],
+                      audio_bytes=turn.audio_bytes, timings=turn.timings.summary())
             await self._ready_status()
         except asyncio.CancelledError:
             raise
@@ -149,11 +160,17 @@ class VoiceTurnService:
             turn.timings.mark("llm_first_text")
             log_event("llm.first_text", session_id=self.session_id, turn_id=turn.turn_id,
                       llm_first_text_ms=turn.timings.elapsed_ms("llm_start"))
-        turn.text_parts.append(text)
+        part_index = turn.add_text(text)
         sequence = turn.delta_sequence
         turn.delta_sequence += 1
-        await self._sink.dispatch(AssistantTextDelta(turn.turn_id, sequence, text))
+        await self._sink.dispatch(AssistantTextDelta(turn.turn_id, sequence, text, part_index))
         log_content("llm.text.delta", text=text)
+
+    async def _on_card(self, turn: ResponseTurn, card: dict) -> None:
+        part_index = turn.add_card(card)
+        await self._sink.dispatch(AssistantUi(turn.turn_id, part_index, card))
+        log_event("reply.card", session_id=self.session_id, turn_id=turn.turn_id,
+                  card_type=card["type"], part_index=part_index)
 
     async def _wait_flush_ack(self, flush_id: int) -> None:
         while flush_id not in self._flush_acks:
@@ -183,7 +200,8 @@ class VoiceTurnService:
         await self._sink.dispatch(TurnFailed(turn.turn_id, stage, message))
         if turn.text_parts and not turn.history_committed:
             try:
-                await self._conversations.commit("assistant", CUT_OFF_MARKER, persisted_content=turn.text)
+                await self._conversations.commit("assistant", CUT_OFF_MARKER, persisted_content=turn.text,
+                                                 parts=turn.snapshot_parts())
                 turn.history_committed = True
             except PersistenceError:
                 await self._request_close()
@@ -216,7 +234,8 @@ class VoiceTurnService:
         else:
             await self._sink.dispatch(TurnCancelled(turn.turn_id, reason))
             if turn.text_parts and not turn.history_committed:
-                await self._conversations.commit("assistant", INTERRUPTED_MARKER, persisted_content=turn.text)
+                await self._conversations.commit("assistant", INTERRUPTED_MARKER, persisted_content=turn.text,
+                                                 parts=turn.snapshot_parts())
                 turn.history_committed = True
         log_event("turn.cancelled", session_id=self.session_id, turn_id=turn.turn_id,
                   reason=reason, text_chars=len(turn.text), audio_bytes=turn.audio_bytes,

@@ -23,6 +23,6 @@ class Session(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    duration_seconds: Mapped[int | None] = mapped_column(Integer)
+    duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     # {"current": snapshot, "previous": snapshot | null}; see app.domain.performance.
     performance: Mapped[dict | None] = mapped_column(JSONB)

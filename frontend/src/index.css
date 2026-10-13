@@ -320,6 +320,11 @@ body {
   overflow-wrap: anywhere;
 }
 
+.teaching-card {
+  max-width: min(560px, 100%);
+  overflow-wrap: anywhere;
+}
+
 .play-reply {
   align-self: flex-start;
 }

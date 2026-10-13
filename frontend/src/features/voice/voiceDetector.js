@@ -2,6 +2,7 @@
 export async function createVoiceDetector({ stream, audioContext, ...callbacks }) {
   const { MicVAD } = await import('@ricky0123/vad-web')
   const assets = `${import.meta.env.BASE_URL}vad/`
+  let frameTiming
   const vad = await MicVAD.new({
     model: 'v5',
     baseAssetPath: assets,
@@ -22,6 +23,7 @@ export async function createVoiceDetector({ stream, audioContext, ...callbacks }
     minSpeechMs: 400,
     submitUserSpeechOnPause: false,
     ...callbacks,
+    onFrameProcessed: (probabilities, frame) => callbacks.onFrameProcessed?.(probabilities, frame, frameTiming),
     // Pausing detection must not stop/reacquire the microphone between replies.
     pauseStream: async () => {},
     resumeStream: async () => stream,
@@ -37,6 +39,8 @@ export async function createVoiceDetector({ stream, audioContext, ...callbacks }
     // frame and drain it before resetting a segment or releasing the model.
     if (destroyed || inputSuppressed || processing) return
     processing = true
+    const end = performance.now()
+    frameTiming = { start: end - frame.length / 16000 * 1000, end }
     inFlight = Promise.resolve().then(() => processFrame(frame))
     try { await inFlight } finally { processing = false }
   }

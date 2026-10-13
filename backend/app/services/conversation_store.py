@@ -7,19 +7,39 @@ import asyncio
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
+
+from app.domain.learning_ui import context_content
+from app.domain.voice_turn import CUT_OFF_MARKER, INTERRUPTED_MARKER
+
+# History entries are {"role", "content"} plus optional ordered "parts" for replies
+# with visual cards. Providers only accept text, so use llm_messages() for requests.
+Message = dict[str, Any]
+
+
+def llm_messages(history: list[Message]) -> list[dict[str, str]]:
+    """Text-only provider messages; card replies carry a bounded note of each card."""
+    messages = []
+    for message in history:
+        content = message["content"]
+        parts = message.get("parts")
+        if parts and content not in (INTERRUPTED_MARKER, CUT_OFF_MARKER):
+            content = context_content(parts) or content
+        messages.append({"role": message["role"], "content": content})
+    return messages
 
 
 class ConversationHistory(Protocol):
     def snapshot(self) -> list[dict[str, str]]: ...
     def append(self, role: str, content: str) -> None: ...
-    async def commit(self, role: str, content: str, *, persisted_content: str | None = None) -> None: ...
+    async def commit(self, role: str, content: str, *, persisted_content: str | None = None,
+                     parts: list[dict[str, Any]] | None = None) -> None: ...
     def restore(self, messages: list[dict[str, str]]) -> None: ...
     def clear(self) -> None: ...
 
 class ConversationStore:
     def __init__(self, messages: list[dict[str, str]] | None = None, *, max_messages: int = 20,
-                 persist_message: Callable[[str, str], Awaitable[None]] | None = None) -> None:
+                 persist_message: Callable[..., Awaitable[None]] | None = None) -> None:
         self._messages = [dict(item) for item in (messages or [])]
         self._max_messages = max_messages
         self._persist_message = persist_message
@@ -33,15 +53,24 @@ class ConversationStore:
         self._messages = [dict(message) for message in messages]
         self._trim()
 
-    def append(self, role: str, content: str) -> None:
-        self._messages.append({"role": role, "content": content})
+    def append(self, role: str, content: str, parts: list[dict[str, Any]] | None = None) -> None:
+        message: Message = {"role": role, "content": content}
+        if parts:
+            message["parts"] = parts
+        self._messages.append(message)
         self._trim()
 
-    async def commit(self, role: str, content: str, *, persisted_content: str | None = None) -> None:
+    async def commit(self, role: str, content: str, *, persisted_content: str | None = None,
+                     parts: list[dict[str, Any]] | None = None) -> None:
         async with self._commit_lock:
             if self._persist_message is not None:
-                await self._persist_message(role, content if persisted_content is None else persisted_content)
-            self.append(role, content)
+                saved = content if persisted_content is None else persisted_content
+                # Content and parts are written in the same transaction.
+                if parts:
+                    await self._persist_message(role, saved, parts=parts)
+                else:
+                    await self._persist_message(role, saved)
+            self.append(role, content, parts)
 
     def clear(self) -> None:
         self._messages.clear()

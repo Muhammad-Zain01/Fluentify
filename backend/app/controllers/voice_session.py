@@ -31,7 +31,7 @@ from app.services.conversation_store import ConversationStore
 from app.services.performance_evaluator import PerformanceEvaluator
 from app.services.voice_turn import VoiceTurnService
 from app.services.voice_input import VoiceInputService
-from app.services.session_persistence import PersistenceError, SessionPersistence
+from app.services.session_persistence import DurationError, PersistenceError, SessionPersistence, validate_duration
 from app.services.vocabulary import VocabularyStore
 from app.services.vocabulary_context import ActiveVocabularyContext
 
@@ -118,6 +118,9 @@ class VoiceSession:
         if kind == "session.start":
             await self._handle_session_start(payload)
             return
+        if kind == "session.duration.update":
+            await self._handle_duration(payload)
+            return
         if not self.started:
             await self._send_session_error(
                 "not_started", "Send session.start before any other event.", close=False
@@ -142,9 +145,9 @@ class VoiceSession:
         elif kind in ("playback.started", "playback.progress", "playback.ended"):
             await self._handle_playback(payload)
         elif kind == "session.reset":
-            await self._handle_reset()
+            await self._handle_reset(payload)
         elif kind == "session.stop":
-            await self._handle_stop()
+            await self._handle_stop(payload)
         else:
             log_event("session.event.unknown", session_id=self.session_id, kind=kind)
 
@@ -197,6 +200,9 @@ class VoiceSession:
                     "database_session_id", "database_session_id must be a valid UUID.", close=False
                 )
                 return
+        client_capabilities = payload.get("capabilities") if isinstance(payload.get("capabilities"), dict) else {}
+        # Visual cards are only prompted for clients that can render them.
+        self._turns.ui_cards = client_capabilities.get("ui_cards") is True
         input_config = payload.get("input") if isinstance(payload.get("input"), dict) else {}
         encoding = input_config.get("encoding") or "pcm_s16le"
         sample_rate = input_config.get("sample_rate")
@@ -204,16 +210,24 @@ class VoiceSession:
             self._input_sample_rate = int(sample_rate)
         else:
             self._input_sample_rate = settings.VOICE_INPUT_SAMPLE_RATE
+        if self._persistence is not None and not await self._registry.claim_timing(self):
+            await self._send_session_error(
+                "session_in_use", "This session is already open in another tab. Close it before reconnecting.",
+                close=True,
+            )
+            return
         try:
             tts = await self._turns.ensure_tts()
         except Exception as error:
             await self._send_session_error("tts", str(error), close=True)
             return
         performance = None
+        duration_seconds = 0
         if self._persistence is not None:
             try:
                 saved_history = await self._persistence.start(
                     uuid.UUID(self._database_session_id), history_limit=settings.LLM_MAX_HISTORY)
+                duration_seconds = await self._persistence.duration(uuid.UUID(self._database_session_id))
                 if not restored and saved_history:
                     self.conversations.restore(saved_history)
                     restored = True
@@ -231,6 +245,7 @@ class VoiceSession:
                 "session.ready",
                 session_id=self.session_id,
                 database_session_id=self._database_session_id,
+                duration_seconds=duration_seconds,
                 resume_token=self.resume_token,
                 performance_cadence=(
                     {"every": settings.PERFORMANCE_EVERY_LEARNER_MESSAGES, "window": settings.PERFORMANCE_WINDOW}
@@ -241,11 +256,13 @@ class VoiceSession:
                 capabilities={
                     "live_stt": bool(self._deps.live_stt_available()),
                     "batch_stt": bool(self._deps.batch_stt_available()),
+                    "active_time": self._persistence is not None,
+                    "ui_cards": self._turns.ui_cards,
                 },
                 restored=restored,
                 performance=performance,
                 history=(
-                    [{"role": m["role"], "text": m["content"]} for m in self.history]
+                    [_client_message(m) for m in self.history]
                     if restored
                     else None
                 ),
@@ -610,8 +627,11 @@ class VoiceSession:
     # History and text input
     # ------------------------------------------------------------------
 
-    async def _persist_message(self, role: str, content: str) -> None:
-        await self._persistence.append_message(uuid.UUID(self._database_session_id), role, content)
+    async def _persist_message(self, role: str, content: str, *, parts: list[dict] | None = None) -> None:
+        if parts:
+            await self._persistence.append_message(uuid.UUID(self._database_session_id), role, content, parts)
+        else:
+            await self._persistence.append_message(uuid.UUID(self._database_session_id), role, content)
 
     async def _commit_user(self, text: str) -> bool:
         try:
@@ -691,17 +711,79 @@ class VoiceSession:
             client_ts_ms=payload.get("client_ts_ms"),
         )
 
-    async def _handle_reset(self) -> None:
-        self._registry.conversations.discard(self.resume_token)
+    async def _duration_error(self, code: str, message: str) -> None:
+        await self._writer.send_control(protocol.event(
+            "session.duration.error", session_id=self.session_id,
+            database_session_id=self._database_session_id, code=code, message=message,
+        ))
+
+    def _validate_timing(self, payload: dict, *, final: bool = False) -> int | None:
+        if not self.started or self.closed or self._persistence is None:
+            raise DurationError("Active time requires a started, active practice session.")
+        # Older stop/reset clients omit the optional final total and identifiers.
+        if final and "duration_seconds" not in payload:
+            return None
+        if (payload.get("session_id") != self.session_id or
+                payload.get("database_session_id") != self._database_session_id or
+                payload.get("protocol_version") != protocol.PROTOCOL_VERSION):
+            raise DurationError("The timing event does not match this practice session.")
+        return validate_duration(payload.get("duration_seconds"))
+
+    async def _save_duration(self, payload: dict, *, final: bool = False) -> bool:
+        try:
+            total = self._validate_timing(payload, final=final)
+        except DurationError as error:
+            await self._duration_error("invalid_timing", str(error))
+            return False
+        async with self._registry.timing_writer(self) as owns_writer:
+            if not owns_writer:
+                await self._duration_error("writer_lost", "This socket no longer owns practice timing. Reconnect to continue.")
+                return False
+            try:
+                identity = uuid.UUID(self._database_session_id)
+                if final:
+                    # Omission preserves compatibility with older clients.
+                    saved = (await self._persistence.complete(identity) if total is None
+                             else await self._persistence.complete(identity, total))
+                else:
+                    saved = await self._persistence.update_duration(identity, total)
+            except PersistenceError as error:
+                await self._duration_error("session_inactive" if isinstance(error, DurationError) else "database", str(error))
+                return False
+            await self._writer.send_control(protocol.event(
+                "session.duration.saved", session_id=self.session_id,
+                database_session_id=self._database_session_id, duration_seconds=saved,
+                **({"final": True, "action": payload["type"]} if final else {}),
+            ))
+        return True
+
+    async def _handle_duration(self, payload: dict) -> None:
+        await self._save_duration(payload)
+
+    async def _prepare_completion(self, payload: dict) -> bool:
+        if self._persistence is not None:
+            try:
+                self._validate_timing(payload, final=True)
+            except DurationError as error:
+                await self._duration_error("invalid_timing", str(error))
+                return False
+        # Interrupted tutor text must commit before its parent becomes completed.
         self._invalidate_batch()
-        await self._turns.cancel("reset")
+        await self._turns.cancel(payload["type"].split(".")[1])
+        return True
+
+    async def _handle_reset(self, payload: dict) -> None:
+        if not await self._prepare_completion(payload):
+            return
+        if self._persistence is not None and not await self._save_duration(payload, final=True):
+            return
+        await self._registry.release_timing(self)
+        self._registry.conversations.discard(self.resume_token)
         self._learner = None
         self._capture = None
         self._ignore_from_finalize = False
         await self._close_live_stt()
         await self._turns.drop_tts()
-        if self._persistence is not None:
-            await self._persistence.complete(uuid.UUID(self._database_session_id))
         self.conversations.clear()
         self._database_session_id = protocol.new_id()
         self.resume_token = protocol.new_id()
@@ -709,14 +791,22 @@ class VoiceSession:
             self._performance.cancel()
             self._performance.restore(uuid.UUID(self._database_session_id), 0)
         await self._set_status("ready")
+        # Reset starts a distinct durable session and delivers its own baseline.
+        self.started = False
+        await self._handle_session_start({"protocol_version": protocol.PROTOCOL_VERSION,
+                                          "input": {"encoding": "pcm_s16le", "sample_rate": self._input_sample_rate}})
         log_event("session.reset", session_id=self.session_id)
 
-    async def _handle_stop(self) -> None:
+    async def _handle_stop(self, payload: dict) -> None:
+        if not await self._prepare_completion(payload):
+            return
+        if self._persistence is not None and not await self._save_duration(payload, final=True):
+            return
+        await self._writer.drain()
         log_event("session.stopped", session_id=self.session_id)
         await self._shutdown(reason="session_stop", keep_history=False)
-        if self._persistence is not None:
-            await self._persistence.complete(uuid.UUID(self._database_session_id))
         self.closed = True
+        await self._registry.release_timing(self)
         self._registry.conversations.discard(self.resume_token)
         with contextlib.suppress(Exception):
             await self._close_socket()
@@ -754,6 +844,7 @@ class VoiceSession:
 
     async def request_close(self) -> None:
         self.closed = True
+        await self._registry.release_timing(self)
         with contextlib.suppress(Exception):
             await self._close_socket()
 
@@ -766,6 +857,7 @@ class VoiceSession:
             return
         self._disconnected = True
         self.closed = True
+        await self._registry.release_timing(self)
         # Reconnection can happen while provider cleanup is still awaiting I/O.
         if self.history:
             self._registry.conversations.store(self.resume_token, self.history,
@@ -840,6 +932,13 @@ class VoiceSession:
             await self._writer.drain()
             await self.request_close()
 
+
+
+def _client_message(message: dict) -> dict:
+    item = {"role": message["role"], "text": message["content"]}
+    if message.get("parts"):
+        item["parts"] = message["parts"]
+    return item
 
 
 def _is_uuid(value: object) -> bool:

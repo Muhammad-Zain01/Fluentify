@@ -1,4 +1,7 @@
-"""Stream reply text and extract speech phrases on independent deadlines."""
+"""Stream reply text and extract speech phrases on independent deadlines.
+
+Visual `<json>` blocks are separated before any text reaches chat or speech.
+"""
 
 from __future__ import annotations
 
@@ -7,11 +10,14 @@ import contextlib
 from collections.abc import AsyncIterator
 
 from app import settings
-from app.domain.voice_events import ReplyComplete, ReplyFailed, ReplyText, ReplyTools, SpeechPhrase
+from app.domain.voice_events import (
+    ReplyCard, ReplyCardDropped, ReplyComplete, ReplyFailed, ReplyText, ReplyTools, SpeechPhrase,
+)
 from app.services.llm import Completed, LlmClient, TextDelta, ToolCallAssembler, ToolCallDelta, StreamError
 from app.services.text_segmenter import TextSegmenter
+from app.services.visual_blocks import BlockCard, BlockDropped, BlockText, VisualBlockParser
 
-ReplyEvent = ReplyText | SpeechPhrase | ReplyTools | ReplyComplete | ReplyFailed
+ReplyEvent = ReplyText | SpeechPhrase | ReplyCard | ReplyCardDropped | ReplyTools | ReplyComplete | ReplyFailed
 
 
 class ReplyStreamService:
@@ -22,6 +28,7 @@ class ReplyStreamService:
 
     async def stream_reply(self, llm: LlmClient, messages: list[dict[str, str]]) -> AsyncIterator[ReplyEvent]:
         segmenter = TextSegmenter(max_chars=self._max_phrase_chars)
+        blocks = VisualBlockParser()
         tool_calls = ToolCallAssembler()
         finish_reason, usage = None, None
         deadline: float | None = None
@@ -48,12 +55,23 @@ class ReplyStreamService:
                     finally:
                         pending = None
                     if isinstance(event, TextDelta):
-                        phrases = segmenter.feed(event.text)
-                        if deadline is None or phrases:
-                            deadline = loop.time() + self._flush_wait
-                        yield ReplyText(event.text)
-                        for phrase in phrases:
-                            yield SpeechPhrase(phrase)
+                        for item in blocks.feed(event.text):
+                            if isinstance(item, BlockText):
+                                phrases = segmenter.feed(item.text)
+                                if deadline is None or phrases:
+                                    deadline = loop.time() + self._flush_wait
+                                yield ReplyText(item.text)
+                                for phrase in phrases:
+                                    yield SpeechPhrase(phrase)
+                                continue
+                            # A block ends the paragraph before it, so text on either
+                            # side never merges into one spoken sentence.
+                            remainder = segmenter.finish()
+                            deadline = None
+                            if remainder:
+                                yield SpeechPhrase(remainder)
+                            yield (ReplyCard(item.card) if isinstance(item, BlockCard)
+                                   else ReplyCardDropped(item.reason))
                         if deadline is not None and loop.time() >= deadline:
                             partial = segmenter.flush_safe_prefix(minimum_chars=48)
                             deadline = None
@@ -71,6 +89,9 @@ class ReplyStreamService:
                     pending.cancel()
                     with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration):
                         await pending
+        for item in blocks.finish():
+            if isinstance(item, BlockDropped):
+                yield ReplyCardDropped(item.reason)
         remainder = segmenter.finish()
         if remainder:
             yield SpeechPhrase(remainder)

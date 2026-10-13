@@ -50,7 +50,7 @@ class SessionSummary(BaseModel):
     created_at: datetime
     started_at: datetime
     ended_at: datetime | None
-    duration_seconds: int | None
+    duration_seconds: int
     message_count: int
 
 
