@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
 from pydantic import BaseModel, ValidationError
 
-from app.models.vocabulary import ITEM_TYPES
+from app.domain.vocabulary import (
+    CATEGORIES, CEFR_LEVELS, ITEM_TYPES, Category, CefrLevel, ItemType, Synonym, clean_synonyms,
+)
 from app.services.llm import LlmClient, LlmJsonError
 from app.services.prompt import PromptRepository
 
@@ -20,15 +20,19 @@ class DefinitionError(RuntimeError):
 
 class VocabularyDraft(BaseModel):
     term: str
-    item_type: Literal["word", "phrasal_verb", "phrase", "idiom"]
+    item_type: ItemType
     part_of_speech: str | None
     definition: str
     example_sentence: str | None
+    category: Category | None
+    cefr_level: CefrLevel | None
+    synonyms: list[Synonym]
     recognized: bool
 
 
 def draft_json_schema() -> dict:
     text = {"type": "string"}
+    # Strict structured output has no optional fields, so "" stands for "none".
     return {
         "type": "object",
         "properties": {
@@ -37,10 +41,35 @@ def draft_json_schema() -> dict:
             "part_of_speech": text,
             "definition": text,
             "example_sentence": text,
+            "category": {"type": "string", "enum": [*CATEGORIES, ""]},
+            "cefr_level": {"type": "string", "enum": [*CEFR_LEVELS, ""]},
+            "synonyms": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"term": text, "note": text},
+                    "required": ["term", "note"],
+                    "additionalProperties": False,
+                },
+            },
         },
-        "required": ["term", "item_type", "part_of_speech", "definition", "example_sentence"],
+        "required": ["term", "item_type", "part_of_speech", "definition", "example_sentence",
+                     "category", "cefr_level", "synonyms"],
         "additionalProperties": False,
     }
+
+
+def _synonyms(term: str, raw: object) -> list[Synonym]:
+    """Keep well-formed suggestions only; a bad synonym never fails the whole draft."""
+    synonyms = []
+    for value in raw if isinstance(raw, list) else []:
+        try:
+            synonyms.append(Synonym.model_validate({
+                "term": str(value.get("term") or ""), "note": str(value.get("note") or "")[:120],
+            }))
+        except (AttributeError, ValidationError):
+            continue
+    return clean_synonyms(term, synonyms)
 
 
 class VocabularyDefiner:
@@ -58,13 +87,20 @@ class VocabularyDefiner:
             raise DefinitionError("A definition could not be generated. You can type one instead.") from error
         try:
             definition = str(raw.get("definition", "")).strip().rstrip(".")
+            recognized = bool(definition) and definition != UNKNOWN_DEFINITION
+            drafted_term = " ".join(str(raw.get("term") or term).split())
+            category = raw.get("category")
+            level = raw.get("cefr_level")
             return VocabularyDraft(
-                term=" ".join(str(raw.get("term") or term).split()),
+                term=drafted_term,
                 item_type=raw.get("item_type"),
                 part_of_speech=str(raw.get("part_of_speech") or "").strip().lower() or None,
                 definition=definition,
                 example_sentence=str(raw.get("example_sentence") or "").strip() or None,
-                recognized=bool(definition) and definition != UNKNOWN_DEFINITION,
+                category=category if recognized and category in CATEGORIES else None,
+                cefr_level=level if recognized and level in CEFR_LEVELS else None,
+                synonyms=_synonyms(drafted_term, raw.get("synonyms")) if recognized else [],
+                recognized=recognized,
             )
         except ValidationError as error:
             raise DefinitionError("A definition could not be generated. You can type one instead.") from error

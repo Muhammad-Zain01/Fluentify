@@ -1,15 +1,19 @@
 """Vocabulary storage, API, definitions, and tutor context."""
 
 import asyncio
+import json
 import os
+import tempfile
 import unittest
 from datetime import datetime, timezone
+from pathlib import Path
 from uuid import uuid4
 from unittest.mock import AsyncMock, Mock
 
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.domain.vocabulary import CATEGORIES
 from app.lib.database import engine
 from app.main import create_app
 from app.services.conversation_store import ConversationStore
@@ -18,6 +22,7 @@ from app.services.llm import Completed, LlmJsonError, TextDelta
 from app.services.vocabulary import (
     DuplicateVocabulary, VocabularyError, VocabularyNotFound, VocabularyStore, normalize_term,
 )
+from app.services.seed_data import SeedError, load_vocabulary_seed
 from app.services.vocabulary_context import ActiveVocabularyContext, tutor_instruction
 from app.services.vocabulary_definer import DefinitionError, VocabularyDefiner, draft_json_schema
 from app.services.voice_turn import VoiceTurnService
@@ -28,6 +33,7 @@ def item_record(**overrides):
     now = datetime.now(timezone.utc)
     return {"id": uuid4(), "term": "look forward to", "item_type": "phrasal_verb", "part_of_speech": None,
             "definition": "to feel happy about something that will happen", "example_sentence": None,
+            "category": None, "cefr_level": None, "synonyms": [],
             "is_active": True, "created_at": now, "updated_at": now, **overrides}
 
 
@@ -55,8 +61,51 @@ class VocabularyApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         store.create.assert_awaited_once_with({
             "term": "look forward to", "item_type": "phrasal_verb", "part_of_speech": None,
-            "definition": "to feel happy", "example_sentence": None, "is_active": True,
+            "definition": "to feel happy", "example_sentence": None,
+            "category": None, "cefr_level": None, "synonyms": [], "is_active": True,
         })
+
+    def test_create_and_return_category_level_and_synonyms(self):
+        client, store = self.make_client()
+        synonyms = [{"term": "major", "note": "common in speech"}, {"term": "substantial", "note": None}]
+        store.create.return_value = item_record(term="significant", item_type="word", category="alternatives",
+                                                cefr_level="B2", synonyms=synonyms)
+        response = client.post("/api/vocabulary", json={
+            "term": "significant", "item_type": "word", "definition": "large or important",
+            "category": "alternatives", "cefr_level": "B2",
+            "synonyms": [{"term": " major ", "note": "common in speech"}, {"term": "substantial", "note": ""}],
+        })
+        self.assertEqual(response.status_code, 201)
+        saved = store.create.await_args.args[0]
+        self.assertEqual((saved["category"], saved["cefr_level"], saved["synonyms"]), ("alternatives", "B2", synonyms))
+        self.assertEqual(response.json()["synonyms"], synonyms)
+
+    def test_invalid_synonyms_category_and_level_are_rejected(self):
+        client, store = self.make_client()
+        base = {"term": "big", "item_type": "word", "definition": "large"}
+        four = [{"term": word} for word in ("huge", "large", "vast", "enormous")]
+        for extra in ({"synonyms": four},
+                      {"synonyms": [{"term": "Huge"}, {"term": "huge "}]},
+                      {"synonyms": [{"term": "  BIG "}]},
+                      {"synonyms": [{"term": ""}]},
+                      {"synonyms": [{"term": "huge", "note": "x" * 121}]},
+                      {"category": "sports"},
+                      {"cefr_level": "D1"}):
+            self.assertEqual(client.post("/api/vocabulary", json={**base, **extra}).status_code, 422, extra)
+        item = f"/api/vocabulary/{uuid4()}"
+        self.assertEqual(client.patch(item, json={"synonyms": None}).status_code, 422)
+        self.assertEqual(client.patch(item, json={"synonyms": four}).status_code, 422)
+        self.assertEqual(client.patch(item, json={"term": "big", "synonyms": [{"term": "big"}]}).status_code, 422)
+        store.create.assert_not_awaited()
+        store.update.assert_not_awaited()
+
+    def test_patch_can_clear_category_and_replace_synonyms(self):
+        client, store = self.make_client()
+        identity = uuid4()
+        store.update.return_value = item_record(id=identity)
+        response = client.patch(f"/api/vocabulary/{identity}", json={"category": None, "synonyms": [{"term": "huge"}]})
+        self.assertEqual(response.status_code, 200)
+        store.update.assert_awaited_once_with(identity, {"category": None, "synonyms": [{"term": "huge", "note": None}]})
 
     def test_invalid_payloads_are_rejected_before_storage(self):
         client, store = self.make_client()
@@ -72,12 +121,14 @@ class VocabularyApiTests(unittest.TestCase):
     def test_list_forwards_filters_and_returns_total(self):
         client, store = self.make_client()
         store.list.return_value = {"items": [item_record()], "total": 7}
-        response = client.get("/api/vocabulary?status=active&item_type=idiom&search=cake&sort=term&limit=10&offset=20")
+        response = client.get("/api/vocabulary?status=active&item_type=idiom&category=feelings&cefr_level=C1"
+                              "&search=cake&sort=term&limit=10&offset=20")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["total"], 7)
-        store.list.assert_awaited_once_with(status="active", item_type="idiom", search="cake",
-                                            sort="term", limit=10, offset=20)
-        self.assertEqual(client.get("/api/vocabulary?status=archived").status_code, 422)
+        store.list.assert_awaited_once_with(status="active", item_type="idiom", category="feelings", cefr_level="C1",
+                                            search="cake", sort="term", limit=10, offset=20)
+        for query in ("status=archived", "category=sports", "cefr_level=D1"):
+            self.assertEqual(client.get(f"/api/vocabulary?{query}").status_code, 422)
 
     def test_patch_sends_only_changed_fields(self):
         client, store = self.make_client()
@@ -115,10 +166,25 @@ class DefinerTests(unittest.IsolatedAsyncioTestCase):
         definer = VocabularyDefiner(self.llm({
             "term": "deadline", "item_type": "word", "part_of_speech": "Noun",
             "definition": "the time by which you must finish something.", "example_sentence": "The deadline is Friday.",
+            "category": "work", "cefr_level": "B2",
+            "synonyms": [{"term": "due date", "note": "for bills"}, {"term": "Deadline", "note": "itself"},
+                         {"term": "due date", "note": "repeat"}, {"term": "", "note": "empty"},
+                         {"term": "time limit", "note": ""}, {"term": "cut-off", "note": "x"}, {"term": "end", "note": "y"}],
         }))
         draft = await definer.define("  deadline ")
         self.assertEqual((draft.term, draft.part_of_speech, draft.definition, draft.recognized),
                          ("deadline", "noun", "the time by which you must finish something", True))
+        self.assertEqual((draft.category, draft.cefr_level), ("work", "B2"))
+        self.assertEqual([(synonym.term, synonym.note) for synonym in draft.synonyms],
+                         [("due date", "for bills"), ("time limit", None), ("cut-off", "x")])
+
+    async def test_unknown_category_or_level_becomes_empty(self):
+        definer = VocabularyDefiner(self.llm({
+            "term": "deadline", "item_type": "word", "part_of_speech": "noun", "definition": "the latest time",
+            "example_sentence": "", "category": "", "cefr_level": "Z9", "synonyms": "none",
+        }))
+        draft = await definer.define("deadline")
+        self.assertEqual((draft.category, draft.cefr_level, draft.synonyms), (None, None, []))
 
     async def test_unknown_input_and_failures(self):
         definer = VocabularyDefiner(self.llm({
@@ -127,6 +193,7 @@ class DefinerTests(unittest.IsolatedAsyncioTestCase):
         }))
         draft = await definer.define("asdfg")
         self.assertFalse(draft.recognized)
+        self.assertEqual((draft.category, draft.cefr_level, draft.synonyms), (None, None, []))
         self.assertIsNone(draft.part_of_speech)
         self.assertIsNone(draft.example_sentence)
         with self.assertRaises(DefinitionError):
@@ -138,6 +205,9 @@ class DefinerTests(unittest.IsolatedAsyncioTestCase):
         schema = draft_json_schema()
         self.assertFalse(schema["additionalProperties"])
         self.assertEqual(set(schema["required"]), set(schema["properties"]))
+        synonym = schema["properties"]["synonyms"]["items"]
+        self.assertFalse(synonym["additionalProperties"])
+        self.assertEqual(set(synonym["required"]), set(synonym["properties"]))
 
 
 class TutorContextTests(unittest.IsolatedAsyncioTestCase):
@@ -161,6 +231,11 @@ class TutorContextTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(1)
         store.active_items = slow
         self.assertEqual(await ActiveVocabularyContext(store, timeout=0.01).messages(), [])
+
+    def test_instruction_lists_synonyms_when_present(self):
+        text = tutor_instruction([item_record(term="significant", definition="large or important",
+                                              synonyms=[{"term": "major", "note": None}, {"term": "substantial", "note": "x"}])])
+        self.assertIn("- significant (similar: major, substantial): large or important", text)
 
     def test_instruction_forbids_forcing_or_listing(self):
         text = tutor_instruction([item_record()])
@@ -192,9 +267,53 @@ class TutorContextTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(seen[0][1], {"role": "user", "content": "Hello"})
 
 
+class VocabularySeedTests(unittest.TestCase):
+    def write(self, directory, name, content):
+        Path(directory, name).write_text(content if isinstance(content, str) else json.dumps(content), encoding="utf-8")
+
+    def test_bundled_seed_files_are_valid_and_cover_every_category(self):
+        entries = load_vocabulary_seed()
+        self.assertGreaterEqual(len(entries), 600)
+        self.assertEqual({entry["category"] for entry in entries}, set(CATEGORIES))
+        for entry in entries:
+            self.assertTrue(entry["cefr_level"] and entry["example_sentence"], entry["term"])
+            self.assertFalse(entry["definition"].endswith("."), entry["term"])
+
+    def test_items_inherit_the_file_category_unless_they_set_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.write(directory, "a.json", {"category": "money", "description": "d", "items": [
+                {"term": "bargain", "item_type": "word", "definition": "cheap"},
+                {"term": "afford", "item_type": "word", "definition": "have enough money", "category": "daily_life"},
+            ]})
+            entries = load_vocabulary_seed(Path(directory))
+        self.assertEqual([entry["category"] for entry in entries], ["money", "daily_life"])
+        self.assertEqual(entries[0]["synonyms"], [])
+
+    def test_invalid_files_name_the_file_and_item(self):
+        cases = {
+            "duplicate across files": [
+                {"category": "money", "description": "d", "items": [{"term": "Bargain", "item_type": "word", "definition": "x"}]},
+                {"category": "travel", "description": "d", "items": [{"term": " bargain", "item_type": "word", "definition": "y"}]},
+            ],
+            "bad item": [{"category": "money", "description": "d", "items": [{"term": "x", "item_type": "slang", "definition": "y"}]}],
+            "unknown field": [{"category": "money", "description": "d", "items": [{"term": "x", "item_type": "word", "definition": "y", "level": "B2"}]}],
+            "bad category": [{"category": "sports", "description": "d", "items": [{"term": "x", "item_type": "word", "definition": "y"}]}],
+            "broken json": ["{not json"],
+        }
+        for label, files in cases.items():
+            with self.subTest(label), tempfile.TemporaryDirectory() as directory:
+                for index, content in enumerate(files):
+                    self.write(directory, f"{index}.json", content)
+                with self.assertRaises(SeedError) as raised:
+                    load_vocabulary_seed(Path(directory))
+                self.assertIn(".json", str(raised.exception))
+        with tempfile.TemporaryDirectory() as directory, self.assertRaises(SeedError):
+            load_vocabulary_seed(Path(directory))
+
+
 @unittest.skipUnless(os.getenv("RUN_POSTGRES_TESTS") == "1", "Opt-in local PostgreSQL checks")
 class PostgresVocabularyTests(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self):
+    async def _setup(self):
         self.connection = await engine.connect()
         self.transaction = await self.connection.begin()
         factory = async_sessionmaker(bind=self.connection, expire_on_commit=False,
@@ -209,42 +328,73 @@ class PostgresVocabularyTests(unittest.IsolatedAsyncioTestCase):
             await engine.dispose()
 
     async def add(self, term, item_type="word", **fields):
-        return await self.store.create({"term": term, "item_type": item_type,
+        # A per-test marker keeps these rows apart from the learner's real vocabulary.
+        return await self.store.create({"term": f"{self.marker} {term}", "item_type": item_type,
                                         "definition": f"meaning of {term}", **fields})
+
+    async def asyncSetUp(self):
+        await self._setup()
+        self.marker = f"zz{uuid4().hex[:8]}"
+
+    async def mine(self, **filters):
+        return await self.store.list(search=self.marker, **filters)
 
     async def test_crud_filters_and_archive(self):
         idiom = await self.add("Piece of Cake", "idiom", is_active=True)
         word = await self.add("deadline", part_of_speech="noun")
         self.assertFalse(word["is_active"])
-        active = await self.store.list(status="active", search="piece_of")
-        self.assertEqual(active["total"], 0)  # "_" is literal, not a wildcard
-        active = await self.store.list(status="active", search="  PIECE  of ")
+        self.assertEqual((await self.store.list(search=f"{self.marker} piece_of"))["total"], 0)  # "_" is literal
+        active = await self.store.list(status="active", search=f"  {self.marker.upper()}  PIECE  of ")
         self.assertEqual([item["id"] for item in active["items"]], [idiom["id"]])
-        self.assertEqual((await self.store.list(status="default"))["items"][0]["id"], word["id"])
-        self.assertEqual((await self.store.list(item_type="idiom"))["total"], 1)
-        self.assertEqual([item["term"] for item in (await self.store.list(sort="term"))["items"]],
-                         ["deadline", "Piece of Cake"])
+        self.assertEqual([item["id"] for item in (await self.mine(status="default"))["items"]], [word["id"]])
+        self.assertEqual((await self.mine(item_type="idiom"))["total"], 1)
+        self.assertEqual([item["id"] for item in (await self.mine(sort="term"))["items"]], [word["id"], idiom["id"]])
 
         updated = await self.store.update(word["id"], {"is_active": True, "example_sentence": "Friday."})
         self.assertTrue(updated["is_active"])
         self.assertGreaterEqual(updated["updated_at"], word["updated_at"])
-        self.assertEqual({item["id"] for item in await self.store.active_items(10)}, {idiom["id"], word["id"]})
+        active_ids = {item["id"] for item in await self.store.active_items(200)}
+        self.assertTrue({idiom["id"], word["id"]} <= active_ids)
 
         await self.store.archive(word["id"])
         with self.assertRaises(VocabularyNotFound):
             await self.store.get(word["id"])
         with self.assertRaises(VocabularyNotFound):
             await self.store.update(word["id"], {"is_active": True})
-        self.assertEqual([item["id"] for item in await self.store.active_items(10)], [idiom["id"]])
-        self.assertEqual((await self.store.list())["total"], 1)
+        self.assertNotIn(word["id"], {item["id"] for item in await self.store.active_items(200)})
+        self.assertEqual((await self.mine())["total"], 1)
 
     async def test_duplicates_use_normalized_term_and_type(self):
         first = await self.add("Look forward to", "phrasal_verb")
         with self.assertRaises(DuplicateVocabulary):
-            await self.add("  look   FORWARD to", "phrasal_verb")
+            await self.store.create({"term": f"  {self.marker.upper()}   look   FORWARD to", "item_type": "phrasal_verb",
+                                     "definition": "x"})
         await self.add("look forward to", "phrase")  # a different type is a different item
         other = await self.add("give up", "phrasal_verb")
         with self.assertRaises(DuplicateVocabulary):
-            await self.store.update(other["id"], {"term": "look forward to"})
+            await self.store.update(other["id"], {"term": f"{self.marker} look forward to"})
         await self.store.archive(first["id"])
         await self.add("look forward to", "phrasal_verb")  # archived terms can be added again
+
+    async def test_details_filters_and_synonym_search(self):
+        synonyms = [{"term": f"{self.marker}major", "note": "common"}]
+        item = await self.add("significant", category="alternatives", cefr_level="B2", synonyms=synonyms)
+        self.assertEqual((item["category"], item["cefr_level"], item["synonyms"]), ("alternatives", "B2", synonyms))
+        await self.add("hectic", category="daily_life", cefr_level="B2")
+        self.assertEqual((await self.mine(category="alternatives"))["total"], 1)
+        self.assertEqual((await self.mine(cefr_level="C1"))["total"], 0)
+        found = await self.store.list(search=f"{self.marker}MAJOR")
+        self.assertEqual([entry["id"] for entry in found["items"]], [item["id"]])
+        renamed = await self.store.update(item["id"], {"term": f"{self.marker}major"})
+        self.assertEqual(renamed["synonyms"], [])  # an item is not its own synonym
+
+    async def test_import_skips_stored_and_archived_terms(self):
+        kept = await self.add("bargain")
+        archived = await self.add("rip-off")
+        await self.store.archive(archived["id"])
+        entries = [{"term": f"{self.marker} {term}", "item_type": "word", "definition": term, "category": "money",
+                    "synonyms": []} for term in ("BARGAIN", "rip-off", "refund")]
+        self.assertEqual(await self.store.import_missing(entries), 1)
+        self.assertEqual(await self.store.import_missing(entries), 0)
+        terms = sorted(entry["term"] for entry in (await self.mine())["items"])
+        self.assertEqual(terms, sorted([kept["term"], f"{self.marker} refund"]))

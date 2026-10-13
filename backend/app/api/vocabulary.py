@@ -5,26 +5,21 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, model_validator
 
+from app.domain.vocabulary import (
+    Category, CefrLevel, Definition, Example, ItemType, PartOfSpeech, Synonym, Term, VocabularyEntry,
+    synonym_problem,
+)
 from app.services.vocabulary import DuplicateVocabulary, VocabularyError, VocabularyNotFound, VocabularyStore
 from app.services.vocabulary_definer import DefinitionError, VocabularyDefiner, VocabularyDraft
 
 router = APIRouter(prefix="/api/vocabulary", tags=["vocabulary"])
 
-ItemType = Literal["word", "phrasal_verb", "phrase", "idiom"]
-Term = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
-Definition = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
-Example = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
-PartOfSpeech = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, max_length=32)]
 
+class VocabularyCreate(VocabularyEntry):
+    model_config = ConfigDict(extra="ignore")
 
-class VocabularyCreate(BaseModel):
-    term: Term
-    item_type: ItemType
-    part_of_speech: PartOfSpeech | None = None
-    definition: Definition
-    example_sentence: Example | None = None
     is_active: bool = False
 
 
@@ -34,14 +29,19 @@ class VocabularyUpdate(BaseModel):
     part_of_speech: PartOfSpeech | None = None
     definition: Definition | None = None
     example_sentence: Example | None = None
+    category: Category | None = None
+    cefr_level: CefrLevel | None = None
+    synonyms: list[Synonym] | None = None
     is_active: bool | None = None
 
     @model_validator(mode="after")
     def required_fields_stay_set(self):
         # Optional text can be cleared with null; required fields can only be replaced.
-        for field in ("term", "item_type", "definition", "is_active"):
+        for field in ("term", "item_type", "definition", "synonyms", "is_active"):
             if field in self.model_fields_set and getattr(self, field) is None:
                 raise ValueError(f"{field} cannot be empty.")
+        if self.synonyms is not None and (problem := synonym_problem(self.term, self.synonyms)):
+            raise ValueError(problem)
         return self
 
 
@@ -52,6 +52,9 @@ class VocabularyItemResponse(BaseModel):
     part_of_speech: str | None
     definition: str
     example_sentence: str | None
+    category: Category | None
+    cefr_level: CefrLevel | None
+    synonyms: list[Synonym]
     is_active: bool
     created_at: datetime
     updated_at: datetime
@@ -92,14 +95,16 @@ async def list_vocabulary(
     request: Request,
     status: Literal["all", "active", "default"] = "all",
     item_type: ItemType | None = None,
+    category: Category | None = None,
+    cefr_level: CefrLevel | None = None,
     search: Annotated[str | None, Query(max_length=120)] = None,
     sort: Literal["newest", "oldest", "term"] = "newest",
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> VocabularyPage:
     try:
-        page = await _store(request).list(status=status, item_type=item_type, search=search,
-                                          sort=sort, limit=limit, offset=offset)
+        page = await _store(request).list(status=status, item_type=item_type, category=category,
+                                          cefr_level=cefr_level, search=search, sort=sort, limit=limit, offset=offset)
     except VocabularyError as error:
         raise _http_error(error) from error
     return VocabularyPage(**page)
@@ -136,7 +141,11 @@ async def get_vocabulary(item_id: UUID, request: Request) -> VocabularyItemRespo
 @router.patch("/{item_id}", response_model=VocabularyItemResponse)
 async def update_vocabulary(item_id: UUID, payload: VocabularyUpdate, request: Request) -> VocabularyItemResponse:
     try:
-        item = await _store(request).update(item_id, _clean(payload.model_dump(exclude_unset=True)))
+        changes = payload.model_dump(exclude_unset=True)
+        if payload.synonyms is not None:
+            # exclude_unset also drops unset nested fields; stored synonyms always carry a note key.
+            changes["synonyms"] = [synonym.model_dump() for synonym in payload.synonyms]
+        item = await _store(request).update(item_id, _clean(changes))
     except VocabularyError as error:
         raise _http_error(error) from error
     return VocabularyItemResponse(**item)

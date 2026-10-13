@@ -1,31 +1,44 @@
-import { SoundOutlined } from '@ant-design/icons'
-import { Button, Card, Flex, Modal, Tag, Tooltip, Typography, theme } from 'antd'
-import { useState } from 'react'
-import { lessonPreview } from '../../features/sessions/lessonPreview'
+import { PlusOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Empty, Flex, Skeleton, Typography, theme } from 'antd'
+import { Link } from 'react-router'
+import { paths } from '../../app/paths'
+import { typeLabel } from '../../features/vocabulary/presentation'
+import { useActiveVocabulary } from '../../features/vocabulary/useActiveVocabulary'
 import PerformancePanel from './PerformancePanel'
 
-export default function LessonPanels({ performance, cadence, messages }) {
+function ActiveVocabulary({ styles }) {
   const { token } = theme.useToken()
-  const [detail, setDetail] = useState(null)
+  const { items, total, loading, error } = useActiveVocabulary()
+  const viewAll = <Link to={`${paths.vocabulary}?status=active`} style={{ fontSize: token.fontSizeSM }}>{total > items.length ? `View all ${total}` : 'Manage'}</Link>
+
+  return <Card title="Key Vocabulary" extra={!loading && !error && items.length > 0 && viewAll} styles={styles}>
+    {loading
+      ? <Skeleton active title={false} paragraph={{ rows: 3 }} />
+      : error
+        ? <Alert type="warning" showIcon title={error} />
+        : !items.length
+          ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} styles={{ image: { height: token.controlHeightLG } }}
+            description={<Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Choose words to practice and Mira will use them in your conversations.</Typography.Text>}>
+            <Link to={paths.vocabulary}><Button size="small" icon={<PlusOutlined />}>Add vocabulary</Button></Link>
+          </Empty>
+          : <Flex vertical gap={token.marginSM} role="list" aria-label="Vocabulary you are practicing">
+            {items.map(item => <Flex vertical key={item.id} role="listitem" className="vocabulary-row">
+              <Flex align="baseline" gap="small" wrap>
+                <Typography.Text strong>{item.term}</Typography.Text>
+                <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{item.part_of_speech || typeLabel(item.item_type).toLowerCase()}</Typography.Text>
+              </Flex>
+              <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{item.definition}</Typography.Text>
+            </Flex>)}
+          </Flex>}
+  </Card>
+}
+
+export default function LessonPanels({ performance, messages }) {
+  const { token } = theme.useToken()
   const panelStyle = { header: { borderBottom: 0, minHeight: token.controlHeightLG }, title: { whiteSpace: 'normal', overflowWrap: 'anywhere' }, body: { paddingTop: 0, paddingBottom: token.paddingSM } }
 
   return <Flex vertical gap={token.marginSM} className="lesson-panels">
-    <PerformancePanel performance={performance} cadence={cadence} messages={messages} styles={panelStyle} />
-    <Card title="Key Vocabulary" extra={<Button type="link" size="small" onClick={() => setDetail('Key vocabulary')}>View all</Button>} styles={panelStyle}>
-      <Flex vertical gap="small">
-        {lessonPreview.vocabulary.map(item => <Flex key={item.word} gap="small" align="center" className="vocabulary-row">
-          <Tooltip title="Vocabulary audio is not connected yet"><Button type="text" shape="circle" size="small" icon={<SoundOutlined />} aria-label={`Vocabulary audio for ${item.word} unavailable`} disabled style={{ color: token.colorPrimary, background: token.colorPrimaryBg }} /></Tooltip>
-          <Typography.Text strong className="vocabulary-word">{item.word}</Typography.Text>
-          <Typography.Text type="secondary" className="vocabulary-type">{item.type}</Typography.Text>
-          <Typography.Text type="secondary" className="vocabulary-definition">{item.meaning}</Typography.Text>
-        </Flex>)}
-      </Flex>
-    </Card>
-    <Modal title={detail} open={Boolean(detail)} onCancel={() => setDetail(null)} footer={<Button onClick={() => setDetail(null)}>Close</Button>}>
-      <Tag>Preview content</Tag>
-      <Typography.Paragraph>These lesson details are sample sidebar data until lesson progress is connected to the backend.</Typography.Paragraph>
-      <Typography.Title level={4}>{lessonPreview.title}</Typography.Title>
-      {lessonPreview.vocabulary.map(item => <Typography.Paragraph key={item.word}><Typography.Text strong>{item.word}</Typography.Text> — {item.meaning}</Typography.Paragraph>)}
-    </Modal>
+    <PerformancePanel performance={performance} messages={messages} styles={panelStyle} />
+    <ActiveVocabulary styles={panelStyle} />
   </Flex>
 }

@@ -131,7 +131,8 @@ body {
 }
 
 .overview-page.dashboard-page,
-.overview-page.sessions-page {
+.overview-page.sessions-page,
+.overview-page.vocabulary-page {
   width: 100%;
   max-width: none;
   padding: var(--space);
@@ -168,6 +169,17 @@ body {
   cursor: pointer;
 }
 
+.vocabulary-row-editable {
+  cursor: pointer;
+}
+
+.vocabulary-term,
+.vocabulary-meaning {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vocabulary-row-editable:focus-visible,
 .session-row-resumable:focus-visible {
   outline: 2px solid var(--ant-color-primary);
   outline-offset: -2px;
@@ -191,6 +203,14 @@ body {
 
 .sessions-status-filter {
   width: 160px;
+}
+
+.vocabulary-category-filter {
+  width: 200px;
+}
+
+.vocabulary-level-filter {
+  width: 130px;
 }
 
 .sessions-date-filter {
@@ -378,17 +398,9 @@ body {
   min-width: 0;
 }
 
-.vocabulary-word {
-  flex: 0 0 86px;
-}
-
-.vocabulary-type {
-  flex: 0 0 40px;
-}
-
-.vocabulary-definition {
+.vocabulary-row {
   min-width: 0;
-  flex: 1;
+  overflow-wrap: anywhere;
 }
 
 .voice-waveform-controls {
@@ -451,10 +463,6 @@ body {
 
   .lesson-navigation,
   .target-phrase-example,
-  .vocabulary-type {
-    display: none;
-  }
-
   .target-phrase-name {
     flex: 1;
   }
@@ -501,12 +509,15 @@ body {
   }
 
   .overview-page.dashboard-page,
-  .overview-page.sessions-page {
+  .overview-page.sessions-page,
+  .overview-page.vocabulary-page {
     padding: var(--space-sm);
   }
 
   .sessions-status-filter,
   .sessions-date-filter,
+  .vocabulary-category-filter,
+  .vocabulary-level-filter,
   .sessions-search {
     width: 100%;
     flex-basis: auto;

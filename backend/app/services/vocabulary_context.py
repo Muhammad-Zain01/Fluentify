@@ -10,8 +10,13 @@ from app.observability import log_event
 from app.services.vocabulary import VocabularyStore
 
 
+def _line(item: dict) -> str:
+    similar = ", ".join(synonym["term"] for synonym in item.get("synonyms") or [])
+    return f"- {item['term']}{f' (similar: {similar})' if similar else ''}: {item['definition']}"
+
+
 def tutor_instruction(items: list[dict]) -> str:
-    lines = "\n".join(f"- {item['term']}: {item['definition']}" for item in items)
+    lines = "\n".join(_line(item) for item in items)
     return (
         "The learner is actively practicing this vocabulary:\n"
         f"{lines}\n\n"

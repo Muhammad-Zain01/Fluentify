@@ -9,11 +9,11 @@ import { semanticTone, shellDimensions } from '../theme/designSystem'
 const primaryItems = [
   { key: paths.dashboard, icon: <HomeOutlined />, label: <Link to={paths.dashboard}>Dashboard</Link> },
   { key: paths.sessions, icon: <AudioOutlined />, label: <Link to={paths.sessions}>Sessions</Link> },
+  { key: paths.vocabulary, icon: <SnippetsOutlined />, label: <Link to={paths.vocabulary}>Vocabulary</Link> },
 ]
 
 const upcomingItems = [
   { key: 'lessons', icon: <BookOutlined />, label: 'Lessons', title: 'Lessons — coming soon', disabled: true },
-  { key: 'vocabulary', icon: <SnippetsOutlined />, label: 'Vocabulary', title: 'Vocabulary — coming soon', disabled: true },
 ]
 
 const settingsItems = [

@@ -8,14 +8,18 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from asyncpg import PostgresError
-from sqlalchemy import func, or_, select
+from sqlalchemy import Text, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.domain.vocabulary import normalize_term
 from app.lib.logger import app_logger
 from app.models import VocabularyItem
 
-EDITABLE_FIELDS = ("term", "item_type", "part_of_speech", "definition", "example_sentence", "is_active")
+EDITABLE_FIELDS = (
+    "term", "item_type", "part_of_speech", "definition", "example_sentence",
+    "category", "cefr_level", "synonyms", "is_active",
+)
 SORTS = {
     "newest": (VocabularyItem.created_at.desc(), VocabularyItem.id),
     "oldest": (VocabularyItem.created_at.asc(), VocabularyItem.id),
@@ -33,11 +37,6 @@ class VocabularyNotFound(VocabularyError):
 
 class DuplicateVocabulary(VocabularyError):
     pass
-
-
-def normalize_term(term: str) -> str:
-    """Comparison form used for duplicate detection; the original casing is kept in `term`."""
-    return " ".join(term.split()).lower()
 
 
 def _escape_like(value: str) -> str:
@@ -72,23 +71,48 @@ class VocabularyStore:
             await session.refresh(item)
             return record(item)
 
-    async def list(self, *, status: str | None = None, item_type: str | None = None, search: str | None = None,
+    async def list(self, *, status: str | None = None, item_type: str | None = None, category: str | None = None,
+                   cefr_level: str | None = None, search: str | None = None,
                    sort: str = "newest", limit: int = 50, offset: int = 0) -> dict:
         conditions = [VocabularyItem.archived_at.is_(None)]
         if status in ("active", "default"):
             conditions.append(VocabularyItem.is_active.is_(status == "active"))
         if item_type:
             conditions.append(VocabularyItem.item_type == item_type)
+        if category:
+            conditions.append(VocabularyItem.category == category)
+        if cefr_level:
+            conditions.append(VocabularyItem.cefr_level == cefr_level)
         if search and search.strip():
             pattern = f"%{_escape_like(normalize_term(search))}%"
             conditions.append(or_(VocabularyItem.normalized_term.like(pattern, escape="\\"),
-                                  VocabularyItem.definition.ilike(pattern, escape="\\")))
+                                  VocabularyItem.definition.ilike(pattern, escape="\\"),
+                                  cast(VocabularyItem.synonyms, Text).ilike(pattern, escape="\\")))
         async with self._transaction("list") as session:
             total = await session.scalar(select(func.count(VocabularyItem.id)).where(*conditions))
             items = (await session.scalars(
                 select(VocabularyItem).where(*conditions).order_by(*SORTS[sort]).limit(limit).offset(offset)
             )).all()
             return {"items": [record(item) for item in items], "total": total or 0}
+
+    async def import_missing(self, entries: list[dict]) -> int:
+        """Add entries whose term and type are not stored yet; returns how many were added.
+
+        Archived items count as stored, so seeding never brings back something the learner removed.
+        """
+        async with self._transaction("import") as session:
+            stored = set((await session.execute(
+                select(VocabularyItem.normalized_term, VocabularyItem.item_type)
+            )).tuples())
+            added = 0
+            for entry in entries:
+                key = (normalize_term(entry["term"]), entry["item_type"])
+                if key in stored:
+                    continue
+                stored.add(key)
+                session.add(VocabularyItem(**entry, normalized_term=key[0]))
+                added += 1
+            return added
 
     async def get(self, item_id: UUID) -> dict:
         async with self._transaction("get") as session:
@@ -102,6 +126,9 @@ class VocabularyStore:
                     setattr(item, field, value)
             if "term" in changes:
                 item.normalized_term = normalize_term(item.term)
+                # A renamed item cannot list its new term as its own synonym.
+                item.synonyms = [synonym for synonym in item.synonyms
+                                 if normalize_term(synonym["term"]) != item.normalized_term]
             await session.flush()
             await session.refresh(item)
             return record(item)
@@ -133,6 +160,8 @@ class VocabularyStore:
 def record(item: VocabularyItem) -> dict:
     return {
         "id": item.id, "term": item.term, "item_type": item.item_type, "part_of_speech": item.part_of_speech,
-        "definition": item.definition, "example_sentence": item.example_sentence, "is_active": item.is_active,
+        "definition": item.definition, "example_sentence": item.example_sentence,
+        "category": item.category, "cefr_level": item.cefr_level, "synonyms": item.synonyms or [],
+        "is_active": item.is_active,
         "created_at": item.created_at, "updated_at": item.updated_at,
     }

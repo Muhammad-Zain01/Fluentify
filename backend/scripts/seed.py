@@ -1,0 +1,72 @@
+"""Load starter data from backend/seeds/ into the database.
+
+Run from backend/ after `alembic upgrade head`:
+
+    .venv/bin/python scripts/seed.py                    # every seed
+    .venv/bin/python scripts/seed.py vocabulary         # one seed
+    .venv/bin/python scripts/seed.py --dry-run          # validate files and show counts only
+
+Seeding is safe to repeat: existing items are skipped, and so are items the
+learner archived. To add a new kind of seed data, add a folder under seeds/
+and register a function in SEEDERS.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from collections import Counter
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BACKEND_DIR))
+
+from app.services.seed_data import SeedError, load_vocabulary_seed  # noqa: E402
+
+
+async def seed_vocabulary(dry_run: bool) -> None:
+    entries = load_vocabulary_seed()
+    by_category = Counter(entry["category"] for entry in entries)
+    for category, count in sorted(by_category.items()):
+        print(f"  {category:<14} {count}")
+    if dry_run:
+        print(f"vocabulary: {len(entries)} valid items (dry run, nothing written)")
+        return
+    # Imported here so --dry-run works without a database configuration.
+    from app.lib.database import engine, session_factory
+    from app.services.vocabulary import VocabularyError, VocabularyStore
+
+    try:
+        added = await VocabularyStore(session_factory).import_missing(entries)
+    except VocabularyError as error:
+        raise SeedError(f"vocabulary: {error} Is PostgreSQL running and migrated?") from None
+    finally:
+        await engine.dispose()
+    print(f"vocabulary: added {added}, skipped {len(entries) - added} already in your list")
+
+
+SEEDERS: dict[str, Callable[[bool], Awaitable[None]]] = {
+    "vocabulary": seed_vocabulary,
+}
+
+
+async def main(names: list[str], dry_run: bool) -> None:
+    for name in names:
+        print(f"Seeding {name}…")
+        await SEEDERS[name](dry_run)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Load starter data from backend/seeds/.")
+    parser.add_argument("seeds", nargs="*", metavar="seed",
+                        help=f"seeds to load: {', '.join(SEEDERS)} (default: all)")
+    parser.add_argument("--dry-run", action="store_true", help="validate the files without writing")
+    args = parser.parse_args()
+    if unknown := [name for name in args.seeds if name not in SEEDERS]:
+        parser.error(f"unknown seed: {', '.join(unknown)} (choose from {', '.join(SEEDERS)})")
+    try:
+        asyncio.run(main(args.seeds or list(SEEDERS), args.dry_run))
+    except SeedError as error:
+        sys.exit(f"Seed failed: {error}")

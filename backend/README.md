@@ -188,6 +188,24 @@ failures keep the previous snapshot and are logged as `performance.failed`.
   `better`, `why`; each quote is verified against the learner's own words),
   `summary`, `evaluated_through` (last message sequence number) and `created_at`.
 
+## Vocabulary and seed data
+
+`/api/vocabulary` stores the learner's words, phrasal verbs, phrases and idioms
+in `vocabulary_items`. Besides the definition and example, each item can have a
+`category` (a slug from `app/domain/vocabulary.py`), a `cefr_level` (A1–C2) and
+up to three `synonyms` stored as JSONB `[{"term", "note"}]`. Synonyms are for
+recognition only; they are not separate items, but search matches them. The
+list endpoint filters by `status`, `item_type`, `category` and `cefr_level`.
+`POST /api/vocabulary/define` drafts all of these fields with the LLM.
+
+Starter vocabulary (~700 B2–C1 items) lives in `seeds/vocabulary/`. Load it
+when you want it; see `seeds/README.md` for the file format and how the words
+were chosen:
+
+```sh
+.venv/bin/python scripts/seed.py vocabulary
+```
+
 ## Latency logging
 
 Voice events use the shared `AppLogger` through `app.lib.logger`; the
