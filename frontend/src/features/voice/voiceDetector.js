@@ -17,7 +17,7 @@ export async function createVoiceDetector({ stream, audioContext, ...callbacks }
     getStream: async () => stream,
     positiveSpeechThreshold: 0.5,
     negativeSpeechThreshold: 0.35,
-    redemptionMs: 1200,
+    redemptionMs: 800,
     preSpeechPadMs: 300,
     minSpeechMs: 400,
     submitUserSpeechOnPause: false,

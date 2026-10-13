@@ -40,7 +40,7 @@ export default function SessionsPage() {
     <PageHeader title="Sessions" description="Your conversations, ready to pick up again." />
     <SessionMetrics summary={summarizeSessions(sessions, new Date(asOf))} />
     <SessionsTable sessions={visible} filtered={filtered} toolbar={<>
-      <Input className="data-table-search" size={mobile ? 'large' : 'middle'} prefix={<SearchOutlined />} placeholder="Search by title or ID…" aria-label="Search saved sessions" allowClear value={query} onChange={event => updateSearch(event.target.value)} />
+      <Input className="data-table-search" size="large" prefix={<SearchOutlined />} placeholder="Search by title or ID…" aria-label="Search saved sessions" allowClear value={query} onChange={event => updateSearch(event.target.value)} />
       <Select size={mobile ? 'large' : 'middle'} aria-label="Filter by status" value={status} onChange={setStatus} className="sessions-status-filter" options={[{ label: 'All statuses', value: 'all' }, { label: 'In progress', value: 'active' }, { label: 'Completed', value: 'completed' }]} />
       <DatePicker.RangePicker size={mobile ? 'large' : 'middle'} aria-label="Filter by creation date" value={dates} onChange={setDates} className="sessions-date-filter" />
       {filtered && <Button onClick={clearFilters}>Clear filters</Button>}

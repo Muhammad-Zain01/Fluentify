@@ -6,7 +6,8 @@ import { API_URL } from '../../lib/apiClient'
 
 const WS_URL = `${API_URL.replace(/^http/, 'ws')}/api/voice/ws`
 const ECHO_TAIL_MS = 500
-const SILENCE_CONFIRMATION_MS = 2000
+// Time to think before a finished turn is sent; Enter or Send now skips it.
+const SILENCE_CONFIRMATION_MS = 5000
 const MAX_SPEECH_SAMPLES = 16000 * 120
 
 export default function useVoiceChat(notify, databaseSessionId) {
@@ -15,7 +16,6 @@ export default function useVoiceChat(notify, databaseSessionId) {
   const [status, setStatus] = useState('ready')
   const [recording, setRecording] = useState(false)
   const [error, setError] = useState('')
-  const [sessionLost, setSessionLost] = useState(false)
   const [sessionPerformance, setSessionPerformance] = useState(null)
   const [playingId, setPlayingId] = useState(null)
   const socketRef = useRef(null)
@@ -47,6 +47,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
   const mutedRef = useRef(false)
   const [voiceStarting, setVoiceStarting] = useState(false)
   const [silenceCountdown, setSilenceCountdown] = useState(0)
+  const [silencePaused, setSilencePaused] = useState(false)
+  const silencePausedRef = useRef(false)
   const [muted, setMuted] = useState(false)
   const [performanceCadence, setPerformanceCadence] = useState(null)
   const startingRef = useRef(false)
@@ -156,7 +158,31 @@ export default function useVoiceChat(notify, databaseSessionId) {
     clearInterval(silenceTickerRef.current)
     silenceTimerRef.current = null
     silenceTickerRef.current = null
+    silencePausedRef.current = false
+    setSilencePaused(false)
     setSilenceCountdown(0)
+  }
+
+  // Holds the heard speech without sending it; speaking again or Resume restarts the countdown.
+  function pausePendingSpeech() {
+    if (!pendingSpeechRef.current || !silenceTimerRef.current) return
+    clearTimeout(silenceTimerRef.current)
+    clearInterval(silenceTickerRef.current)
+    silenceTimerRef.current = null
+    silenceTickerRef.current = null
+    silencePausedRef.current = true
+    setSilencePaused(true)
+    setStatus('paused')
+  }
+
+  function resumePendingSpeech() {
+    if (silencePausedRef.current) startSilenceConfirmation()
+  }
+
+  function sendPendingSpeechNow() {
+    const pending = pendingSpeechRef.current
+    clearSilenceConfirmation()
+    if (pending) void sendPendingSpeech(pending)
   }
 
   function clearSilenceConfirmation() {
@@ -244,7 +270,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
       emit('capture.start', { capture_id: captureId, mode: 'batch', mime_type: 'audio/wav' })
       socket.send(encodeRecording(captureId, data))
       submittingSpeechRef.current = false
-      await setInputMuted(true)
+      // The microphone stays open: the learner can still interrupt before playback, and the
+      // playback gate ignores Mira's own audio, so nobody has to unmute after each reply.
     } catch (sendError) {
       submittingSpeechRef.current = false
       if (isCurrent()) fail(sendError.message || 'Your speech could not be sent. Please try again.')
@@ -415,7 +442,6 @@ export default function useVoiceChat(notify, databaseSessionId) {
             }
             setSessionPerformance(payload.performance ?? null)
             setPerformanceCadence(payload.performance_cadence ?? null)
-            setSessionLost(false)
             setConnection('connected')
             resolve(socket)
             return
@@ -432,7 +458,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
       socket.onerror = () => { failure ||= 'Could not connect to the voice API. Check that the backend is running on port 8000.' }
       socket.onclose = () => {
         clearTimeout(timeout)
-        const message = failure || 'The voice API disconnected. Reconnect to continue.'
+        const message = failure || 'The voice API disconnected.'
         reject(new Error(message))
         if (socketRef.current !== socket) return
         socketRef.current = null
@@ -441,9 +467,9 @@ export default function useVoiceChat(notify, databaseSessionId) {
         cancelVoice()
         setConnection('disconnected')
         // A close without a recorded failure is the server ending the session
-        // (for example after inactivity); show a reconnect prompt, not an error.
-        if (failure) fail(failure)
-        else { fail(''); setSessionLost(true) }
+        // (for example after inactivity). The next microphone or text action
+        // reconnects through the normal connect path.
+        fail(failure)
       }
     })
     connectingRef.current = promise
@@ -538,7 +564,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
         stream, audioContext: contextRef.current,
         onSpeechStart: () => {
           if (current() && !echoBlockedRef.current && !mutedRef.current && !submittingSpeechRef.current) {
-            stopSilenceConfirmation()
+            // A pause holds until speech is confirmed real, so background noise cannot end it.
+            if (!silencePausedRef.current) stopSilenceConfirmation()
             candidateSpeech = true
             speechSamples = 0
           }
@@ -554,8 +581,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
         onVADMisfire: () => {
           candidateSpeech = false
           if (!current() || echoBlockedRef.current || mutedRef.current || submittingSpeechRef.current) return
-          // A rejected noise segment must not discard an earlier real segment.
-          if (pendingSpeechRef.current) startSilenceConfirmation()
+          // A rejected noise segment must not discard an earlier real segment, or end a pause.
+          if (pendingSpeechRef.current && !silencePausedRef.current) startSilenceConfirmation()
         },
         onFrameProcessed: (_probabilities, frame) => {
           if (!current() || echoBlockedRef.current || mutedRef.current || !candidateSpeech) return
@@ -649,14 +676,9 @@ export default function useVoiceChat(notify, databaseSessionId) {
     busyRef.current = false
     setMessages([])
     setError('')
-    setSessionLost(false)
     setSessionPerformance(null)
     setConnection('disconnected')
     setStatus('ready')
-  }
-
-  function reconnect() {
-    void connect().catch(() => {})
   }
 
   function reset() {
@@ -673,8 +695,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [databaseSessionId])
 
-  return { messages, connection, status, recording, voiceStarting, error, sessionLost, performance: sessionPerformance, performanceCadence, playingId,
-    silenceCountdown, silenceProgress: Math.max(0, Math.min(100, ((SILENCE_CONFIRMATION_MS - silenceCountdown) / SILENCE_CONFIRMATION_MS) * 100)),
-    muted, sendText, startConversation, stopConversation, toggleMute, cancelPendingSpeech, replay, reset, reconnect,
+  return { messages, connection, status, recording, voiceStarting, error, performance: sessionPerformance, performanceCadence, playingId,
+    silenceCountdown, silencePaused, silenceProgress: silenceCountdown > 0 ? Math.max(0, Math.min(100, ((SILENCE_CONFIRMATION_MS - silenceCountdown) / SILENCE_CONFIRMATION_MS) * 100)) : 0,
+    muted, sendText, startConversation, stopConversation, toggleMute, cancelPendingSpeech, pausePendingSpeech, resumePendingSpeech, sendPendingSpeechNow, replay, reset,
     busy: busyRef.current }
 }

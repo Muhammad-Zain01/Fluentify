@@ -1,65 +1,44 @@
-import { DeleteOutlined, EditOutlined, MoreOutlined, PauseCircleOutlined, PlayCircleOutlined } from '@ant-design/icons'
-import { Button, Dropdown, Flex, Switch, Tag, Tooltip, Typography, theme } from 'antd'
+import { DeleteOutlined, EditOutlined, EllipsisOutlined, PauseCircleOutlined, PlayCircleOutlined } from '@ant-design/icons'
+import { Button, Dropdown, Flex, Grid, Switch, Tag, Tooltip, Typography, theme } from 'antd'
 import DataTable from '../data/DataTable'
 import PronounceButton from './PronounceButton'
-import { categoryLabel, highlightParts, PAGE_SIZE, typeTag } from '../../features/vocabulary/presentation'
-import Caption from '../Caption'
-
-const numeric = { fontVariantNumeric: 'tabular-nums' }
-
-function formatAdded(value) {
-  return new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-}
+import { highlightParts, PAGE_SIZE, typeTag } from '../../features/vocabulary/presentation'
 
 function Example({ text, term }) {
   const { token } = theme.useToken()
   if (!text) return <Typography.Text type="secondary">—</Typography.Text>
-  return <Typography.Text type="secondary" className="vocabulary-example">
+  return <Typography.Text className="vocabulary-example">
     {highlightParts(text, term).map((part, index) => part.match
       ? <Typography.Text key={index} strong style={{ color: token.colorPrimary }}>{part.text}</Typography.Text>
       : <span key={index}>{part.text}</span>)}
   </Typography.Text>
 }
 
-function Synonyms({ synonyms }) {
-  const { token } = theme.useToken()
-  if (!synonyms?.length) return null
-  return <Flex wrap gap={token.marginXXS} align="center" aria-label="Similar words" data-row-click="ignore">
-    {synonyms.map(synonym => <Tooltip key={synonym.term} title={synonym.note}>
-      <Tag tabIndex={synonym.note ? 0 : undefined} aria-label={synonym.note ? `${synonym.term}: ${synonym.note}` : synonym.term}>
-        {synonym.term}
-      </Tag>
-    </Tooltip>)}
-  </Flex>
-}
-
 export default function VocabularyTable({
   page, filters, toolbar, pending, filtered, selection, onSort, onPage, onEdit, onToggle, onArchive, onAdd,
 }) {
   const { token } = theme.useToken()
+  // Pinned columns only leave enough room to scroll from tablet width up.
+  const pin = Grid.useBreakpoint().md ? true : undefined
+  // Pill-shaped tags, as in the vocabulary reference.
+  const pill = { borderRadius: token.controlHeight, paddingInline: token.paddingSM }
   const columns = [
     {
-      title: 'Word or phrase', key: 'term', sortKey: 'term', width: 200, fixed: 'left',
-      render: (_, item) => <Flex vertical gap={token.marginXXS} className="vocabulary-term">
-        <Flex align="center" gap={token.marginXXS}>
-          <Typography.Text strong>{item.term}</Typography.Text>
-          <PronounceButton term={item.term} />
-        </Flex>
-        {item.category && <Caption>{categoryLabel(item.category)}</Caption>}
+      title: 'Word / Phrase', key: 'term', sortKey: 'term', width: 200, fixed: pin && 'left',
+      render: (_, item) => <Flex align="center" justify="space-between" gap={token.marginXS} className="vocabulary-term">
+        <Typography.Text strong>{item.term}</Typography.Text>
+        <PronounceButton term={item.term} />
       </Flex>,
     },
     {
-      title: 'Meaning', key: 'definition',
-      render: (_, item) => <Flex vertical gap={token.marginXS} className="vocabulary-meaning">
-        <Typography.Text>{item.definition}</Typography.Text>
-        <Synonyms synonyms={item.synonyms} />
-      </Flex>,
+      title: 'Meaning', key: 'definition', width: 230,
+      render: (_, item) => <Typography.Text className="vocabulary-meaning">{item.definition}</Typography.Text>,
     },
     {
-      title: 'Type', key: 'type', width: 120,
+      title: 'Part of Speech', key: 'type', width: 128,
       render: (_, item) => {
         const tag = typeTag(item)
-        return <Tag color={tag.color}>{tag.label}</Tag>
+        return <Tag color={tag.color} style={pill}>{tag.label}</Tag>
       },
     },
     {
@@ -67,24 +46,20 @@ export default function VocabularyTable({
       render: (_, item) => <Example text={item.example_sentence} term={item.term} />,
     },
     {
-      title: 'Level', key: 'cefr_level', sortKey: 'cefr_level', width: 88,
+      title: 'Level', key: 'cefr_level', sortKey: 'cefr_level', width: 84,
       render: (_, item) => item.cefr_level
-        ? <Tag color="processing" aria-label={`Level ${item.cefr_level}`}>{item.cefr_level}</Tag>
+        ? <Tag color="processing" style={pill} aria-label={`Level ${item.cefr_level}`}>{item.cefr_level}</Tag>
         : <Typography.Text type="secondary">—</Typography.Text>,
     },
     {
-      title: 'Practice', key: 'active', width: 88, align: 'center',
+      title: 'Practice', key: 'active', width: 80, align: 'center',
       render: (_, item) => <Tooltip title={item.is_active ? 'Shown in your sessions' : 'Not practicing'}>
         <Switch size="small" checked={item.is_active} loading={pending.has(item.id)}
           onChange={checked => onToggle(item, checked)} aria-label={`Practice ${item.term} in sessions`} />
       </Tooltip>,
     },
     {
-      title: 'Added', key: 'created_at', sortKey: 'created_at', width: 124,
-      render: (_, item) => <Typography.Text type="secondary" style={numeric}>{formatAdded(item.created_at)}</Typography.Text>,
-    },
-    {
-      title: '', key: 'actions', width: 48, align: 'right', fixed: 'right',
+      title: '', key: 'actions', width: 56, align: 'center', fixed: pin && 'right',
       render: (_, item) => <Dropdown trigger={['click']} placement="bottomRight" menu={{
         items: [
           { key: 'edit', icon: <EditOutlined />, label: 'Edit' },
@@ -100,14 +75,14 @@ export default function VocabularyTable({
           if (key === 'archive') onArchive(item)
         },
       }}>
-        <Button type="text" size="small" icon={<MoreOutlined />} aria-label={`Actions for ${item.term}`} />
+        <Button type="text" size="small" icon={<EllipsisOutlined />} aria-label={`Actions for ${item.term}`} />
       </Dropdown>,
     },
   ]
 
   return <DataTable
-    title="Your vocabulary" countNoun={['item', 'items']} toolbar={toolbar}
-    columns={columns} dataSource={page.items} scrollX={1120}
+    countNoun={['word', 'words']} toolbar={toolbar}
+    columns={columns} dataSource={page.items} scrollX={1060}
     pagination={{ page: page.page, pageSize: page.page_size || PAGE_SIZE, total: page.total, onChange: onPage }}
     sort={{ field: filters.sort, order: filters.order }} onSortChange={onSort}
     selection={selection} onRowClick={onEdit} rowName={item => item.term} rowLabel={item => `Edit ${item.term}`}

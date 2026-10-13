@@ -1,10 +1,11 @@
-import { DeleteOutlined, PauseCircleOutlined, PlayCircleOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons'
-import { App, Button, Flex, Grid, Input, Segmented, Select, theme } from 'antd'
+import { DeleteOutlined, FilterOutlined, PauseCircleOutlined, PlayCircleOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons'
+import { App, Badge, Button, Flex, Grid, Input, Popover, Select, Typography, theme } from 'antd'
 import { useEffect, useState } from 'react'
 import { useLoaderData, useRevalidator, useSearchParams } from 'react-router'
+import FilterChips from '../components/data/FilterChips'
 import PageHeader from '../components/overview/PageHeader'
 import VocabularyFormModal from '../components/vocabulary/VocabularyFormModal'
-import { VocabularyCharts, VocabularyMetrics } from '../components/vocabulary/VocabularyInsights'
+import { VocabularyMetrics } from '../components/vocabulary/VocabularyInsights'
 import VocabularyTable from '../components/vocabulary/VocabularyTable'
 import { archiveVocabulary, bulkVocabulary, updateVocabulary } from '../features/vocabulary/api'
 import { CATEGORIES, CEFR_LEVELS } from '../features/vocabulary/presentation'
@@ -16,6 +17,16 @@ const TYPE_CHIPS = [
   { value: 'phrasal_verb', label: 'Phrasal verbs' },
   { value: 'phrase', label: 'Phrases' },
   { value: 'idiom', label: 'Idioms' },
+]
+
+// One select for sorting; the column headers sort the same way.
+const SORT_OPTIONS = [
+  { value: 'created_at:desc', label: 'Newest first' },
+  { value: 'created_at:asc', label: 'Oldest first' },
+  { value: 'term:asc', label: 'A–Z' },
+  { value: 'term:desc', label: 'Z–A' },
+  { value: 'cefr_level:desc', label: 'Hardest first' },
+  { value: 'cefr_level:asc', label: 'Easiest first' },
 ]
 
 const STATUS_OPTIONS = [
@@ -44,6 +55,7 @@ export default function VocabularyPage() {
   const [editor, setEditor] = useState({ open: false, item: null })
   const [query, setQuery] = useState(filters.search)
   const filtered = filters.status !== 'all' || Boolean(filters.type || filters.category || filters.level || filters.search)
+  const moreFilters = (filters.status !== 'all') + Boolean(filters.category) + Boolean(filters.level)
   const size = mobile ? 'large' : 'middle'
 
   useEffect(() => { setItems(loaded.items) }, [loaded])
@@ -154,19 +166,36 @@ export default function VocabularyPage() {
 
   const openAdd = () => setEditor({ open: true, item: null })
 
+  const filterPanel = <Flex vertical gap={token.marginSM} style={{ width: 240 }}>
+    <Flex vertical gap={token.marginXXS}>
+      <Typography.Text>Category</Typography.Text>
+      <Select aria-label="Filter by category" value={filters.category} placeholder="All categories" allowClear onChange={value => setParams({ category: value })} options={CATEGORIES} />
+    </Flex>
+    <Flex vertical gap={token.marginXXS}>
+      <Typography.Text>Level</Typography.Text>
+      <Select aria-label="Filter by level" value={filters.level} placeholder="All levels" allowClear onChange={value => setParams({ level: value })} options={CEFR_LEVELS.map(value => ({ value, label: value }))} />
+    </Flex>
+    <Flex vertical gap={token.marginXXS}>
+      <Typography.Text>Practice</Typography.Text>
+      <Select aria-label="Filter by practice status" value={filters.status} onChange={value => setParams({ status: value })} options={STATUS_OPTIONS} />
+    </Flex>
+    {filtered && <Button onClick={clearFilters}>Clear all filters</Button>}
+  </Flex>
+
   const toolbar = <>
-    <Input className="data-table-search" size={size} prefix={<SearchOutlined />} placeholder="Search words or meanings…" aria-label="Search vocabulary"
+    <Input className="data-table-search" size="large" prefix={<SearchOutlined />} placeholder="Search words or phrases…" aria-label="Search vocabulary"
       allowClear value={query} maxLength={120} onChange={event => setQuery(event.target.value)} />
-    <div className="data-table-chips">
-      <Segmented size={size} aria-label="Filter by type" value={filters.type || 'all'} onChange={value => setParams({ type: value })} options={TYPE_CHIPS} />
-    </div>
-    <Select size={size} aria-label="Filter by category" value={filters.category} placeholder="All categories" allowClear onChange={value => setParams({ category: value })}
-      options={CATEGORIES} className="vocabulary-category-filter" popupMatchSelectWidth={false} />
-    <Select size={size} aria-label="Filter by level" value={filters.level} placeholder="All levels" allowClear onChange={value => setParams({ level: value })}
-      options={CEFR_LEVELS.map(value => ({ value, label: value }))} className="vocabulary-level-filter" />
-    <Select size={size} aria-label="Filter by practice status" value={filters.status} onChange={value => setParams({ status: value })}
-      options={STATUS_OPTIONS} className="vocabulary-status-filter" />
-    {filtered && <Button size={size} onClick={clearFilters}>Clear filters</Button>}
+    <FilterChips label="Filter by type" size={size} options={TYPE_CHIPS} value={filters.type || 'all'} onChange={value => setParams({ type: value })} />
+    <Flex gap="small" className="data-table-toolbar-end">
+      <Popover content={filterPanel} trigger="click" placement="bottomRight" title="More filters">
+        <Badge count={moreFilters} size="small">
+          <Button size={size} shape="round" icon={<FilterOutlined />}>Filters</Button>
+        </Badge>
+      </Popover>
+      <Select size={size} aria-label="Sort vocabulary" value={`${filters.sort}:${filters.order}`} className="data-table-sort"
+        onChange={value => { const [sort, order] = value.split(':'); setParams({ sort, order }) }}
+        options={SORT_OPTIONS} popupMatchSelectWidth={false} />
+    </Flex>
   </>
 
   const bulkActions = <>
@@ -185,9 +214,7 @@ export default function VocabularyPage() {
       onSort={(sort, order) => setParams({ sort, order })} onPage={page => setParams({ page }, false)}
       onEdit={item => setEditor({ open: true, item })} onToggle={(item, checked) => { void toggle(item, checked) }}
       onArchive={archive} onAdd={openAdd} />
-    {stats
-      ? <VocabularyCharts stats={stats} />
-      : <Caption>Vocabulary summaries are unavailable right now.</Caption>}
+    {!stats && <Caption>Vocabulary summaries are unavailable right now.</Caption>}
     <VocabularyFormModal open={editor.open} item={editor.item} onClose={() => setEditor({ open: false, item: null })} onSaved={saved} />
   </Flex>
 }

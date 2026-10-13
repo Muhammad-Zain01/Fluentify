@@ -30,29 +30,36 @@ function NewSessionButton({ collapsed, block }) {
   return collapsed ? <Tooltip title="New session" placement="right">{button}</Tooltip> : button
 }
 
-export default function OverviewLayout({ selected, busy, children }) {
-  const screens = Grid.useBreakpoint()
-  const mobile = screens.sm === false
-  const collapsed = selected === paths.sessions || screens.lg === false
+// Shared by overview pages and the practice chat, which always shows it collapsed.
+export function AppSidebar({ selected, collapsed }) {
   const { token } = theme.useToken()
   const brandTone = semanticTone(token)
   const navItems = collapsed ? [...primaryItems, ...upcomingItems]
     : [...primaryItems, { type: 'group', key: 'soon', label: 'Coming soon', children: upcomingItems }]
 
-  return <Layout className="app-shell">
-    {!mobile && <Layout.Sider theme="light" width={shellDimensions.sidebar} collapsed={collapsed} collapsedWidth={shellDimensions.collapsedSidebar} trigger={null} className="overview-sider" style={{ borderInlineEnd: `${token.lineWidth}px solid ${token.colorBorderSecondary}` }}>
-      <Flex vertical className="overview-sider-content" style={{ paddingBlock: token.paddingSM }}>
-        <Flex align="center" justify={collapsed ? 'center' : 'flex-start'} gap="small" className="overview-brand" style={{ minHeight: token.controlHeightLG, paddingInline: collapsed ? 0 : token.paddingSM }}>
-          <Avatar shape="square" size={token.controlHeight} icon={<BookOutlined />} style={{ ...brandTone, flexShrink: 0 }} aria-hidden="true" />
-          {!collapsed && <Typography.Text strong style={{ fontSize: token.fontSizeLG }}>English Learning</Typography.Text>}
-        </Flex>
-        <Flex justify="center" style={{ padding: `${token.paddingSM}px ${collapsed ? 0 : token.paddingSM}px` }}>
-          <NewSessionButton collapsed={collapsed} block={!collapsed} />
-        </Flex>
-        <Menu mode="inline" aria-label="Main navigation" selectedKeys={[selected]} items={navItems} style={{ borderInlineEnd: 0 }} />
-        <Menu mode="inline" aria-label="Settings" selectedKeys={[selected]} items={settingsItems} className="overview-sider-footer" style={{ borderInlineEnd: 0 }} />
+  return <Layout.Sider theme="light" width={shellDimensions.sidebar} collapsed={collapsed} collapsedWidth={shellDimensions.collapsedSidebar} trigger={null} className="overview-sider" style={{ borderInlineEnd: `${token.lineWidth}px solid ${token.colorBorderSecondary}` }}>
+    <Flex vertical className="overview-sider-content" style={{ paddingBlock: token.paddingSM }}>
+      <Flex align="center" justify={collapsed ? 'center' : 'flex-start'} gap="small" className="overview-brand" style={{ minHeight: token.controlHeightLG, paddingInline: collapsed ? 0 : token.paddingSM }}>
+        <Avatar shape="square" size={token.controlHeight} icon={<BookOutlined />} style={{ ...brandTone, flexShrink: 0 }} aria-hidden="true" />
+        {!collapsed && <Typography.Text strong style={{ fontSize: token.fontSizeLG }}>English Learning</Typography.Text>}
       </Flex>
-    </Layout.Sider>}
+      <Flex justify="center" style={{ padding: `${token.paddingSM}px ${collapsed ? 0 : token.paddingSM}px` }}>
+        <NewSessionButton collapsed={collapsed} block={!collapsed} />
+      </Flex>
+      <Menu mode="inline" aria-label="Main navigation" selectedKeys={[selected]} items={navItems} style={{ borderInlineEnd: 0 }} />
+      <Menu mode="inline" aria-label="Settings" selectedKeys={[selected]} items={settingsItems} className="overview-sider-footer" style={{ borderInlineEnd: 0 }} />
+    </Flex>
+  </Layout.Sider>
+}
+
+export default function OverviewLayout({ selected, busy, children }) {
+  const screens = Grid.useBreakpoint()
+  const mobile = screens.sm === false
+  const collapsed = selected === paths.sessions || screens.lg === false
+  const { token } = theme.useToken()
+
+  return <Layout className="app-shell">
+    {!mobile && <AppSidebar selected={selected} collapsed={collapsed} />}
     <Layout className="overview-main">
       <Layout.Content className="overview-content" aria-busy={busy}>{children}</Layout.Content>
       {mobile && <Flex align="center" gap="small" className="overview-mobile-nav" style={{ paddingInline: token.paddingSM, borderTop: `${token.lineWidth}px solid ${token.colorBorderSecondary}`, background: token.colorBgContainer }}>

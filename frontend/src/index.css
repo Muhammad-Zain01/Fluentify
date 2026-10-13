@@ -156,38 +156,11 @@ body {
   flex-shrink: 0;
 }
 
-.sessions-search {
-  flex: 1 1 240px;
-}
-
-.sessions-table-card {
-  min-width: 0;
-  overflow: hidden;
-}
-
-.session-row-resumable {
-  cursor: pointer;
-}
-
-.vocabulary-row-editable {
-  cursor: pointer;
-}
-
 .vocabulary-term,
-.vocabulary-meaning {
+.vocabulary-meaning,
+.vocabulary-example {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.vocabulary-row-editable:focus-visible,
-.session-row-resumable:focus-visible {
-  outline: 2px solid var(--ant-color-primary);
-  outline-offset: -2px;
-}
-
-
-.sessions-table .ant-pagination {
-  padding-inline: var(--space);
 }
 
 @media (max-width: 374px) {
@@ -212,13 +185,21 @@ body {
 }
 
 .data-table-search {
-  flex: 1 1 240px;
+  flex: 1 1 280px;
 }
 
 .data-table-chips {
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+.data-table-toolbar-end {
+  margin-inline-start: auto;
+}
+
+.data-table-sort {
+  width: 150px;
 }
 
 .data-table-row-clickable {
@@ -234,17 +215,8 @@ body {
   padding-inline: var(--space);
 }
 
-.vocabulary-status-filter {
-  width: 150px;
-}
 
-.vocabulary-category-filter {
-  width: 200px;
-}
 
-.vocabulary-level-filter {
-  width: 130px;
-}
 
 .sessions-date-filter {
   width: 280px;
@@ -334,8 +306,12 @@ body {
 }
 
 .chat-message {
-  max-width: min(640px, 100%);
+  max-width: min(680px, 82%);
   min-width: 0;
+}
+
+.chat-message-tutor {
+  max-width: min(760px, 100%);
 }
 
 .message-text.ant-typography {
@@ -475,6 +451,17 @@ body {
   flex-shrink: 0;
 }
 
+.microphone-ring {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.microphone-countdown {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .lesson-microphone:active:not(:disabled) {
   transform: scale(0.92);
 }
@@ -549,13 +536,14 @@ body {
 
   .sessions-status-filter,
   .sessions-date-filter,
-  .vocabulary-category-filter,
-  .vocabulary-level-filter,
-  .vocabulary-status-filter,
   .data-table-search,
-  .sessions-search {
+  .data-table-toolbar-end {
     width: 100%;
     flex-basis: auto;
+  }
+
+  .data-table-sort {
+    flex: 1;
   }
 
   .practice-toolbar {
@@ -597,7 +585,11 @@ body {
   border-radius: 3px;
 }
 
-.performance-label {
-  text-align: center;
-  white-space: nowrap;
+.performance-metric > span {
+  width: 100%;
+}
+
+.performance-modal-body {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ant-color-fill) transparent;
 }

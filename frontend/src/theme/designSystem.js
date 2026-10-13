@@ -22,6 +22,9 @@ export const shellDimensions = {
   content: 1280,
 }
 
+// Conversation text reads larger than UI text: messages are the content of a session.
+export const chatText = { fontSize: 15, lineHeight: 1.6 }
+
 export const chartDimensions = { plotHeight: 180, loadingHeight: 250, categoryDonut: 180, vocabularyDonut: 138, sparklineWidth: 96, sparklineHeight: 40 }
 
 // Geometry and semantic styles shared by dashboard cards and preview details.
@@ -129,18 +132,19 @@ export const appTheme = {
     Menu: {
       itemHeight: 40, itemMarginBlock: 4, itemMarginInline: 4, itemPaddingInline: 10,
       itemFontSize: 13, itemBorderRadius: 8, itemColor: colors.secondary,
-      iconSize: 16, collapsedIconSize: 18, collapsedWidth: shellDimensions.collapsedSidebar,
+      iconSize: 16, collapsedIconSize: 16, collapsedWidth: shellDimensions.collapsedSidebar,
       iconMarginInlineEnd: 8,
       activeBarBorderWidth: 0,
     },
     Card: { bodyPadding: 16, headerFontSize: 14, headerHeight: 44 },
     Statistic: { contentFontSize: 24, titleFontSize: 13 },
+    // White header with muted labels and no column dividers; selected rows use the primary tint.
     Table: {
-      headerBg: colors.canvas, headerColor: colors.secondary,
-      rowHoverBg: colors.canvas, cellPaddingBlock: 12, cellPaddingInline: 16,
-      cellPaddingBlockSM: 8, cellPaddingInlineSM: 16,
+      headerBg: colors.surface, headerColor: colors.secondary, headerSplitColor: 'transparent',
+      headerSortActiveBg: colors.surface, headerSortHoverBg: colors.subtle, bodySortBg: 'transparent',
+      rowHoverBg: colors.canvas, rowSelectedBg: '#f3f8ff', rowSelectedHoverBg: '#e8f2ff',
+      cellPaddingBlock: 12, cellPaddingInline: 16, cellPaddingBlockSM: 8, cellPaddingInlineSM: 16,
       borderColor: colors.border,
-      headerSortActiveBg: colors.canvas, bodySortBg: colors.surface,
     },
     Button: { primaryShadow: 'none', defaultShadow: 'none', dangerShadow: 'none', fontWeight: 400 },
     // Inputs share one focus ring and a primary hover border.

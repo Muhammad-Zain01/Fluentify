@@ -194,9 +194,24 @@ failures keep the previous snapshot and are logged as `performance.failed`.
 in `vocabulary_items`. Besides the definition and example, each item can have a
 `category` (a slug from `app/domain/vocabulary.py`), a `cefr_level` (A1–C2) and
 up to three `synonyms` stored as JSONB `[{"term", "note"}]`. Synonyms are for
-recognition only; they are not separate items, but search matches them. The
-list endpoint filters by `status`, `item_type`, `category` and `cefr_level`.
-`POST /api/vocabulary/define` drafts all of these fields with the LLM.
+recognition only; they are not separate items, but search matches them.
+
+Table endpoints share the schemas in `app/schemas/pagination.py`: `PageQuery`
+(`page` from 1, `page_size` 1–100, unknown query parameters rejected) and
+`Page[T]` (`items`, `total`, `page`, `page_size`, `total_pages`).
+
+- `GET /api/vocabulary` returns `Page[VocabularyItemResponse]`, filtered by
+  `status`, `item_type`, `category`, `cefr_level` and `search`, sorted by
+  `sort_by` (`created_at`, `updated_at`, `term`, `cefr_level`, `category`) and
+  `order`. Empty values sort last; ties fall back to the term, so pages are stable.
+- `GET /api/vocabulary/stats` returns totals (practicing, C1–C2, added in the
+  last 7 days) and counts by category and level for the summary cards.
+- `POST /api/vocabulary/bulk` with `{"action": "activate" | "deactivate" |
+  "archive", "ids": [...]}` (1–100 distinct ids) changes several items at once
+  and reports how many actually changed.
+- `POST /api/vocabulary/define` drafts all fields with the LLM.
+
+Schemas for these routes live in `app/schemas/vocabulary.py`.
 
 Starter vocabulary (~700 B2–C1 items) lives in `seeds/vocabulary/`. Load it
 when you want it; see `seeds/README.md` for the file format and how the words

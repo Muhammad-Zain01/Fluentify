@@ -137,7 +137,9 @@ async function loadHook({ microphoneError, detectorGate, replayError, databaseSe
     })
   }, { context })
   const client = new vm.SyntheticModule(['API_URL'], function () { this.setExport('API_URL', 'http://localhost:8000') }, { context })
-  const source = await readFile(new URL('../src/features/voice/useVoiceChat.js', import.meta.url), 'utf8')
+  // The app waits 5s before sending; tests keep a 2s countdown so they run quickly.
+  const source = (await readFile(new URL('../src/features/voice/useVoiceChat.js', import.meta.url), 'utf8'))
+    .replace(/const SILENCE_CONFIRMATION_MS = \d+/, 'const SILENCE_CONFIRMATION_MS = 2000')
   // useState calls are recorded in declaration order; map names so tests survive new state.
   const stateNames = [...source.matchAll(/const \[(\w+), \w+\] = useState\(/g)].map(match => match[1])
   const module = new vm.SourceTextModule(source, {
@@ -258,11 +260,11 @@ test('VAD submits mono 16 kHz WAV automatically and keeps listening across turns
     ws.receive({ type: 'audio.end', turn_id: id })
     ws.receive({ type: 'turn.completed', turn_id: id })
     await delay(600)
-    assert.equal(app.states[2], 'muted')
-    assert.equal(app.states[3], true)
-    app.hook.toggleMute()
-    await delay(0)
+    // The microphone reopens by itself after the reply; the learner never has to unmute.
     assert.equal(app.states[2], 'listening')
+    assert.equal(app.states[3], true)
+    assert.equal(app.hook.muted, false)
+    assert.equal(app.detectors[0].suppression.at(-1), false)
     vad.onSpeechRealStart()
     await vad.onSpeechEnd(new Float32Array(8000))
     const captures = await waitForCaptures(app, 2)
@@ -288,6 +290,27 @@ test('silence confirmation can be cancelled before it submits audio', async () =
     await delay(100)
     assert.equal(app.states[2], 'listening')
     assert.equal(app.sent.filter(value => value instanceof ArrayBuffer).length, 0)
+  } finally { app.cleanup() }
+})
+
+test('pausing holds the heard speech through noise until Send now', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.startConversation()
+    const vad = app.detectors[0].options
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array([0.25, 0.5]))
+    app.hook.pausePendingSpeech()
+    assert.equal(app.state('status'), 'paused')
+    assert.equal(app.state('silencePaused'), true)
+    vad.onSpeechStart()
+    vad.onVADMisfire()
+    await delay(1500)
+    assert.equal(app.state('silencePaused'), true)
+    assert.equal(app.sent.filter(value => value instanceof ArrayBuffer).length, 0)
+    app.hook.sendPendingSpeechNow()
+    await waitForCaptures(app)
+    assert.deepEqual(sentSpeechSamples(app), [8192, 16384])
   } finally { app.cleanup() }
 })
 
@@ -368,8 +391,6 @@ test('speaker echo cannot interrupt or submit during playback, generation gaps, 
     vad.onSpeechRealStart()
     await vad.onSpeechEnd(new Float32Array(8000))
     const capture = (await waitForCaptures(app))[0]
-    app.hook.toggleMute()
-    await delay(0)
     const ws = app.sockets[0]
     ws.receive({ type: 'turn.started', turn_id: id, input_id: capture.capture_id })
     ws.receive({ type: 'assistant.text.delta', turn_id: id, text: 'Thanks for asking.' })
@@ -418,8 +439,6 @@ test('learner speech can still cancel pending work before playback begins', asyn
     vad.onSpeechRealStart()
     await vad.onSpeechEnd(new Float32Array(8000))
     const capture = (await waitForCaptures(app))[0]
-    app.hook.toggleMute()
-    await delay(0)
     const ws = app.sockets[0]
     ws.receive({ type: 'turn.started', turn_id: id, input_id: capture.capture_id })
     ws.receive({ type: 'assistant.text.delta', turn_id: id, text: 'A reply.' })
@@ -515,7 +534,7 @@ test('Silero frame processor rejects short noise and waits through learner pause
   const events = []
   const processor = new FrameProcessor(async () => ({ isSpeech: probability, notSpeech: 1 - probability }), () => {}, {
     positiveSpeechThreshold: 0.5, negativeSpeechThreshold: 0.35,
-    redemptionMs: 1200, minSpeechMs: 400, preSpeechPadMs: 300, submitUserSpeechOnPause: false,
+    redemptionMs: 800, minSpeechMs: 400, preSpeechPadMs: 300, submitUserSpeechOnPause: false,
   }, 32)
   processor.resume()
   const frames = async (count, p) => {
