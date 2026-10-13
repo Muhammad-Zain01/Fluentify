@@ -1,70 +1,119 @@
-import { DeleteOutlined } from '@ant-design/icons'
-import { Button, Empty, Flex, Popconfirm, Switch, Table, Tag, Tooltip, Typography, theme } from 'antd'
-import { categoryLabel, typeLabel } from '../../features/vocabulary/presentation'
+import { DeleteOutlined, EditOutlined, MoreOutlined, PauseCircleOutlined, PlayCircleOutlined } from '@ant-design/icons'
+import { Button, Dropdown, Flex, Switch, Tag, Tooltip, Typography, theme } from 'antd'
+import DataTable from '../data/DataTable'
+import PronounceButton from './PronounceButton'
+import { categoryLabel, highlightParts, PAGE_SIZE, typeTag } from '../../features/vocabulary/presentation'
+import Caption from '../Caption'
 
-const stop = event => event.stopPropagation()
+const numeric = { fontVariantNumeric: 'tabular-nums' }
+
+function formatAdded(value) {
+  return new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+function Example({ text, term }) {
+  const { token } = theme.useToken()
+  if (!text) return <Typography.Text type="secondary">—</Typography.Text>
+  return <Typography.Text type="secondary" className="vocabulary-example">
+    {highlightParts(text, term).map((part, index) => part.match
+      ? <Typography.Text key={index} strong style={{ color: token.colorPrimary }}>{part.text}</Typography.Text>
+      : <span key={index}>{part.text}</span>)}
+  </Typography.Text>
+}
 
 function Synonyms({ synonyms }) {
   const { token } = theme.useToken()
   if (!synonyms?.length) return null
-  return <Flex wrap gap={token.marginXXS} align="center" onClick={stop} aria-label="Similar words">
-    <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Similar:</Typography.Text>
+  return <Flex wrap gap={token.marginXXS} align="center" aria-label="Similar words" data-row-click="ignore">
     {synonyms.map(synonym => <Tooltip key={synonym.term} title={synonym.note}>
-      <Tag tabIndex={synonym.note ? 0 : undefined}
-        aria-label={synonym.note ? `${synonym.term}: ${synonym.note}` : synonym.term}>{synonym.term}</Tag>
+      <Tag tabIndex={synonym.note ? 0 : undefined} aria-label={synonym.note ? `${synonym.term}: ${synonym.note}` : synonym.term}>
+        {synonym.term}
+      </Tag>
     </Tooltip>)}
   </Flex>
 }
 
-export default function VocabularyTable({ items, pending, filtered, pagination, onEdit, onToggle, onArchive, onAdd }) {
+export default function VocabularyTable({
+  page, filters, toolbar, pending, filtered, selection, onSort, onPage, onEdit, onToggle, onArchive, onAdd,
+}) {
   const { token } = theme.useToken()
   const columns = [
     {
-      title: 'Word or phrase', key: 'term', width: 240,
-      render: (_, item) => <Flex vertical className="vocabulary-term">
-        <Flex gap={token.marginXS} align="center" wrap>
+      title: 'Word or phrase', key: 'term', sortKey: 'term', width: 200, fixed: 'left',
+      render: (_, item) => <Flex vertical gap={token.marginXXS} className="vocabulary-term">
+        <Flex align="center" gap={token.marginXXS}>
           <Typography.Text strong>{item.term}</Typography.Text>
-          {item.cefr_level && <Tag color="blue" variant="outlined" aria-label={`Level ${item.cefr_level}`}>{item.cefr_level}</Tag>}
+          <PronounceButton term={item.term} />
         </Flex>
-        <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>
-          {[typeLabel(item.item_type), item.part_of_speech, item.category && categoryLabel(item.category)].filter(Boolean).join(' · ')}
-        </Typography.Text>
+        {item.category && <Caption>{categoryLabel(item.category)}</Caption>}
       </Flex>,
     },
     {
-      title: 'Definition', key: 'definition',
-      render: (_, item) => <Flex vertical gap={token.marginXXS} className="vocabulary-meaning">
+      title: 'Meaning', key: 'definition',
+      render: (_, item) => <Flex vertical gap={token.marginXS} className="vocabulary-meaning">
         <Typography.Text>{item.definition}</Typography.Text>
-        {item.example_sentence && <Typography.Text type="secondary" italic style={{ fontSize: token.fontSizeSM }}>{item.example_sentence}</Typography.Text>}
         <Synonyms synonyms={item.synonyms} />
       </Flex>,
     },
     {
-      title: 'Practice', key: 'active', width: 100, align: 'center',
+      title: 'Type', key: 'type', width: 120,
+      render: (_, item) => {
+        const tag = typeTag(item)
+        return <Tag color={tag.color}>{tag.label}</Tag>
+      },
+    },
+    {
+      title: 'Example', key: 'example',
+      render: (_, item) => <Example text={item.example_sentence} term={item.term} />,
+    },
+    {
+      title: 'Level', key: 'cefr_level', sortKey: 'cefr_level', width: 88,
+      render: (_, item) => item.cefr_level
+        ? <Tag color="processing" aria-label={`Level ${item.cefr_level}`}>{item.cefr_level}</Tag>
+        : <Typography.Text type="secondary">—</Typography.Text>,
+    },
+    {
+      title: 'Practice', key: 'active', width: 88, align: 'center',
       render: (_, item) => <Tooltip title={item.is_active ? 'Shown in your sessions' : 'Not practicing'}>
-        <Switch size="small" checked={item.is_active} loading={pending.has(item.id)} onClick={(_, event) => stop(event)}
+        <Switch size="small" checked={item.is_active} loading={pending.has(item.id)}
           onChange={checked => onToggle(item, checked)} aria-label={`Practice ${item.term} in sessions`} />
       </Tooltip>,
     },
     {
-      title: '', key: 'archive', width: 56, align: 'right',
-      render: (_, item) => <Popconfirm title={`Archive “${item.term}”?`} description="It will be removed from your list and sessions." okText="Archive" okButtonProps={{ danger: true }}
-        onConfirm={() => onArchive(item)} onPopupClick={stop}>
-        <Button type="text" size="small" icon={<DeleteOutlined />} aria-label={`Archive ${item.term}`} onClick={stop} className="vocabulary-archive" />
-      </Popconfirm>,
+      title: 'Added', key: 'created_at', sortKey: 'created_at', width: 124,
+      render: (_, item) => <Typography.Text type="secondary" style={numeric}>{formatAdded(item.created_at)}</Typography.Text>,
+    },
+    {
+      title: '', key: 'actions', width: 48, align: 'right', fixed: 'right',
+      render: (_, item) => <Dropdown trigger={['click']} placement="bottomRight" menu={{
+        items: [
+          { key: 'edit', icon: <EditOutlined />, label: 'Edit' },
+          item.is_active
+            ? { key: 'stop', icon: <PauseCircleOutlined />, label: 'Stop practicing' }
+            : { key: 'practice', icon: <PlayCircleOutlined />, label: 'Practice in sessions' },
+          { type: 'divider' },
+          { key: 'archive', icon: <DeleteOutlined />, label: 'Archive', danger: true },
+        ],
+        onClick: ({ key }) => {
+          if (key === 'edit') onEdit(item)
+          if (key === 'practice' || key === 'stop') onToggle(item, key === 'practice')
+          if (key === 'archive') onArchive(item)
+        },
+      }}>
+        <Button type="text" size="small" icon={<MoreOutlined />} aria-label={`Actions for ${item.term}`} />
+      </Dropdown>,
     },
   ]
-  return <Table
-    rowKey="id" columns={columns} dataSource={items} className="vocabulary-table" size="middle"
-    scroll={{ x: 720 }}
-    rowClassName="vocabulary-row-editable"
-    onRow={item => ({
-      onClick: () => onEdit(item), tabIndex: 0, role: 'button', 'aria-label': `Edit ${item.term}`,
-      onKeyDown: event => { if (event.key === 'Enter' && event.target === event.currentTarget) onEdit(item) },
-    })}
-    pagination={{ ...pagination, showSizeChanger: false, hideOnSinglePage: true }}
-    locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={filtered ? 'Nothing matches your filters' : 'No vocabulary yet'}>
-      {!filtered && <Button type="primary" onClick={onAdd}>Add your first word</Button>}
-    </Empty> }}
+
+  return <DataTable
+    title="Your vocabulary" countNoun={['item', 'items']} toolbar={toolbar}
+    columns={columns} dataSource={page.items} scrollX={1120}
+    pagination={{ page: page.page, pageSize: page.page_size || PAGE_SIZE, total: page.total, onChange: onPage }}
+    sort={{ field: filters.sort, order: filters.order }} onSortChange={onSort}
+    selection={selection} onRowClick={onEdit} rowName={item => item.term} rowLabel={item => `Edit ${item.term}`}
+    empty={{
+      description: filtered ? 'Nothing matches your filters' : 'No vocabulary yet',
+      action: !filtered && <Button type="primary" onClick={onAdd}>Add your first word</Button>,
+    }}
   />
 }

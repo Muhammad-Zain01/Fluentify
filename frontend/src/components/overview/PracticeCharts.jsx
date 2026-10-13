@@ -4,13 +4,14 @@ import { useId, useState } from 'react'
 import { Area, AreaChart, CartesianGrid, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { dashboardPreview, previewProgress } from '../../features/sessions/dashboardPreview'
 import { chartDimensions, chartPalette } from '../../theme/designSystem'
+import Caption from '../Caption'
 
 export function PanelHeading({ title, description, action }) {
   const { token } = theme.useToken()
   return <Flex justify="space-between" align="flex-start" gap="small" wrap className="dashboard-panel-heading">
     <Flex vertical gap={token.marginXXS} className="dashboard-row-copy">
       <Typography.Title level={4} className="page-title" style={{ fontSize: token.fontSizeLG }}>{title}</Typography.Title>
-      {description && <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{description}</Typography.Text>}
+      {description && <Caption>{description}</Caption>}
     </Flex>
     {action}
   </Flex>
@@ -21,7 +22,7 @@ function ChartTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null
   return <Card size="small" role="status" styles={{ body: { padding: `${token.paddingXXS}px ${token.paddingXS}px` } }} style={{ boxShadow: token.boxShadowSecondary }}>
     <Flex vertical>
-      <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{label}</Typography.Text>
+      <Caption>{label}</Caption>
       <Typography.Text strong>{payload[0].value} / 100</Typography.Text>
     </Flex>
   </Card>
@@ -69,7 +70,7 @@ export function DistributionChart({ data, value, caption, small = false, label }
       </ResponsiveContainer>
       <Flex vertical justify="center" align="center" className="dashboard-donut-label" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} aria-hidden="true">
         <Typography.Text strong style={{ fontSize: token.fontSizeHeading2, fontVariantNumeric: 'tabular-nums' }}>{focused ? `${focused.value}%` : value}</Typography.Text>
-        <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{focused ? focused.name : caption}</Typography.Text>
+        <Caption>{focused ? focused.name : caption}</Caption>
       </Flex>
     </Flex>
     <Flex vertical gap={token.marginXXS} className="session-distribution-legend" onMouseLeave={() => setActive(null)}>
@@ -78,9 +79,11 @@ export function DistributionChart({ data, value, caption, small = false, label }
         style={{ padding: `${token.paddingXXS}px ${token.paddingXS}px`, borderRadius: token.borderRadiusSM }}>
         <Flex align="center" gap="small">
           <span className="chart-legend-swatch" style={{ background: colors[index], borderRadius: token.borderRadiusXS }} />
-          <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{item.name}</Typography.Text>
+          <Caption>{item.name}</Caption>
         </Flex>
-        <Typography.Text style={{ fontSize: token.fontSizeSM, fontVariantNumeric: 'tabular-nums' }}>{item.value}%</Typography.Text>
+        <Typography.Text style={{ fontSize: token.fontSizeSM, fontVariantNumeric: 'tabular-nums' }}>
+          {item.value}%{item.count != null && <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}> ({item.count})</Typography.Text>}
+        </Typography.Text>
       </Flex>)}
     </Flex>
   </Flex>
@@ -99,7 +102,7 @@ function SpeakingProgress({ now }) {
       <Typography.Text strong style={{ fontSize: token.fontSizeHeading2, lineHeight: 1 }}>{latest}</Typography.Text>
       <Typography.Text type="secondary">/ 100</Typography.Text>
       <Tag color="success" icon={<ArrowUpOutlined />}>{latest - data[0].score} pts</Tag>
-      <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>since {data[0].label}</Typography.Text>
+      <Caption>since {data[0].label}</Caption>
     </Flex>
     <ResponsiveContainer width="100%" height={chartDimensions.plotHeight} minWidth={0}>
       <AreaChart data={data} accessibilityLayer aria-label="Sample speaking scores over time, out of 100" margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>

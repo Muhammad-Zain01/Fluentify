@@ -6,6 +6,7 @@ import PageHeader from '../components/overview/PageHeader'
 import MetricCard from '../components/overview/MetricCard'
 import { dashboardPreview } from '../features/sessions/dashboardPreview'
 import { chartDimensions } from '../theme/designSystem'
+import Caption from '../components/Caption'
 
 const PracticeCharts = lazy(() => import('../components/overview/PracticeCharts'))
 const MetricSparkline = lazy(() => import('../components/overview/PracticeCharts').then(module => ({ default: module.MetricSparkline })))
@@ -25,6 +26,6 @@ export default function DashboardPage() {
     <Suspense fallback={<Card style={{ minHeight: chartDimensions.loadingHeight }}><Skeleton active paragraph={{ rows: 3 }} /></Card>}>
       <PracticeCharts now={now} />
     </Suspense>
-    <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Sample learning data · Your saved conversations are available in Sessions.</Typography.Text>
+    <Caption>Sample learning data · Your saved conversations are available in Sessions.</Caption>
   </Flex>
 }

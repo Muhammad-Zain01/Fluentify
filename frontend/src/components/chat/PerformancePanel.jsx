@@ -5,11 +5,12 @@ import {
   learnerMessageCount, performanceCadence, metricChange, metricScore, mistakesFor, performanceMetrics,
 } from '../../features/sessions/performance'
 import { semanticTone } from '../../theme/designSystem'
+import Caption from '../Caption'
 
 function ChangeLabel({ change }) {
   const { token } = theme.useToken()
   if (!change) return null
-  if (change.direction === 'same') return <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>No change</Typography.Text>
+  if (change.direction === 'same') return <Caption>No change</Caption>
   const up = change.direction === 'up'
   return <Typography.Text style={{ color: up ? token.colorSuccess : token.colorError, fontSize: token.fontSizeSM }}>
     {up ? <ArrowUpOutlined /> : <ArrowDownOutlined />} {up ? '+' : '−'}{Math.abs(change.delta)}
@@ -28,7 +29,7 @@ function MistakeList({ mistakes }) {
   return <Flex vertical gap="small">
     {mistakes.map((mistake, index) => <Card key={`${mistake.said}-${index}`} size="small" styles={{ body: { padding: token.paddingSM } }}>
       <Flex vertical gap={token.marginXXS} className="mistake-detail">
-        <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>You said</Typography.Text>
+        <Caption>You said</Caption>
         <Typography.Text delete>{mistake.said}</Typography.Text>
         <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM, marginTop: token.marginXXS }}>Better</Typography.Text>
         <Typography.Text strong style={{ color: token.colorSuccess }}>{mistake.better}</Typography.Text>
@@ -49,14 +50,14 @@ function PerformancePlaceholder({ learnerCount, ringSize, failed, every }) {
       {performanceMetrics.map(metric => <Col span={8} key={metric.key}>
         <Flex vertical align="center" gap={token.marginXXS}>
           <Progress type="circle" percent={0} size={ringSize} strokeWidth={8} railColor={token.colorFillSecondary}
-            format={() => <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>—</Typography.Text>} />
-          <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{metric.title}</Typography.Text>
+            format={() => <Caption>—</Caption>} />
+          <Caption>{metric.title}</Caption>
         </Flex>
       </Col>)}
     </Row>
     <Flex vertical gap={token.marginXS}>
       <Flex justify="space-between" align="center" gap="small">
-        <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{label}</Typography.Text>
+        <Caption>{label}</Caption>
         {scoring ? <Spin size="small" /> : !failed && <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{done} / {every}</Typography.Text>}
       </Flex>
       <Progress percent={done / every * 100} steps={every} showInfo={false} size={{ height: 6 }} strokeColor={token.colorPrimary} railColor={token.colorFillSecondary}
@@ -92,7 +93,7 @@ export default function PerformancePanel({ performance, cadence, messages, style
                     format={() => <Typography.Text strong style={{ fontSize: score == null ? token.fontSizeSM : token.fontSizeLG }}>{score ?? '—'}</Typography.Text>} />
                   <Typography.Text className="performance-label" style={{ fontSize: token.fontSizeSM }}>{metric.title}</Typography.Text>
                   {score == null
-                    ? <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Not enough yet</Typography.Text>
+                    ? <Caption>Not enough yet</Caption>
                     : <ChangeLabel change={change} />}
                 </Flex>
               </Button>

@@ -6,6 +6,7 @@ import { paths } from '../../app/paths'
 import { dashboardPreview } from '../../features/sessions/dashboardPreview'
 import { dashboardDimensions, semanticTone } from '../../theme/designSystem'
 import { DistributionChart, PanelHeading } from './PracticeCharts'
+import Caption from '../Caption'
 
 const icons = { conversation: <CommentOutlined />, business: <ProjectOutlined />, travel: <TeamOutlined />, hobbies: <SettingOutlined /> }
 
@@ -15,11 +16,11 @@ function PreviewRow({ item, meta, score, onOpen, last }) {
     <Avatar shape={item.tone ? 'square' : 'circle'} size={dashboardDimensions.listAvatar} icon={icons[item.icon]} style={{ ...semanticTone(token, item.tone || (item.icon === 'conversation' ? 'primary' : 'neutral')), flexShrink: 0 }} />
     <Flex vertical gap={token.marginXXS} className="dashboard-row-copy">
       <Typography.Text strong style={{ fontSize: token.fontSizeSM }}>{item.title}</Typography.Text>
-      <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{item.description || meta}</Typography.Text>
+      <Caption>{item.description || meta}</Caption>
     </Flex>
     {score != null ? <Tag color={score >= 80 ? 'success' : 'processing'}>{score}%</Tag> : <Flex vertical align="flex-end" className="dashboard-row-schedule">
       <Typography.Text style={{ fontSize: token.fontSizeSM }}>{item.when}</Typography.Text>
-      <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{item.time}</Typography.Text>
+      <Caption>{item.time}</Caption>
     </Flex>}
     <Button type="text" size="small" icon={<RightOutlined />} aria-label={`View ${item.title}`} onClick={onOpen} />
   </Flex>
@@ -64,7 +65,7 @@ export default function DashboardPanels({ now, creating, onStart }) {
               <Avatar icon={<FireFilled />} style={{ ...semanticTone(token, 'warning'), flexShrink: 0 }} />
               <Flex vertical gap={token.marginXXS}>
                 <Typography.Text strong style={{ fontSize: token.fontSizeSM }}>7 day streak</Typography.Text>
-                <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Keep practicing to build your streak!</Typography.Text>
+                <Caption>Keep practicing to build your streak!</Caption>
               </Flex>
             </Flex>
           </Card>

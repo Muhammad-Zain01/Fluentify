@@ -6,6 +6,7 @@ import ChatMessage from './ChatMessage'
 import LessonPanels from './LessonPanels'
 import VoiceWaveform from './VoiceWaveform'
 import { chatDimensions, semanticTone } from '../../theme/designSystem'
+import Caption from '../Caption'
 
 const statusLabels = {
   ready: 'Type a message or start a voice conversation.',
@@ -67,7 +68,7 @@ export default function PracticeChat({ sessionId }) {
         <Avatar size={token.controlHeight} icon={<MessageOutlined />} style={{ color: primaryTone.color, background: primaryTone.background, flexShrink: 0 }} />
         <Flex vertical className="chat-header-text">
           <Typography.Title level={4} className="page-title" style={{ fontSize: token.fontSizeLG }}>Practice session</Typography.Title>
-          <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Speak or type with Mira, your English tutor</Typography.Text>
+          <Caption>Speak or type with Mira, your English tutor</Caption>
         </Flex>
       </Flex>
       <Flex vertical gap={token.margin} className="chat-history" role="log" aria-label="Conversation with Mira" aria-live="polite">
@@ -148,7 +149,7 @@ export default function PracticeChat({ sessionId }) {
         <Flex justify="center" align="center" gap="small" wrap>
           {!waitingForReply && <Flex align="center" gap="small" role="status" aria-live="polite">
             {(chat.voiceStarting || chat.connection === 'connecting') && <Spin size="small" />}
-            <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{chat.connection === 'connecting' ? 'Connecting…' : chat.voiceStarting ? 'Preparing microphone…' : statusLabels[chat.status] || statusLabels.ready}</Typography.Text>
+            <Caption>{chat.connection === 'connecting' ? 'Connecting…' : chat.voiceStarting ? 'Preparing microphone…' : statusLabels[chat.status] || statusLabels.ready}</Caption>
           </Flex>}
           {chat.recording && <Button
               size="small"

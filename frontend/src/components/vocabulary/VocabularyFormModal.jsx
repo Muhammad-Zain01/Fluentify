@@ -3,6 +3,7 @@ import { Alert, Button, Flex, Form, Input, Modal, Select, Space, Switch, Typogra
 import { useEffect, useRef, useState } from 'react'
 import { createVocabulary, defineVocabulary, updateVocabulary } from '../../features/vocabulary/api'
 import { CATEGORIES, CEFR_LEVELS, ITEM_TYPES, MAX_SYNONYMS, PARTS_OF_SPEECH } from '../../features/vocabulary/presentation'
+import Caption from '../Caption'
 
 const emptyItem = {
   term: '', item_type: 'word', part_of_speech: null, definition: '', example_sentence: '',
@@ -141,7 +142,7 @@ export default function VocabularyFormModal({ item, open, onClose, onSaved }) {
       </Flex>
       <Form.List name="synonyms">
         {(fields, { add, remove }) => <Flex vertical gap={token.marginXS} style={{ marginBottom: token.marginSM }}>
-          <Typography.Text>Similar words <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>(optional, up to {MAX_SYNONYMS})</Typography.Text></Typography.Text>
+          <Typography.Text>Similar words <Caption>(optional, up to {MAX_SYNONYMS})</Caption></Typography.Text>
           {fields.map(({ key, name }) => <Flex key={key} gap="small" align="flex-start">
             <Form.Item name={[name, 'term']} style={{ flex: 1, marginBottom: 0 }} dependencies={['term']}
               rules={[synonymRule(form), { max: 60, message: 'Keep it under 60 characters.' }]}>

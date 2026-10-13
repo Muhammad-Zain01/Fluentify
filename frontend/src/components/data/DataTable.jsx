@@ -22,7 +22,7 @@ function rangeText(total, [from, to]) {
  */
 export default function DataTable({
   title, count, countNoun = ['item', 'items'], toolbar, columns, dataSource, rowKey = 'id', loading = false,
-  pagination, sort, onSortChange, selection, onRowClick, rowLabel, rowRole = 'button', isRowClickable = () => true,
+  pagination, sort, onSortChange, selection, onRowClick, rowName, rowLabel = rowName, rowRole = 'button', isRowClickable = () => true,
   empty, scrollX = 800, className = '',
 }) {
   const { token } = theme.useToken()
@@ -51,7 +51,7 @@ export default function DataTable({
     <Flex vertical gap="small" style={{ padding: token.padding }}>
       <Flex justify="space-between" align="center" gap="small">
         <Typography.Title level={4} className="page-title" style={{ fontSize: token.fontSizeLG }}>{title}</Typography.Title>
-        <Tag variant="filled" style={{ marginInlineEnd: 0, fontVariantNumeric: 'tabular-nums' }}>
+        <Tag style={{ fontVariantNumeric: 'tabular-nums' }}>
           {total} {total === 1 ? countNoun[0] : countNoun[1]}
         </Tag>
       </Flex>
@@ -70,7 +70,7 @@ export default function DataTable({
       className="data-table" size="middle" scroll={{ x: scrollX }} onChange={handleChange}
       rowSelection={selection ? {
         selectedRowKeys: selected, onChange: keys => selection.onChange(keys), preserveSelectedRowKeys: true,
-        columnWidth: 48, getCheckboxProps: row => ({ 'aria-label': `Select ${rowLabel ? rowLabel(row) : 'row'}` }),
+        columnWidth: 48, getCheckboxProps: row => ({ 'aria-label': `Select ${rowName ? rowName(row) : 'row'}` }),
       } : undefined}
       rowClassName={row => onRowClick && isRowClickable(row) ? 'data-table-row-clickable' : ''}
       onRow={row => {

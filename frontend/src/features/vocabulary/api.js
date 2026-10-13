@@ -17,6 +17,14 @@ export function listVocabulary(filters, options = {}) {
   return requestVocabulary(`?${vocabularyQuery(filters)}`, options)
 }
 
+export function getVocabularyStats(options = {}) {
+  return requestVocabulary('/stats', options)
+}
+
+export function bulkVocabulary(action, ids) {
+  return requestVocabulary('/bulk', { method: 'POST', body: JSON.stringify({ action, ids }) })
+}
+
 export function createVocabulary(fields) {
   return requestVocabulary('', { method: 'POST', body: JSON.stringify(fields) })
 }

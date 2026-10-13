@@ -462,21 +462,50 @@ test('ending during model loading disposes a late detector and prevents sending 
   } finally { release(); app.cleanup() }
 })
 
-test('reset and disconnect release the microphone and ignore late VAD callbacks', async () => {
-  for (const action of ['reset', 'disconnect']) {
+test('stop, reset and disconnect discard buffered speech and ignore late VAD callbacks', async () => {
+  await Promise.all(['stop', 'reset', 'disconnect'].map(async action => {
     const app = await loadHook()
     try {
       await app.hook.startConversation()
       const detector = app.detectors[0]
+      detector.options.onSpeechStart()
+      detector.options.onSpeechRealStart()
+      await detector.options.onSpeechEnd(new Float32Array([0.25]))
+      detector.options.onSpeechStart()
+      detector.options.onSpeechRealStart()
+      await detector.options.onSpeechEnd(new Float32Array([0.5]))
       if (action === 'reset') app.hook.reset()
+      else if (action === 'stop') app.hook.stopConversation()
       else { app.sockets[0].close(); await delay(0) }
       assert.equal(app.states[3], false)
       assert.equal(detector.destroyed, true)
       assert.ok(app.stoppedTracks > 0)
       await detector.options.onSpeechEnd(new Float32Array(8000))
+      await delay(2100)
       assert.equal(app.sent.filter(x => x instanceof ArrayBuffer).length, 0)
     } finally { app.cleanup() }
-  }
+  }))
+})
+
+test('the recording limit includes speech accumulated across pauses', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.startConversation()
+    const vad = app.detectors[0].options
+    for (let index = 0; index < 2; index++) {
+      vad.onSpeechStart()
+      vad.onSpeechRealStart()
+      await vad.onSpeechEnd(new Float32Array(900000))
+    }
+    vad.onSpeechStart()
+    vad.onSpeechRealStart()
+    vad.onFrameProcessed({}, new Float32Array(120000))
+    assert.equal(app.state('recording'), false)
+    assert.match(app.state('error'), /within two minutes/)
+    assert.equal(app.state('silenceCountdown'), 0)
+    assert.equal(app.detectors[0].destroyed, true)
+    assert.equal(app.sent.filter(x => x instanceof ArrayBuffer).length, 0)
+  } finally { app.cleanup() }
 })
 
 test('Silero frame processor rejects short noise and waits through learner pauses', async () => {

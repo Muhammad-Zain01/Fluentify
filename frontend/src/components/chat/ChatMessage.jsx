@@ -1,5 +1,6 @@
 import { SoundOutlined, StopOutlined } from '@ant-design/icons'
 import { Button, Card, Flex, Typography, theme } from 'antd'
+import Caption from '../Caption'
 
 export default function ChatMessage({ item, chat }) {
   const { token } = theme.useToken()
@@ -14,7 +15,7 @@ export default function ChatMessage({ item, chat }) {
         styles={{ body: { padding: `${token.paddingXS}px ${token.paddingSM}px`, background: isUser ? token.colorPrimaryBg : token.colorFillAlter, borderRadius: token.borderRadius } }}
       >
         <Typography.Paragraph className="message-text">{text}</Typography.Paragraph>
-        {item.incomplete && <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Reply incomplete</Typography.Text>}
+        {item.incomplete && <Caption>Reply incomplete</Caption>}
       </Card>
       {item.audio?.length > 0 && <Button
         type="text"

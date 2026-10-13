@@ -5,6 +5,7 @@ import { paths } from '../../app/paths'
 import { typeLabel } from '../../features/vocabulary/presentation'
 import { useActiveVocabulary } from '../../features/vocabulary/useActiveVocabulary'
 import PerformancePanel from './PerformancePanel'
+import Caption from '../Caption'
 
 function ActiveVocabulary({ styles }) {
   const { token } = theme.useToken()
@@ -18,16 +19,16 @@ function ActiveVocabulary({ styles }) {
         ? <Alert type="warning" showIcon title={error} />
         : !items.length
           ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} styles={{ image: { height: token.controlHeightLG } }}
-            description={<Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Choose words to practice and Mira will use them in your conversations.</Typography.Text>}>
+            description={<Caption>Choose words to practice and Mira will use them in your conversations.</Caption>}>
             <Link to={paths.vocabulary}><Button size="small" icon={<PlusOutlined />}>Add vocabulary</Button></Link>
           </Empty>
           : <Flex vertical gap={token.marginSM} role="list" aria-label="Vocabulary you are practicing">
             {items.map(item => <Flex vertical key={item.id} role="listitem" className="vocabulary-row">
               <Flex align="baseline" gap="small" wrap>
                 <Typography.Text strong>{item.term}</Typography.Text>
-                <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{item.part_of_speech || typeLabel(item.item_type).toLowerCase()}</Typography.Text>
+                <Caption>{item.part_of_speech || typeLabel(item.item_type).toLowerCase()}</Caption>
               </Flex>
-              <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{item.definition}</Typography.Text>
+              <Caption>{item.definition}</Caption>
             </Flex>)}
           </Flex>}
   </Card>

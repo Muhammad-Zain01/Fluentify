@@ -1,11 +1,12 @@
 import { SearchOutlined } from '@ant-design/icons'
-import { Button, Card, DatePicker, Flex, Grid, Input, Select, Tag, Typography, theme } from 'antd'
+import { Button, DatePicker, Flex, Grid, Input, Select, theme } from 'antd'
 import { useState } from 'react'
 import { useLoaderData, useSearchParams } from 'react-router'
 import PageHeader from '../components/overview/PageHeader'
 import SessionMetrics from '../components/overview/SessionMetrics'
 import SessionsTable from '../components/overview/SessionsTable'
 import { filterSessions, summarizeSessions } from '../features/sessions/presentation'
+import Caption from '../components/Caption'
 
 export default function SessionsPage() {
   const { sessions, asOf } = useLoaderData()
@@ -38,24 +39,15 @@ export default function SessionsPage() {
   return <Flex vertical gap={token.margin} className="page-content overview-page sessions-page">
     <PageHeader title="Sessions" description="Your conversations, ready to pick up again." />
     <SessionMetrics summary={summarizeSessions(sessions, new Date(asOf))} />
-    <Card className="sessions-table-card" styles={{ body: { padding: 0 } }}>
-      <Flex vertical gap="small" style={{ padding: token.padding }}>
-        <Flex justify="space-between" align="center" gap="small">
-          <Typography.Title level={4} className="page-title" style={{ fontSize: token.fontSizeLG }}>Saved conversations</Typography.Title>
-          <Tag>{visible.length} {visible.length === 1 ? 'session' : 'sessions'}</Tag>
-        </Flex>
-        <Flex wrap gap="small" align="center" className="sessions-filters">
-          <Input className="sessions-search" size={mobile ? 'large' : 'middle'} prefix={<SearchOutlined />} placeholder="Search by title or ID…" aria-label="Search saved sessions" allowClear value={query} onChange={event => updateSearch(event.target.value)} />
-          <Select size={mobile ? 'large' : 'middle'} aria-label="Filter by status" value={status} onChange={setStatus} className="sessions-status-filter" options={[{ label: 'All statuses', value: 'all' }, { label: 'In progress', value: 'active' }, { label: 'Completed', value: 'completed' }]} />
-          <DatePicker.RangePicker size={mobile ? 'large' : 'middle'} aria-label="Filter by creation date" value={dates} onChange={setDates} className="sessions-date-filter" />
-          {filtered && <Button onClick={clearFilters}>Clear filters</Button>}
-        </Flex>
-      </Flex>
-      <SessionsTable sessions={visible} filtered={filtered} />
-    </Card>
+    <SessionsTable sessions={visible} filtered={filtered} toolbar={<>
+      <Input className="data-table-search" size={mobile ? 'large' : 'middle'} prefix={<SearchOutlined />} placeholder="Search by title or ID…" aria-label="Search saved sessions" allowClear value={query} onChange={event => updateSearch(event.target.value)} />
+      <Select size={mobile ? 'large' : 'middle'} aria-label="Filter by status" value={status} onChange={setStatus} className="sessions-status-filter" options={[{ label: 'All statuses', value: 'all' }, { label: 'In progress', value: 'active' }, { label: 'Completed', value: 'completed' }]} />
+      <DatePicker.RangePicker size={mobile ? 'large' : 'middle'} aria-label="Filter by creation date" value={dates} onChange={setDates} className="sessions-date-filter" />
+      {filtered && <Button onClick={clearFilters}>Clear filters</Button>}
+    </>} />
     <Flex justify="space-between" gap="middle" wrap>
-      <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Showing {visible.length} of {sessions.length} saved sessions · Latest 50</Typography.Text>
-      <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Resume in-progress conversations. Completed transcripts are not available yet.</Typography.Text>
+      <Caption>Showing {visible.length} of {sessions.length} saved sessions · Latest 50</Caption>
+      <Caption>Resume in-progress conversations. Completed transcripts are not available yet.</Caption>
     </Flex>
   </Flex>
 }

@@ -10,7 +10,7 @@ export function useActiveVocabulary() {
 
   const load = useCallback(async signal => {
     try {
-      const page = await listVocabulary({ status: 'active', limit: SESSION_VOCABULARY_LIMIT }, { signal })
+      const page = await listVocabulary({ status: 'active', pageSize: SESSION_VOCABULARY_LIMIT, sort: 'updated_at' }, { signal })
       setState({ items: page.items, total: page.total, loading: false, error: '' })
     } catch (error) {
       if (!signal?.aborted) setState(current => ({ ...current, loading: false, error: error.message || 'Your vocabulary could not be loaded.' }))

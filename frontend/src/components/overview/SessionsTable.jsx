@@ -1,8 +1,10 @@
 import { AudioOutlined } from '@ant-design/icons'
-import { Avatar, Badge, Empty, Flex, Table, Typography, theme } from 'antd'
+import { Avatar, Badge, Flex, Typography, theme } from 'antd'
 import { useNavigate } from 'react-router'
 import { paths } from '../../app/paths'
 import { formatDuration, formatSessionDate, sessionDate, sessionTitle } from '../../features/sessions/presentation'
+import Caption from '../Caption'
+import DataTable from '../data/DataTable'
 
 export function SessionStatus({ status }) {
   return status === 'completed'
@@ -10,7 +12,7 @@ export function SessionStatus({ status }) {
     : <Badge status="processing" text="In progress" />
 }
 
-export default function SessionsTable({ sessions, compact = false, filtered = false }) {
+export default function SessionsTable({ sessions, toolbar, compact = false, filtered = false }) {
   const { token } = theme.useToken()
   const navigate = useNavigate()
   const resumable = session => session.status === 'active'
@@ -22,7 +24,7 @@ export default function SessionsTable({ sessions, compact = false, filtered = fa
         <Avatar shape="square" size={token.controlHeight} icon={<AudioOutlined />} style={{ color: token.colorTextSecondary, background: token.colorFillAlter, flexShrink: 0 }} />
         <Flex vertical className="session-topic">
           <Typography.Text strong>{sessionTitle(session)}</Typography.Text>
-          <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM, ...numeric }}>#{String(session.id).slice(0, 8)}</Typography.Text>
+          <Caption style={numeric}>#{String(session.id).slice(0, 8)}</Caption>
         </Flex>
       </Flex>,
     },
@@ -32,7 +34,7 @@ export default function SessionsTable({ sessions, compact = false, filtered = fa
       defaultSortOrder: 'descend',
       render: value => {
         const date = formatSessionDate(value)
-        return <Typography.Text style={numeric}>{date.date} <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>· {date.time}</Typography.Text></Typography.Text>
+        return <Typography.Text style={numeric}>{date.date} <Caption>· {date.time}</Caption></Typography.Text>
       },
     },
     ...(!compact ? [
@@ -40,17 +42,12 @@ export default function SessionsTable({ sessions, compact = false, filtered = fa
     ] : []),
     { title: 'Status', dataIndex: 'status', width: 150, render: status => <SessionStatus status={status} /> },
   ]
-  return <Table
-    rowKey="id" columns={columns} dataSource={sessions} className="sessions-table" size="middle"
-    scroll={{ x: compact ? 600 : 800 }}
-    rowClassName={session => resumable(session) ? 'session-row-resumable' : ''}
-    onRow={session => {
-      if (!resumable(session)) return {}
-      const open = () => { void navigate(paths.practice(session.id)) }
-      return { onClick: open, tabIndex: 0, role: 'link', 'aria-label': `Resume ${sessionTitle(session)}`,
-        onKeyDown: event => { if (event.key === 'Enter') open() } }
-    }}
-    pagination={compact ? false : { pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
-    locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={filtered ? 'No sessions match your filters' : 'No saved sessions yet'} /> }}
+  return <DataTable
+    title="Saved conversations" countNoun={['session', 'sessions']} toolbar={toolbar}
+    columns={columns} dataSource={sessions} scrollX={compact ? 600 : 800}
+    pagination={compact ? false : { pageSize: 10 }}
+    onRowClick={session => { void navigate(paths.practice(session.id)) }} isRowClickable={resumable}
+    rowRole="link" rowName={sessionTitle} rowLabel={session => `Resume ${sessionTitle(session)}`}
+    empty={{ description: filtered ? 'No sessions match your filters' : 'No saved sessions yet' }}
   />
 }
