@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from asyncpg import PostgresError
-from sqlalchemy import Text, cast, func, or_, select
+from sqlalchemy import Text, cast, func, or_, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -20,11 +20,22 @@ EDITABLE_FIELDS = (
     "term", "item_type", "part_of_speech", "definition", "example_sentence",
     "category", "cefr_level", "synonyms", "is_active",
 )
-SORTS = {
-    "newest": (VocabularyItem.created_at.desc(), VocabularyItem.id),
-    "oldest": (VocabularyItem.created_at.asc(), VocabularyItem.id),
-    "term": (VocabularyItem.normalized_term.asc(), VocabularyItem.id),
+SORT_COLUMNS = {
+    "created_at": VocabularyItem.created_at,
+    "updated_at": VocabularyItem.updated_at,
+    "term": VocabularyItem.normalized_term,
+    "cefr_level": VocabularyItem.cefr_level,
+    "category": VocabularyItem.category,
 }
+CEFR_ORDER = ("A1", "A2", "B1", "B2", "C1", "C2")
+ADVANCED_LEVELS = ("C1", "C2")
+
+
+def _order_by(sort_by: str, order: str) -> tuple:
+    """Requested column first (empty values last), then term and id so pages never shuffle."""
+    column = SORT_COLUMNS[sort_by]
+    primary = (column.desc() if order == "desc" else column.asc()).nulls_last()
+    return primary, VocabularyItem.normalized_term.asc(), VocabularyItem.id
 
 
 class VocabularyError(RuntimeError):
@@ -72,8 +83,9 @@ class VocabularyStore:
             return record(item)
 
     async def list(self, *, status: str | None = None, item_type: str | None = None, category: str | None = None,
-                   cefr_level: str | None = None, search: str | None = None,
-                   sort: str = "newest", limit: int = 50, offset: int = 0) -> dict:
+                   cefr_level: str | None = None, search: str | None = None, sort_by: str = "created_at",
+                   order: str = "desc", limit: int = 50, offset: int = 0) -> tuple[list[dict], int]:
+        """One page of live items and the total number that match."""
         conditions = [VocabularyItem.archived_at.is_(None)]
         if status in ("active", "default"):
             conditions.append(VocabularyItem.is_active.is_(status == "active"))
@@ -91,9 +103,53 @@ class VocabularyStore:
         async with self._transaction("list") as session:
             total = await session.scalar(select(func.count(VocabularyItem.id)).where(*conditions))
             items = (await session.scalars(
-                select(VocabularyItem).where(*conditions).order_by(*SORTS[sort]).limit(limit).offset(offset)
+                select(VocabularyItem).where(*conditions).order_by(*_order_by(sort_by, order))
+                .limit(limit).offset(offset)
             )).all()
-            return {"items": [record(item) for item in items], "total": total or 0}
+            return [record(item) for item in items], total or 0
+
+    async def stats(self) -> dict:
+        live = VocabularyItem.archived_at.is_(None)
+        week_ago = datetime.now(UTC) - timedelta(days=7)
+        async with self._transaction("stats") as session:
+            totals = (await session.execute(select(
+                func.count(VocabularyItem.id),
+                func.count(VocabularyItem.id).filter(VocabularyItem.is_active.is_(True)),
+                func.count(VocabularyItem.id).filter(VocabularyItem.cefr_level.in_(ADVANCED_LEVELS)),
+                func.count(VocabularyItem.id).filter(VocabularyItem.created_at >= week_ago),
+            ).where(live))).one()
+            categories = (await session.execute(
+                select(VocabularyItem.category, func.count(VocabularyItem.id)).where(live)
+                .group_by(VocabularyItem.category)
+            )).all()
+            levels = dict((await session.execute(
+                select(VocabularyItem.cefr_level, func.count(VocabularyItem.id)).where(live)
+                .group_by(VocabularyItem.cefr_level)
+            )).all())
+        by_category = sorted(categories, key=lambda row: (row[0] is None, -row[1], row[0] or ""))
+        by_level = [(level, levels[level]) for level in (*CEFR_ORDER, None) if level in levels]
+        return {
+            "total": totals[0], "practicing": totals[1], "advanced": totals[2], "added_this_week": totals[3],
+            "by_category": [{"category": category, "count": count} for category, count in by_category],
+            "by_level": [{"cefr_level": level, "count": count} for level, count in by_level],
+        }
+
+    async def bulk(self, ids: list[UUID], action: str) -> int:
+        """Activate, deactivate or archive live items; returns how many changed."""
+        values = {
+            "activate": {"is_active": True},
+            "deactivate": {"is_active": False},
+            "archive": {"is_active": False, "archived_at": datetime.now(UTC)},
+        }[action]
+        async with self._transaction(f"bulk_{action}") as session:
+            result = await session.execute(
+                update(VocabularyItem)
+                .where(VocabularyItem.id.in_(ids), VocabularyItem.archived_at.is_(None),
+                       # Items already in the requested state are not touched or counted.
+                       *([VocabularyItem.is_active.is_(action == "deactivate")] if action != "archive" else []))
+                .values(**values, updated_at=func.now())
+            )
+            return result.rowcount or 0
 
     async def import_missing(self, entries: list[dict]) -> int:
         """Add entries whose term and type are not stored yet; returns how many were added.

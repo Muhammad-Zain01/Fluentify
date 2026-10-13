@@ -19,7 +19,7 @@ export default function SessionsTable({ sessions, compact = false, filtered = fa
     {
       title: 'Conversation', key: 'title', width: 320,
       render: (_, session) => <Flex gap="small" align="center">
-        <Avatar shape="square" size={token.controlHeight} icon={<AudioOutlined />} style={{ color: token.colorTextSecondary, background: token.colorFillAlter, flexShrink: 0, borderRadius: token.borderRadius }} />
+        <Avatar shape="square" size={token.controlHeight} icon={<AudioOutlined />} style={{ color: token.colorTextSecondary, background: token.colorFillAlter, flexShrink: 0 }} />
         <Flex vertical className="session-topic">
           <Typography.Text strong>{sessionTitle(session)}</Typography.Text>
           <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM, ...numeric }}>#{String(session.id).slice(0, 8)}</Typography.Text>

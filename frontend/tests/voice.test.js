@@ -291,6 +291,75 @@ test('silence confirmation can be cancelled before it submits audio', async () =
   } finally { app.cleanup() }
 })
 
+function sentSpeechSamples(app) {
+  const frame = app.sent.find(value => value instanceof ArrayBuffer)
+  assert.ok(frame, 'A recording should have been sent')
+  const wav = new DataView(frame, HEADER_SIZE)
+  return Array.from({ length: wav.getUint32(40, true) / 2 }, (_, index) => wav.getInt16(44 + index * 2, true))
+}
+
+test('resuming during the countdown preserves all speech and waits for the final pause', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.startConversation()
+    const vad = app.detectors[0].options
+    vad.onSpeechStart()
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array([0.25, 0.5]))
+    assert.equal(app.state('status'), 'confirming')
+    vad.onSpeechStart()
+    vad.onSpeechRealStart()
+    assert.equal(app.state('silenceCountdown'), 0)
+    await delay(2100)
+    assert.equal(app.sent.filter(value => value instanceof ArrayBuffer).length, 0)
+    await vad.onSpeechEnd(new Float32Array([0.75]))
+    vad.onSpeechStart()
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array([-0.5]))
+    await waitForCaptures(app)
+    assert.deepEqual(sentSpeechSamples(app), [8192, 16384, 24575, -16384])
+    assert.equal(app.sent.filter(value => value instanceof ArrayBuffer).length, 1)
+  } finally { app.cleanup() }
+})
+
+test('a noise misfire restarts the countdown without discarding recorded speech', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.startConversation()
+    const vad = app.detectors[0].options
+    vad.onSpeechStart()
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array([0.25, 0.5]))
+    vad.onSpeechStart()
+    assert.equal(app.state('silenceCountdown'), 0)
+    vad.onVADMisfire()
+    assert.equal(app.state('status'), 'confirming')
+    await waitForCaptures(app)
+    assert.deepEqual(sentSpeechSamples(app), [8192, 16384])
+  } finally { app.cleanup() }
+})
+
+test('cancel send discards the entire buffered message before a new message', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.startConversation()
+    const vad = app.detectors[0].options
+    for (const sample of [0.25, 0.5]) {
+      vad.onSpeechStart()
+      vad.onSpeechRealStart()
+      await vad.onSpeechEnd(new Float32Array([sample]))
+    }
+    app.hook.cancelPendingSpeech()
+    await delay(2100)
+    assert.equal(app.sent.filter(value => value instanceof ArrayBuffer).length, 0)
+    vad.onSpeechStart()
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array([-0.5]))
+    await waitForCaptures(app)
+    assert.deepEqual(sentSpeechSamples(app), [-16384])
+  } finally { app.cleanup() }
+})
+
 test('speaker echo cannot interrupt or submit during playback, generation gaps, or the echo tail', async () => {
   const app = await loadHook()
   try {

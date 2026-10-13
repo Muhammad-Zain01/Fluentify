@@ -10,7 +10,7 @@ function Synonyms({ synonyms }) {
   return <Flex wrap gap={token.marginXXS} align="center" onClick={stop} aria-label="Similar words">
     <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Similar:</Typography.Text>
     {synonyms.map(synonym => <Tooltip key={synonym.term} title={synonym.note}>
-      <Tag variant="filled" style={{ marginInlineEnd: 0 }} tabIndex={synonym.note ? 0 : undefined}
+      <Tag tabIndex={synonym.note ? 0 : undefined}
         aria-label={synonym.note ? `${synonym.term}: ${synonym.note}` : synonym.term}>{synonym.term}</Tag>
     </Tooltip>)}
   </Flex>
@@ -24,7 +24,7 @@ export default function VocabularyTable({ items, pending, filtered, pagination, 
       render: (_, item) => <Flex vertical className="vocabulary-term">
         <Flex gap={token.marginXS} align="center" wrap>
           <Typography.Text strong>{item.term}</Typography.Text>
-          {item.cefr_level && <Tag color="blue" variant="outlined" style={{ marginInlineEnd: 0 }} aria-label={`Level ${item.cefr_level}`}>{item.cefr_level}</Tag>}
+          {item.cefr_level && <Tag color="blue" variant="outlined" aria-label={`Level ${item.cefr_level}`}>{item.cefr_level}</Tag>}
         </Flex>
         <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>
           {[typeLabel(item.item_type), item.part_of_speech, item.category && categoryLabel(item.category)].filter(Boolean).join(' · ')}

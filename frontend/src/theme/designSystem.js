@@ -45,8 +45,24 @@ export function chartPalette(token) {
 }
 export const chatDimensions = { width: 920, height: 720, microphone: 40, waveformWidth: 160, waveformHeight: 32, emptyIcon: 64 }
 
+// Elevation, tinted with the text color so shadows read as depth rather than grey haze.
+// Ant Design reads boxShadowSecondary for every popup (Select, Dropdown, DatePicker,
+// Popover, Popconfirm, Tooltip), boxShadow for Modal/Drawer/Message, and
+// boxShadowTertiary for subtle surfaces.
+const shadowColor = '16, 19, 45'
+const elevation = {
+  overlay: `0 12px 32px rgba(${shadowColor}, 0.12), 0 2px 6px rgba(${shadowColor}, 0.06)`,
+  popup: `0 8px 24px rgba(${shadowColor}, 0.10), 0 2px 6px rgba(${shadowColor}, 0.05)`,
+  surface: `0 1px 2px rgba(${shadowColor}, 0.04)`,
+}
+
+// Keyboard/focus ring shared by every input-like control.
+const focusRing = 'rgba(0, 102, 255, 0.12)'
+const focusShadow = `0 0 0 3px ${focusRing}`
+
 export const appTheme = {
   token: {
+    // Brand and semantic colors
     colorPrimary: colors.primary,
     colorPrimaryBg: '#e8f2ff',
     colorPrimaryBgHover: '#deebff',
@@ -56,14 +72,24 @@ export const appTheme = {
     colorWarning: colors.warning,
     colorError: colors.error,
     purple: colors.purple,
+    // Text, surfaces and lines
     colorText: colors.text,
     colorTextSecondary: colors.secondary,
     colorTextTertiary: colors.muted,
     colorBgLayout: colors.canvas,
     colorBgContainer: colors.surface,
+    colorBgElevated: colors.surface,
     colorFillAlter: colors.subtle,
     colorBorder: colors.border,
     colorBorderSecondary: colors.border,
+    colorSplit: colors.border,
+    // Hover/selected rows in menus, selects, tables and pickers
+    controlItemBgHover: colors.subtle,
+    controlItemBgActive: '#e8f2ff',
+    controlItemBgActiveHover: '#deebff',
+    controlOutline: focusRing,
+    controlOutlineWidth: 3,
+    // Typography
     fontFamily: 'Poppins, "Helvetica Neue", Arial, sans-serif',
     fontSize: 13,
     fontSizeSM: 12,
@@ -73,9 +99,11 @@ export const appTheme = {
     fontSizeHeading3: 18,
     fontSizeHeading4: 16,
     fontWeightStrong: 500,
+    // Shape, spacing and sizing
     borderRadius: 8,
     borderRadiusLG: 12,
     borderRadiusSM: 6,
+    borderRadiusXS: 4,
     sizeUnit: 4,
     sizeStep: 4,
     padding: 16,
@@ -88,8 +116,10 @@ export const appTheme = {
     controlHeight: 32,
     controlHeightLG: 44,
     controlHeightSM: 28,
-    boxShadow: '0 4px 20px rgba(30, 65, 110, 0.04)',
-    boxShadowSecondary: '0 2px 12px rgba(30, 65, 110, 0.03)',
+    // Elevation
+    boxShadow: elevation.overlay,
+    boxShadowSecondary: elevation.popup,
+    boxShadowTertiary: elevation.surface,
   },
   components: {
     Layout: {
@@ -112,6 +142,32 @@ export const appTheme = {
       borderColor: colors.border,
       headerSortActiveBg: colors.canvas, bodySortBg: colors.surface,
     },
-    Button: { primaryShadow: 'none', fontWeight: 400 },
+    Button: { primaryShadow: 'none', defaultShadow: 'none', dangerShadow: 'none', fontWeight: 400 },
+    // Inputs share one focus ring and a primary hover border.
+    Input: { activeShadow: focusShadow, hoverBorderColor: colors.primary },
+    InputNumber: { activeShadow: focusShadow, hoverBorderColor: colors.primary },
+    DatePicker: { activeShadow: focusShadow, hoverBorderColor: colors.primary, cellActiveWithRangeBg: '#e8f2ff' },
+    Select: {
+      hoverBorderColor: colors.primary, activeOutlineColor: focusRing,
+      optionHeight: 32, optionPadding: '6px 10px', optionActiveBg: colors.subtle,
+      optionSelectedBg: '#e8f2ff', optionSelectedColor: colors.primary, optionSelectedFontWeight: 500,
+    },
+    Segmented: {
+      trackBg: colors.subtle, trackPadding: 2, itemColor: colors.secondary, itemHoverColor: colors.text,
+      itemHoverBg: 'rgba(16, 19, 45, 0.04)', itemSelectedBg: colors.surface, itemSelectedColor: colors.text,
+    },
+    Tag: { defaultBg: colors.subtle, defaultColor: colors.secondary },
+    Switch: { handleShadow: `0 1px 2px rgba(${shadowColor}, 0.2)` },
+    Modal: { titleFontSize: 16, contentBg: colors.surface, headerBg: colors.surface },
+    Popover: { titleMinWidth: 160 },
+    Dropdown: { paddingBlock: 6 },
+    Tooltip: { maxWidth: 280 },
+    Pagination: { itemActiveBg: '#e8f2ff' },
   },
+}
+
+// Component props applied app-wide by the root ConfigProvider, so pages don't repeat them.
+export const componentDefaults = {
+  // Filled tags with no trailing gap; pass variant="outlined" for an outlined tag.
+  tag: { variant: 'filled', style: { marginInlineEnd: 0 } },
 }

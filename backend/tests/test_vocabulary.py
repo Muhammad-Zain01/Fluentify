@@ -118,17 +118,55 @@ class VocabularyApiTests(unittest.TestCase):
         store.create.assert_not_awaited()
         store.update.assert_not_awaited()
 
-    def test_list_forwards_filters_and_returns_total(self):
+    def test_list_forwards_filters_and_returns_a_page(self):
         client, store = self.make_client()
-        store.list.return_value = {"items": [item_record()], "total": 7}
+        store.list.return_value = ([item_record()], 51)
         response = client.get("/api/vocabulary?status=active&item_type=idiom&category=feelings&cefr_level=C1"
-                              "&search=cake&sort=term&limit=10&offset=20")
+                              "&search=%20cake%20&sort_by=term&order=asc&page=3&page_size=10")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["total"], 7)
+        body = response.json()
+        self.assertEqual({key: body[key] for key in ("total", "page", "page_size", "total_pages")},
+                         {"total": 51, "page": 3, "page_size": 10, "total_pages": 6})
+        self.assertEqual(len(body["items"]), 1)
         store.list.assert_awaited_once_with(status="active", item_type="idiom", category="feelings", cefr_level="C1",
-                                            search="cake", sort="term", limit=10, offset=20)
-        for query in ("status=archived", "category=sports", "cefr_level=D1"):
-            self.assertEqual(client.get(f"/api/vocabulary?{query}").status_code, 422)
+                                            search="cake", sort_by="term", order="asc", limit=10, offset=20)
+
+    def test_list_defaults_and_rejects_bad_queries(self):
+        client, store = self.make_client()
+        store.list.return_value = ([], 0)
+        body = client.get("/api/vocabulary").json()
+        self.assertEqual((body["page"], body["page_size"], body["total_pages"], body["items"]), (1, 25, 0, []))
+        store.list.assert_awaited_once_with(status="all", item_type=None, category=None, cefr_level=None, search=None,
+                                            sort_by="created_at", order="desc", limit=25, offset=0)
+        for query in ("status=archived", "category=sports", "cefr_level=D1", "page=0", "page_size=101",
+                      "sort_by=definition", "order=up", "limit=10", f"search={'x' * 121}"):
+            self.assertEqual(client.get(f"/api/vocabulary?{query}").status_code, 422, query)
+
+    def test_stats_are_returned_with_their_schema(self):
+        client, store = self.make_client()
+        store.stats.return_value = {
+            "total": 3, "practicing": 1, "advanced": 1, "added_this_week": 2,
+            "by_category": [{"category": "money", "count": 2}, {"category": None, "count": 1}],
+            "by_level": [{"cefr_level": "B2", "count": 2}, {"cefr_level": None, "count": 1}],
+        }
+        response = client.get("/api/vocabulary/stats")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), store.stats.return_value)
+
+    def test_bulk_validates_ids_and_reports_changes(self):
+        client, store = self.make_client()
+        store.bulk.return_value = 2
+        ids = [str(uuid4()), str(uuid4())]
+        response = client.post("/api/vocabulary/bulk", json={"action": "activate", "ids": ids})
+        self.assertEqual(response.json(), {"action": "activate", "updated": 2})
+        args = store.bulk.await_args.args
+        self.assertEqual(([str(value) for value in args[0]], args[1]), (ids, "activate"))
+        for payload in ({"action": "delete", "ids": ids}, {"action": "archive", "ids": []},
+                        {"action": "archive", "ids": [ids[0], ids[0]]}, {"action": "archive", "ids": ["nope"]},
+                        {"action": "archive", "ids": [str(uuid4()) for _ in range(101)]},
+                        {"action": "archive", "ids": ids, "force": True}):
+            self.assertEqual(client.post("/api/vocabulary/bulk", json=payload).status_code, 422, payload)
+        store.bulk.assert_awaited_once()
 
     def test_patch_sends_only_changed_fields(self):
         client, store = self.make_client()
@@ -336,19 +374,23 @@ class PostgresVocabularyTests(unittest.IsolatedAsyncioTestCase):
         await self._setup()
         self.marker = f"zz{uuid4().hex[:8]}"
 
+    async def listed(self, **filters):
+        items, total = await self.store.list(**filters)
+        return {"items": items, "total": total}
+
     async def mine(self, **filters):
-        return await self.store.list(search=self.marker, **filters)
+        return await self.listed(search=self.marker, **filters)
 
     async def test_crud_filters_and_archive(self):
         idiom = await self.add("Piece of Cake", "idiom", is_active=True)
         word = await self.add("deadline", part_of_speech="noun")
         self.assertFalse(word["is_active"])
-        self.assertEqual((await self.store.list(search=f"{self.marker} piece_of"))["total"], 0)  # "_" is literal
-        active = await self.store.list(status="active", search=f"  {self.marker.upper()}  PIECE  of ")
+        self.assertEqual((await self.listed(search=f"{self.marker} piece_of"))["total"], 0)  # "_" is literal
+        active = await self.listed(status="active", search=f"  {self.marker.upper()}  PIECE  of ")
         self.assertEqual([item["id"] for item in active["items"]], [idiom["id"]])
         self.assertEqual([item["id"] for item in (await self.mine(status="default"))["items"]], [word["id"]])
         self.assertEqual((await self.mine(item_type="idiom"))["total"], 1)
-        self.assertEqual([item["id"] for item in (await self.mine(sort="term"))["items"]], [word["id"], idiom["id"]])
+        self.assertEqual([item["id"] for item in (await self.mine(sort_by="term", order="asc"))["items"]], [word["id"], idiom["id"]])
 
         updated = await self.store.update(word["id"], {"is_active": True, "example_sentence": "Friday."})
         self.assertTrue(updated["is_active"])
@@ -383,7 +425,7 @@ class PostgresVocabularyTests(unittest.IsolatedAsyncioTestCase):
         await self.add("hectic", category="daily_life", cefr_level="B2")
         self.assertEqual((await self.mine(category="alternatives"))["total"], 1)
         self.assertEqual((await self.mine(cefr_level="C1"))["total"], 0)
-        found = await self.store.list(search=f"{self.marker}MAJOR")
+        found = await self.listed(search=f"{self.marker}MAJOR")
         self.assertEqual([entry["id"] for entry in found["items"]], [item["id"]])
         renamed = await self.store.update(item["id"], {"term": f"{self.marker}major"})
         self.assertEqual(renamed["synonyms"], [])  # an item is not its own synonym
@@ -398,3 +440,30 @@ class PostgresVocabularyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.store.import_missing(entries), 0)
         terms = sorted(entry["term"] for entry in (await self.mine())["items"])
         self.assertEqual(terms, sorted([kept["term"], f"{self.marker} refund"]))
+
+    async def test_sorting_stats_and_bulk(self):
+        b2 = await self.add("beta", cefr_level="B2", category="money")
+        c1 = await self.add("alpha", cefr_level="C1", category="money", is_active=True)
+        none = await self.add("gamma")
+        by_level = [item["id"] for item in (await self.mine(sort_by="cefr_level", order="desc"))["items"]]
+        self.assertEqual(by_level, [c1["id"], b2["id"], none["id"]])  # empty levels sort last either way
+        by_level = [item["id"] for item in (await self.mine(sort_by="cefr_level", order="asc"))["items"]]
+        self.assertEqual(by_level, [b2["id"], c1["id"], none["id"]])
+
+        before = await self.store.stats()
+        self.assertGreaterEqual(before["total"], 3)
+        self.assertGreaterEqual(before["advanced"], 1)
+        self.assertGreaterEqual(before["added_this_week"], 3)
+        self.assertGreaterEqual(dict((row["category"], row["count"]) for row in before["by_category"])["money"], 2)
+        levels = [row["cefr_level"] for row in before["by_level"]]
+        self.assertEqual(levels, sorted(levels, key=lambda level: (level is None, level or "")))
+
+        ids = [b2["id"], c1["id"], none["id"]]
+        self.assertEqual(await self.store.bulk(ids, "activate"), 2)  # c1 was already active
+        self.assertEqual((await self.mine(status="active"))["total"], 3)
+        self.assertEqual(await self.store.bulk(ids, "deactivate"), 3)
+        self.assertEqual(await self.store.bulk([b2["id"], uuid4()], "archive"), 1)
+        self.assertEqual(await self.store.bulk([b2["id"]], "archive"), 0)  # already archived
+        after = await self.store.stats()
+        self.assertEqual(after["total"], before["total"] - 1)
+        self.assertEqual(after["practicing"], before["practicing"] - 1)

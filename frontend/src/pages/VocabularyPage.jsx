@@ -103,7 +103,7 @@ export default function VocabularyPage() {
       <Flex vertical gap="small" style={{ padding: token.padding }}>
         <Flex justify="space-between" align="center" gap="small">
           <Typography.Title level={4} className="page-title" style={{ fontSize: token.fontSizeLG }}>Your vocabulary</Typography.Title>
-          <Tag variant="filled" style={{ marginInlineEnd: 0 }}>{total} {total === 1 ? 'item' : 'items'}</Tag>
+          <Tag>{total} {total === 1 ? 'item' : 'items'}</Tag>
         </Flex>
         <Flex wrap gap="small" align="center" className="sessions-filters">
           <Segmented size={size} aria-label="Filter by practice status" value={filters.status} onChange={value => setFilter('status', value)}

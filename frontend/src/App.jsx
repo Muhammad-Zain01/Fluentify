@@ -1,7 +1,7 @@
 import { App as AntApp, ConfigProvider, theme } from 'antd'
 import { RouterProvider } from 'react-router/dom'
 import { router } from './app/router'
-import { appTheme, chartDimensions, chatDimensions, shellDimensions } from './theme/designSystem'
+import { appTheme, chartDimensions, chatDimensions, componentDefaults, shellDimensions } from './theme/designSystem'
 
 function ThemedApplication() {
   const { token } = theme.useToken()
@@ -19,5 +19,5 @@ function ThemedApplication() {
 }
 
 export default function App() {
-  return <ConfigProvider theme={appTheme}><ThemedApplication /></ConfigProvider>
+  return <ConfigProvider theme={appTheme} {...componentDefaults}><ThemedApplication /></ConfigProvider>
 }

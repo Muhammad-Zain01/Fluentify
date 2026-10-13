@@ -43,7 +43,7 @@ export default function OverviewLayout({ selected, busy, children }) {
     {!mobile && <Layout.Sider theme="light" width={shellDimensions.sidebar} collapsed={collapsed} collapsedWidth={shellDimensions.collapsedSidebar} trigger={null} className="overview-sider" style={{ borderInlineEnd: `${token.lineWidth}px solid ${token.colorBorderSecondary}` }}>
       <Flex vertical className="overview-sider-content" style={{ paddingBlock: token.paddingSM }}>
         <Flex align="center" justify={collapsed ? 'center' : 'flex-start'} gap="small" className="overview-brand" style={{ minHeight: token.controlHeightLG, paddingInline: collapsed ? 0 : token.paddingSM }}>
-          <Avatar shape="square" size={token.controlHeight} icon={<BookOutlined />} style={{ ...brandTone, flexShrink: 0, borderRadius: token.borderRadius }} aria-hidden="true" />
+          <Avatar shape="square" size={token.controlHeight} icon={<BookOutlined />} style={{ ...brandTone, flexShrink: 0 }} aria-hidden="true" />
           {!collapsed && <Typography.Text strong style={{ fontSize: token.fontSizeLG }}>English Learning</Typography.Text>}
         </Flex>
         <Flex justify="center" style={{ padding: `${token.paddingSM}px ${collapsed ? 0 : token.paddingSM}px` }}>

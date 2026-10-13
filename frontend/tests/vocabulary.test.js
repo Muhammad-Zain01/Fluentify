@@ -12,11 +12,11 @@ test('vocabulary filters accept only known values from the URL', () => {
 })
 
 test('vocabulary query maps page filters to API parameters', () => {
-  assert.equal(vocabularyQuery(), 'status=all&limit=50')
+  assert.equal(vocabularyQuery(), 'status=all&page=1&page_size=50')
   assert.deepEqual(Object.fromEntries(new URLSearchParams(vocabularyQuery({ category: 'money', level: 'B2', sort: 'term', page: 3 }))),
-    { status: 'all', limit: '50', category: 'money', cefr_level: 'B2', sort: 'term', offset: '100' })
+    { status: 'all', page: '3', page_size: '50', category: 'money', cefr_level: 'B2', sort_by: 'term', order: 'asc' })
   const params = new URLSearchParams(vocabularyQuery({ status: 'active', type: 'phrasal_verb', search: 'look & see', limit: 6 }))
-  assert.deepEqual(Object.fromEntries(params), { status: 'active', limit: '6', item_type: 'phrasal_verb', search: 'look & see' })
+  assert.deepEqual(Object.fromEntries(params), { status: 'active', page: '1', page_size: '6', item_type: 'phrasal_verb', search: 'look & see' })
 })
 
 test('type labels are readable and unknown types pass through', () => {

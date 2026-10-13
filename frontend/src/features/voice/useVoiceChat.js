@@ -7,6 +7,7 @@ import { API_URL } from '../../lib/apiClient'
 const WS_URL = `${API_URL.replace(/^http/, 'ws')}/api/voice/ws`
 const ECHO_TAIL_MS = 500
 const SILENCE_CONFIRMATION_MS = 2000
+const MAX_SPEECH_SAMPLES = 16000 * 120
 
 export default function useVoiceChat(notify, databaseSessionId) {
   const [messages, setMessages] = useState([])
@@ -150,13 +151,17 @@ export default function useVoiceChat(notify, databaseSessionId) {
     setPlayingId(null)
   }
 
-  function clearSilenceConfirmation() {
+  function stopSilenceConfirmation() {
     clearTimeout(silenceTimerRef.current)
     clearInterval(silenceTickerRef.current)
     silenceTimerRef.current = null
     silenceTickerRef.current = null
-    pendingSpeechRef.current = null
     setSilenceCountdown(0)
+  }
+
+  function clearSilenceConfirmation() {
+    stopSilenceConfirmation()
+    pendingSpeechRef.current = null
   }
 
   function cancelPendingSpeech() {
@@ -181,9 +186,23 @@ export default function useVoiceChat(notify, databaseSessionId) {
   }
 
   function queueSpeechForConfirmation(samples, socket, isCurrent) {
-    clearSilenceConfirmation()
-    const captureId = crypto.randomUUID()
-    pendingSpeechRef.current = { samples, captureId, socket, isCurrent }
+    const pending = pendingSpeechRef.current ?? {
+      chunks: [], sampleCount: 0, captureId: crypto.randomUUID(), socket, isCurrent,
+    }
+    if (pending.sampleCount + samples.length > MAX_SPEECH_SAMPLES) {
+      stopConversation()
+      setError('Please finish your message within two minutes so your speech can be sent.')
+      return
+    }
+    pending.chunks.push(samples)
+    pending.sampleCount += samples.length
+    pendingSpeechRef.current = pending
+    startSilenceConfirmation()
+  }
+
+  function startSilenceConfirmation() {
+    stopSilenceConfirmation()
+    if (!pendingSpeechRef.current) return
     const startedAt = performance.now()
     const updateCountdown = () => {
       const remaining = Math.max(0, SILENCE_CONFIRMATION_MS - (performance.now() - startedAt))
@@ -200,12 +219,20 @@ export default function useVoiceChat(notify, databaseSessionId) {
     }, SILENCE_CONFIRMATION_MS)
   }
 
-  async function sendPendingSpeech({ samples, captureId, socket, isCurrent }) {
+  async function sendPendingSpeech({ chunks, sampleCount, captureId, socket, isCurrent }) {
     if (!isCurrent() || mutedRef.current || socket.readyState !== WebSocket.OPEN) return
     submittingSpeechRef.current = true
     busyRef.current = true
     setStatus('transcribing')
     try {
+      // VAD finishes a separate segment at each pause. Join only once, when the
+      // learner finishes the whole message, so resumed speech keeps its prefix.
+      const samples = new Float32Array(sampleCount)
+      let offset = 0
+      for (const chunk of chunks) {
+        samples.set(chunk, offset)
+        offset += chunk.length
+      }
       const data = await speechWav(samples).arrayBuffer()
       if (!isCurrent() || mutedRef.current || socket.readyState !== WebSocket.OPEN) {
         submittingSpeechRef.current = false
@@ -511,25 +538,31 @@ export default function useVoiceChat(notify, databaseSessionId) {
         stream, audioContext: contextRef.current,
         onSpeechStart: () => {
           if (current() && !echoBlockedRef.current && !mutedRef.current && !submittingSpeechRef.current) {
-            cancelPendingSpeech()
+            stopSilenceConfirmation()
             candidateSpeech = true
             speechSamples = 0
           }
         },
         onSpeechRealStart: () => {
           if (!current() || echoBlockedRef.current || mutedRef.current || submittingSpeechRef.current) return
+          stopSilenceConfirmation()
           userSpeakingRef.current = true
           interruptReply()
           setError('')
           setStatus('listening')
         },
-        onVADMisfire: () => { candidateSpeech = false },
+        onVADMisfire: () => {
+          candidateSpeech = false
+          if (!current() || echoBlockedRef.current || mutedRef.current || submittingSpeechRef.current) return
+          // A rejected noise segment must not discard an earlier real segment.
+          if (pendingSpeechRef.current) startSilenceConfirmation()
+        },
         onFrameProcessed: (_probabilities, frame) => {
           if (!current() || echoBlockedRef.current || mutedRef.current || !candidateSpeech) return
           speechSamples += frame.length
-          if (speechSamples >= 16000 * 120) {
+          if ((pendingSpeechRef.current?.sampleCount ?? 0) + speechSamples >= MAX_SPEECH_SAMPLES) {
             stopConversation()
-            setError('Please pause at least once every two minutes so your speech can be sent.')
+            setError('Please finish your message within two minutes so your speech can be sent.')
           }
         },
         onSpeechEnd: async samples => {

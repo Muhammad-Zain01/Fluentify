@@ -42,7 +42,7 @@ export default function SessionsPage() {
       <Flex vertical gap="small" style={{ padding: token.padding }}>
         <Flex justify="space-between" align="center" gap="small">
           <Typography.Title level={4} className="page-title" style={{ fontSize: token.fontSizeLG }}>Saved conversations</Typography.Title>
-          <Tag variant="filled" style={{ marginInlineEnd: 0 }}>{visible.length} {visible.length === 1 ? 'session' : 'sessions'}</Tag>
+          <Tag>{visible.length} {visible.length === 1 ? 'session' : 'sessions'}</Tag>
         </Flex>
         <Flex wrap gap="small" align="center" className="sessions-filters">
           <Input className="sessions-search" size={mobile ? 'large' : 'middle'} prefix={<SearchOutlined />} placeholder="Search by title or ID…" aria-label="Search saved sessions" allowClear value={query} onChange={event => updateSearch(event.target.value)} />

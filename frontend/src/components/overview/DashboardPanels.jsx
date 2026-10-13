@@ -17,7 +17,7 @@ function PreviewRow({ item, meta, score, onOpen, last }) {
       <Typography.Text strong style={{ fontSize: token.fontSizeSM }}>{item.title}</Typography.Text>
       <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{item.description || meta}</Typography.Text>
     </Flex>
-    {score != null ? <Tag color={score >= 80 ? 'success' : 'processing'} style={{ marginInlineEnd: 0 }}>{score}%</Tag> : <Flex vertical align="flex-end" className="dashboard-row-schedule">
+    {score != null ? <Tag color={score >= 80 ? 'success' : 'processing'}>{score}%</Tag> : <Flex vertical align="flex-end" className="dashboard-row-schedule">
       <Typography.Text style={{ fontSize: token.fontSizeSM }}>{item.when}</Typography.Text>
       <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{item.time}</Typography.Text>
     </Flex>}

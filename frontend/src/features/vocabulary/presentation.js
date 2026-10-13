@@ -67,12 +67,11 @@ export function vocabularyFilters(searchParams) {
 }
 
 export function vocabularyQuery({ status = 'all', type = null, category = null, level = null, sort = 'newest', search = '', page = 1, limit = PAGE_SIZE } = {}) {
-  const params = new URLSearchParams({ status, limit: String(limit) })
+  const params = new URLSearchParams({ status, page: String(page), page_size: String(limit) })
   if (type) params.set('item_type', type)
   if (category) params.set('category', category)
   if (level) params.set('cefr_level', level)
-  if (sort !== 'newest') params.set('sort', sort)
+  if (sort === 'term') { params.set('sort_by', 'term'); params.set('order', 'asc') }
   if (search) params.set('search', search)
-  if (page > 1) params.set('offset', String((page - 1) * limit))
   return params.toString()
 }

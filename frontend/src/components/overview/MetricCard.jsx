@@ -9,10 +9,10 @@ export default function MetricCard({ title, value, icon, tone = 'primary', capti
     <Flex vertical gap={token.marginXS} className="metric-content">
       <Flex justify="space-between" align="center" gap="small">
         <Flex align="center" gap="small" className="metric-title">
-          <Avatar shape="square" size={token.controlHeightSM} icon={icon} style={{ color, background, flexShrink: 0, fontSize: token.fontSize, borderRadius: token.borderRadius }} />
+          <Avatar shape="square" size={token.controlHeightSM} icon={icon} style={{ color, background, flexShrink: 0, fontSize: token.fontSize }} />
           <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{title}</Typography.Text>
         </Flex>
-        {trend && <Tag variant="filled" color="success" icon={<ArrowUpOutlined />} style={{ marginInlineEnd: 0 }}>{trend}</Tag>}
+        {trend && <Tag color="success" icon={<ArrowUpOutlined />}>{trend}</Tag>}
       </Flex>
       <Flex justify="space-between" align="flex-end" gap="small">
         <Flex vertical gap={token.marginXXS}>

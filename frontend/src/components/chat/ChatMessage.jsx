@@ -11,7 +11,7 @@ export default function ChatMessage({ item, chat }) {
       <Card
         size="small"
         variant="borderless"
-        styles={{ root: { boxShadow: 'none' }, body: { padding: `${token.paddingXS}px ${token.paddingSM}px`, background: isUser ? token.colorPrimaryBg : token.colorFillAlter, borderRadius: token.borderRadius } }}
+        styles={{ body: { padding: `${token.paddingXS}px ${token.paddingSM}px`, background: isUser ? token.colorPrimaryBg : token.colorFillAlter, borderRadius: token.borderRadius } }}
       >
         <Typography.Paragraph className="message-text">{text}</Typography.Paragraph>
         {item.incomplete && <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Reply incomplete</Typography.Text>}

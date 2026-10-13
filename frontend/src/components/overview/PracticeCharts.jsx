@@ -98,7 +98,7 @@ function SpeakingProgress({ now }) {
     <Flex align="baseline" gap="small" wrap style={{ marginBottom: token.marginSM }}>
       <Typography.Text strong style={{ fontSize: token.fontSizeHeading2, lineHeight: 1 }}>{latest}</Typography.Text>
       <Typography.Text type="secondary">/ 100</Typography.Text>
-      <Tag variant="filled" color="success" icon={<ArrowUpOutlined />} style={{ marginInlineEnd: 0 }}>{latest - data[0].score} pts</Tag>
+      <Tag color="success" icon={<ArrowUpOutlined />}>{latest - data[0].score} pts</Tag>
       <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>since {data[0].label}</Typography.Text>
     </Flex>
     <ResponsiveContainer width="100%" height={chartDimensions.plotHeight} minWidth={0}>
