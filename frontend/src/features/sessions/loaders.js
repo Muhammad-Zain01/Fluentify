@@ -10,6 +10,11 @@ export async function overviewLoader(args) {
   return { sessions, asOf: new Date().toISOString() }
 }
 
+// The design preview should be available without the sessions backend.
+export function dashboardLoader() {
+  return { asOf: new Date().toISOString() }
+}
+
 // A local title/ID filter must not fetch the same 50 records on every keypress.
 // Normal navigation, explicit revalidation and other URL changes still reload.
 export function shouldRevalidateSessions({ currentUrl, nextUrl, defaultShouldRevalidate }) {

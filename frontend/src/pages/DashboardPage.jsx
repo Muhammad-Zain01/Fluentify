@@ -1,44 +1,36 @@
-import { CalendarOutlined, PlusOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Flex, Skeleton, Tag, Typography, theme } from 'antd'
+import { AudioOutlined, BarChartOutlined, BookOutlined, CalendarOutlined, PlusOutlined, SafetyOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Col, Flex, Row, Skeleton, Tag, Tooltip, Typography, theme } from 'antd'
 import { lazy, Suspense } from 'react'
-import { Link, useLoaderData } from 'react-router'
-import { paths } from '../app/paths'
+import { useLoaderData } from 'react-router'
 import PageHeader from '../components/overview/PageHeader'
-import SessionMetrics from '../components/overview/SessionMetrics'
-import SessionsTable from '../components/overview/SessionsTable'
-import { summarizeSessions, weeklyActivity } from '../features/sessions/presentation'
+import MetricCard from '../components/overview/MetricCard'
+import { dashboardPreview } from '../features/sessions/dashboardPreview'
 import { useCreateSession } from '../features/sessions/useCreateSession'
 import { chartDimensions } from '../theme/designSystem'
 
-// Chart code is only downloaded on the dashboard, not sessions/chat routes.
 const PracticeCharts = lazy(() => import('../components/overview/PracticeCharts'))
+const DashboardPanels = lazy(() => import('../components/overview/DashboardPanels'))
+const icons = { sessions: <AudioOutlined />, speaking: <BarChartOutlined />, grammar: <SafetyOutlined />, vocabulary: <BookOutlined /> }
 
 export default function DashboardPage() {
-  const { sessions, asOf } = useLoaderData()
+  const { asOf } = useLoaderData()
   const { token } = theme.useToken()
   const { creating, error, startNewSession } = useCreateSession()
   const now = new Date(asOf)
-  const summary = summarizeSessions(sessions, now)
-  const activity = weeklyActivity(sessions, now)
-
-  return <Flex vertical gap="middle" className="page-content overview-page">
-    <PageHeader title="Dashboard" description="Your English practice, one conversation at a time." action={<Tag icon={<CalendarOutlined />}>{now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</Tag>} />
-    <SessionMetrics summary={summary} />
-    <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Based on your latest {sessions.length} saved sessions (up to 50), not all-time totals.</Typography.Text>
+  return <Flex vertical gap={token.margin} className="page-content overview-page dashboard-page">
+    <PageHeader title="Dashboard" description="Welcome back, Zain 👋" action={<Flex gap="small" align="center" wrap>
+      <Tooltip title="Learning metrics, charts and lesson lists use sample data while the dashboard design is being developed."><Tag>Preview data</Tag></Tooltip>
+      <Flex gap="small" align="center" style={{ padding: token.paddingXS, border: `${token.lineWidth}px solid ${token.colorBorderSecondary}`, borderRadius: token.borderRadius, background: token.colorBgContainer }}><CalendarOutlined /><Typography.Text style={{ fontSize: token.fontSizeSM }}>{now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</Typography.Text></Flex>
+      <Button type="primary" aria-label="New session" icon={<PlusOutlined />} loading={creating} onClick={() => { void startNewSession() }}>New session</Button>
+    </Flex>} />
     {error && <Alert type="error" showIcon title={error} />}
-
+    <Row gutter={[token.margin, token.margin]}>
+      {dashboardPreview.metrics.map(metric => <Col xs={24} sm={12} xl={6} key={metric.title}><MetricCard {...metric} icon={icons[metric.icon]} caption="vs last month" /></Col>)}
+    </Row>
     <Suspense fallback={<Card style={{ minHeight: chartDimensions.loadingHeight }}><Skeleton active paragraph={{ rows: 3 }} /></Card>}>
-      <PracticeCharts activity={activity} summary={summary} />
+      <PracticeCharts now={now} />
+      <DashboardPanels now={now} creating={creating} onStart={() => { void startNewSession() }} />
     </Suspense>
-
-    <Card title="Recent conversations" extra={<Link to={paths.sessions}>View all</Link>} styles={{ body: { padding: 0 }, title: { whiteSpace: 'normal', overflowWrap: 'anywhere' } }}>
-      <SessionsTable sessions={sessions.slice(0, 5)} compact />
-    </Card>
-    <Card variant="borderless" style={{ background: token.colorPrimaryBg }}>
-      <Flex justify="space-between" align="center" gap="large" wrap>
-        <Flex vertical gap="small"><Typography.Title level={4} className="page-title">A little practice goes a long way</Typography.Title><Typography.Text type="secondary">Start a conversation with Mira and make English part of your day.</Typography.Text></Flex>
-        <Button type="primary" size="large" icon={<PlusOutlined />} loading={creating} onClick={() => { void startNewSession() }}>New session</Button>
-      </Flex>
-    </Card>
+    <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Sample learning data · Your saved conversations are available in Sessions.</Typography.Text>
   </Flex>
 }

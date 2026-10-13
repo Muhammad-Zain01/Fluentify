@@ -10,7 +10,7 @@ export default function SessionMetrics({ summary }) {
     { title: 'Messages', value: summary.messages, icon: <MessageOutlined />, tone: 'error', caption: 'Across recent sessions' },
     { title: 'This week', value: summary.thisWeek, icon: <CalendarOutlined />, tone: 'purple', caption: 'Since Monday' },
   ]
-  return <Row gutter={[token.marginSM, token.marginSM]}>
+  return <Row gutter={[token.margin, token.margin]}>
     {metrics.map(metric => <Col xs={12} lg={6} key={metric.title}><MetricCard {...metric} /></Col>)}
   </Row>
 }

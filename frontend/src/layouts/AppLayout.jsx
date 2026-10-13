@@ -31,7 +31,7 @@ export default function AppLayout() {
   return <Layout className="app-shell">
     {!(chatRoute && screens.sm === false) && <Layout.Sider width={240} collapsed={collapsed} collapsedWidth={64} trigger={null} className="app-sider">
       <Flex vertical gap="large" className="sider-inner" style={collapsed ? { paddingInline: 0 } : undefined}>
-        {!collapsed && <Typography.Title level={4} className="sider-brand">Mira English</Typography.Title>}
+        {!collapsed && <Typography.Title level={4} className="sider-brand">English Learning</Typography.Title>}
         <Menu mode="inline" selectedKeys={[selected]} items={navigationItems} />
       </Flex>
     </Layout.Sider>}

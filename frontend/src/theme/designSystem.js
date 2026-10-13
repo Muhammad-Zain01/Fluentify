@@ -22,19 +22,28 @@ export const shellDimensions = {
   content: 1280,
 }
 
-export const chartDimensions = { plotHeight: 176, loadingHeight: 258 }
-export const chatDimensions = { width: 920, height: 720 }
+export const chartDimensions = { plotHeight: 180, loadingHeight: 250, categoryDonut: 180, vocabularyDonut: 138 }
 
-// The practice reference uses a different type scale from the compact overview.
-// Keep its scoped overrides here so colors and future theme changes still have
-// one source of truth, without changing dashboard/session-list typography.
-export const lessonTheme = {
-  token: { fontFamily: 'Arial, Helvetica, sans-serif' },
-  components: {
-    Card: { headerFontSize: 18, bodyPadding: 20 },
-    Menu: { itemHeight: 48, itemMarginBlock: 12, collapsedWidth: 76, collapsedIconSize: 24 },
-  },
+// Geometry and semantic styles shared by dashboard cards and preview details.
+export const dashboardDimensions = { listAvatar: 36, listRow: 62 }
+
+export function semanticTone(token, tone = 'primary') {
+  const tones = {
+    primary: [token.colorPrimary, token.colorPrimaryBg],
+    success: [token.colorSuccess, token.colorSuccessBg],
+    error: [token.colorError, token.colorErrorBg],
+    warning: [token.colorWarning, token.colorWarningBg],
+    purple: [token.purple, token.purple1],
+    neutral: [token.colorTextSecondary, token.colorFillAlter],
+  }
+  const [color, background] = tones[tone] || tones.primary
+  return { color, background }
 }
+
+export function chartPalette(token) {
+  return [token.colorPrimary, token.blue5, token.blue4, token.blue3, token.blue2]
+}
+export const chatDimensions = { width: 920, height: 720, microphone: 40, waveformWidth: 160, waveformHeight: 32, emptyIcon: 64 }
 
 export const appTheme = {
   token: {
@@ -56,12 +65,14 @@ export const appTheme = {
     colorBorder: colors.border,
     colorBorderSecondary: colors.border,
     fontFamily: 'Poppins, "Helvetica Neue", Arial, sans-serif',
-    fontSize: 14,
-    fontSizeHeading1: 28,
-    fontSizeHeading2: 24,
-    fontSizeHeading3: 20,
-    fontSizeHeading4: 18,
-    fontWeightStrong: 600,
+    fontSize: 13,
+    fontSizeSM: 12,
+    fontSizeLG: 14,
+    fontSizeHeading1: 24,
+    fontSizeHeading2: 22,
+    fontSizeHeading3: 18,
+    fontSizeHeading4: 16,
+    fontWeightStrong: 500,
     borderRadius: 8,
     borderRadiusLG: 12,
     borderRadiusSM: 6,
@@ -74,7 +85,7 @@ export const appTheme = {
     margin: 16,
     marginLG: 20,
     marginXL: 24,
-    controlHeight: 36,
+    controlHeight: 32,
     controlHeightLG: 44,
     controlHeightSM: 28,
     boxShadow: '0 4px 20px rgba(30, 65, 110, 0.04)',
@@ -86,19 +97,21 @@ export const appTheme = {
       headerBg: colors.surface, headerHeight: shellDimensions.header, headerPadding: '0 24px',
     },
     Menu: {
-      itemHeight: 44, itemMarginBlock: 4, itemMarginInline: 8,
-      itemBorderRadius: 10, itemColor: colors.secondary,
-      iconSize: 20, collapsedIconSize: 22, collapsedWidth: shellDimensions.collapsedSidebar,
+      itemHeight: 40, itemMarginBlock: 4, itemMarginInline: 4, itemPaddingInline: 10,
+      itemFontSize: 13, itemBorderRadius: 8, itemColor: colors.secondary,
+      iconSize: 16, collapsedIconSize: 18, collapsedWidth: shellDimensions.collapsedSidebar,
+      iconMarginInlineEnd: 8,
       activeBarBorderWidth: 0,
     },
-    Card: { bodyPadding: 16, headerFontSize: 16, headerHeight: 48 },
-    Statistic: { contentFontSize: 24, titleFontSize: 14 },
+    Card: { bodyPadding: 16, headerFontSize: 14, headerHeight: 44 },
+    Statistic: { contentFontSize: 24, titleFontSize: 13 },
     Table: {
       headerBg: colors.canvas, headerColor: colors.secondary,
       rowHoverBg: colors.canvas, cellPaddingBlock: 12, cellPaddingInline: 16,
+      cellPaddingBlockSM: 8, cellPaddingInlineSM: 16,
       borderColor: colors.border,
       headerSortActiveBg: colors.canvas, bodySortBg: colors.surface,
     },
-    Button: { primaryShadow: 'none', fontWeight: 600 },
+    Button: { primaryShadow: 'none', fontWeight: 400 },
   },
 }

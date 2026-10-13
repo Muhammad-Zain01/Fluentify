@@ -1,5 +1,5 @@
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, DatePicker, Flex, Input, Select, Typography, theme } from 'antd'
+import { Alert, Button, Card, DatePicker, Flex, Grid, Input, Select, Tag, Typography, theme } from 'antd'
 import { useState } from 'react'
 import { useLoaderData, useSearchParams } from 'react-router'
 import PageHeader from '../components/overview/PageHeader'
@@ -11,6 +11,7 @@ import { useCreateSession } from '../features/sessions/useCreateSession'
 export default function SessionsPage() {
   const { sessions, asOf } = useLoaderData()
   const { token } = theme.useToken()
+  const mobile = Grid.useBreakpoint().sm === false
   const [searchParams, setSearchParams] = useSearchParams()
   const [status, setStatus] = useState('all')
   const [dates, setDates] = useState(null)
@@ -36,21 +37,27 @@ export default function SessionsPage() {
     setDates(null)
   }
 
-  return <Flex vertical gap="middle" className="page-content overview-page">
-    <PageHeader title="Sessions" description="Review and manage your speaking practice." action={<Button type="primary" size="large" icon={<PlusOutlined />} loading={creating} onClick={() => { void startNewSession() }}>Create new session</Button>} />
+  return <Flex vertical gap={token.margin} className="page-content overview-page sessions-page">
+    <PageHeader title="Sessions" description="Your conversations, ready to pick up again." action={<Button type="primary" aria-label="New session" icon={<PlusOutlined />} loading={creating} onClick={() => { void startNewSession() }}>New session</Button>} />
     <SessionMetrics summary={summarizeSessions(sessions, new Date(asOf))} />
     {error && <Alert type="error" showIcon title={error} />}
-    <Card styles={{ body: { padding: 0 } }}>
-      <Flex wrap gap="middle" align="center" className="sessions-filters" style={{ padding: token.padding }}>
-        <Input className="sessions-search" size="large" prefix={<SearchOutlined />} placeholder="Search sessions by title or ID…" aria-label="Search saved sessions" allowClear value={query} onChange={event => updateSearch(event.target.value)} />
-        <Select size="large" aria-label="Filter by status" value={status} onChange={setStatus} className="sessions-status-filter" options={[{ label: 'All statuses', value: 'all' }, { label: 'In progress', value: 'active' }, { label: 'Completed', value: 'completed' }]} />
-        <DatePicker.RangePicker size="large" aria-label="Filter by creation date" value={dates} onChange={setDates} className="sessions-date-filter" />
-        {filtered && <Button onClick={clearFilters}>Clear filters</Button>}
+    <Card className="sessions-table-card" styles={{ body: { padding: 0 } }}>
+      <Flex vertical gap="small" style={{ padding: token.padding }}>
+        <Flex justify="space-between" align="center" gap="small">
+          <Typography.Title level={4} className="page-title" style={{ fontSize: token.fontSizeLG }}>Saved conversations</Typography.Title>
+          <Tag style={{ marginInlineEnd: 0 }}>{visible.length} {visible.length === 1 ? 'session' : 'sessions'}</Tag>
+        </Flex>
+        <Flex wrap gap="small" align="center" className="sessions-filters">
+          <Input className="sessions-search" size={mobile ? 'large' : 'middle'} prefix={<SearchOutlined />} placeholder="Search by title or ID…" aria-label="Search saved sessions" allowClear value={query} onChange={event => updateSearch(event.target.value)} />
+          <Select size={mobile ? 'large' : 'middle'} aria-label="Filter by status" value={status} onChange={setStatus} className="sessions-status-filter" options={[{ label: 'All statuses', value: 'all' }, { label: 'In progress', value: 'active' }, { label: 'Completed', value: 'completed' }]} />
+          <DatePicker.RangePicker size={mobile ? 'large' : 'middle'} aria-label="Filter by creation date" value={dates} onChange={setDates} className="sessions-date-filter" />
+          {filtered && <Button onClick={clearFilters}>Clear filters</Button>}
+        </Flex>
       </Flex>
       <SessionsTable sessions={visible} filtered={filtered} />
     </Card>
     <Flex justify="space-between" gap="middle" wrap>
-      <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Showing {visible.length} of {sessions.length} recent sessions. The backend returns up to 50.</Typography.Text>
+      <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Showing {visible.length} of {sessions.length} saved sessions · Latest 50</Typography.Text>
       <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Resume in-progress conversations. Completed transcripts are not available yet.</Typography.Text>
     </Flex>
   </Flex>

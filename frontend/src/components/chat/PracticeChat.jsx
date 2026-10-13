@@ -1,84 +1,96 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeftOutlined, AudioMutedOutlined, AudioOutlined, LeftOutlined, RightOutlined, RobotOutlined, TableOutlined, PlusOutlined, SendOutlined, StopOutlined } from '@ant-design/icons'
-import { Alert, Avatar, Button, Card, Dropdown, Flex, Grid, Input, Modal, Progress, Spin, Tag, Tooltip, Typography, App as AntApp, theme } from 'antd'
+import { AudioMutedOutlined, AudioOutlined, CloseOutlined, CoffeeOutlined, MessageOutlined, PlusOutlined, SendOutlined, SmileOutlined, SolutionOutlined, StopOutlined } from '@ant-design/icons'
+import { Alert, Avatar, Button, Card, Empty, Flex, Grid, Input, Progress, Spin, Tooltip, Typography, App as AntApp, theme } from 'antd'
 import useVoiceChat from '../../features/voice/useVoiceChat'
-import { useCreateSession } from '../../features/sessions/useCreateSession'
 import ChatMessage from './ChatMessage'
 import LessonPanels from './LessonPanels'
-import { ReferenceAvatar, ReferenceWaveform } from './ReferenceAssets'
-import { lessonPreview, phraseMatches } from '../../features/sessions/lessonPreview'
+import VoiceWaveform from './VoiceWaveform'
+import { chatDimensions, semanticTone } from '../../theme/designSystem'
 
 const statusLabels = {
   ready: 'Type a message or start a voice conversation.',
   listening: 'Listening… speak, then pause to send automatically.',
-  transcribing: 'Transcribing your speech…',
-  thinking: 'Mira is thinking…',
-  speaking: 'Mira is replying… microphone detection is paused.',
-  resuming: 'Mira finished. Resuming microphone detection…',
+  speaking: 'Mira is speaking…',
+  resuming: 'Your turn — getting the microphone ready…',
   confirming: 'I heard you. Speak again to continue, or wait to send.',
   muted: 'Microphone muted. Unmute it when you are ready to speak.',
 }
 
-export default function PracticeChat({ onBack, sessionId }) {
+const conversationStarters = [
+  { label: 'Introduce yourself', icon: <SmileOutlined />, text: 'Hi Mira! Can I introduce myself and get feedback on my English?' },
+  { label: 'Job interview', icon: <SolutionOutlined />, text: 'Can we practice a job interview? Please ask me the first question.' },
+  { label: 'Talk about my day', icon: <CoffeeOutlined />, text: 'I would like to practice talking about my day. Can you ask me about it?' },
+]
+
+export default function PracticeChat({ sessionId }) {
   const { message } = AntApp.useApp()
   const { token } = theme.useToken()
   const mobile = Grid.useBreakpoint().sm === false
+  const composerSize = mobile ? 'large' : 'middle'
+  const composerControlSize = mobile ? token.controlHeightLG : token.controlHeight
+  const microphoneSize = mobile ? token.controlHeightLG : chatDimensions.microphone
   const chat = useVoiceChat(message, sessionId)
-  const { creating: creatingSession, error: sessionError, startNewSession } = useCreateSession()
+  const primaryTone = semanticTone(token)
   const [draft, setDraft] = useState('')
   const [showText, setShowText] = useState(false)
-  const [showExample, setShowExample] = useState(true)
   const bottomRef = useRef(null)
+  const textInputRef = useRef(null)
   const unavailable = chat.busy || chat.recording || chat.voiceStarting || chat.connection === 'connecting'
   const voiceActive = chat.recording || chat.voiceStarting
-  const preview = showExample && !chat.messages.length && chat.connection === 'disconnected' && !voiceActive
-  const matches = phraseMatches(chat.messages)
+  // Empty tutor turns are hidden; the composer loader stands in until the reply text is revealed.
+  const visibleMessages = chat.messages.filter(item => item.role !== 'assistant' || item.text || item.incomplete)
+  const waitingForReply = ['transcribing', 'thinking'].includes(chat.status) || visibleMessages.length < chat.messages.length
+  const waveformActive = chat.voiceStarting || (chat.recording && !chat.muted && ['listening', 'confirming'].includes(chat.status))
 
   useEffect(() => {
-    if (!preview) bottomRef.current?.scrollIntoView({ block: 'nearest' })
-  }, [chat.messages, chat.status, preview])
+    bottomRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [chat.messages, chat.status])
+
+  useEffect(() => {
+    if (showText) textInputRef.current?.focus({ cursor: 'end', preventScroll: true })
+  }, [showText])
 
   async function send() {
-    setShowExample(false)
     if (await chat.sendText(draft)) setDraft('')
   }
 
   function toggleVoice() {
-    setShowExample(false)
     if (voiceActive) chat.stopConversation()
     else void chat.startConversation()
   }
 
-  function newConversation() {
-    void startNewSession(chat.reset)
-  }
-
-  return <div className="lesson-workspace">
+  return <Flex className="lesson-workspace" style={{ display: 'grid' }}>
     <Flex vertical gap="small" className="lesson-conversation-column">
-      <Card className="lesson-header" styles={{ body: { padding: token.padding } }}>
-        <Flex align="flex-start" gap="large">
-          <ReferenceAvatar size={mobile ? 48 : 76} lesson />
-          <Flex vertical gap="small" className="lesson-heading-text">
-            <Flex gap="small" align="center" wrap><Typography.Title level={3} className="page-title" style={{ fontSize: mobile ? token.fontSizeHeading3 : token.fontSizeHeading2 }}>Lesson: {lessonPreview.title}</Typography.Title><Tooltip title="Reference lesson, example transcript and scores. Sample messages are never saved or sent to the tutor."><Tag>{preview ? 'Preview' : 'Practice'}</Tag></Tooltip></Flex>
-            <Typography.Text type="secondary" style={{ fontSize: token.fontSizeLG }}>{lessonPreview.description}</Typography.Text>
-            <Flex gap="small" wrap>{lessonPreview.phrases.map(phrase => <Tag key={phrase.text} style={{ padding: '4px 12px', color: token.colorPrimary, background: token.colorPrimaryBg, border: 0, borderRadius: token.borderRadiusLG }}>{phrase.text}</Tag>)}</Flex>
-          </Flex>
-          {!mobile && <Tooltip title="Lesson navigation is not connected yet"><Button className="lesson-navigation" onClick={() => Modal.info({ title: 'Reference lesson', content: 'The design shows lesson 3 of 10. A lesson library and lesson navigation are not connected yet.' })}><LeftOutlined /> Lesson 3 of 10 <RightOutlined /></Button></Tooltip>}
-        </Flex>
-      </Card>
       <Card className="lesson-chat-card" styles={{ body: { padding: token.paddingSM, height: '100%', display: 'flex', flexDirection: 'column' } }}>
     <Flex vertical className="chat-session">
-      <Flex vertical gap={preview ? token.marginXS : token.margin} className="chat-history" style={preview ? { paddingBottom: 0 } : undefined} role="log" aria-label="Conversation with Mira" aria-live="polite">
-        {preview ? lessonPreview.messages.map((item, index) => <ChatMessage key={`preview-${index}`} item={item} chat={chat} preview />) : <>
-          <ChatMessage item={{ role: 'assistant', text: 'Hi, I’m Mira. Tell me about your day, and let’s practice English together.' }} chat={chat} />
-          {chat.messages.map(item => <ChatMessage key={item.id} item={item} chat={chat} />)}
-        </>}
-        {preview && <Flex gap="middle" align="center"><Avatar size={32} icon={<RobotOutlined />} style={{ background: token.colorPrimaryBg, color: token.colorPrimary }} /><Tooltip title="Example typing indicator"><Tag style={{ background: token.colorFillAlter, border: 0 }}>•••</Tag></Tooltip></Flex>}
+      <Flex align="center" gap="small" className="chat-header" style={{ paddingBottom: token.paddingSM, marginBottom: token.marginSM, borderBottom: `${token.lineWidth}px solid ${token.colorBorderSecondary}` }}>
+        <Avatar size={token.controlHeight} icon={<MessageOutlined />} style={{ color: primaryTone.color, background: primaryTone.background, flexShrink: 0 }} />
+        <Flex vertical className="chat-header-text">
+          <Typography.Title level={4} className="page-title" style={{ fontSize: token.fontSizeLG }}>Practice session</Typography.Title>
+          <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Speak or type with Mira, your English tutor</Typography.Text>
+        </Flex>
+      </Flex>
+      <Flex vertical gap={token.margin} className="chat-history" role="log" aria-label="Conversation with Mira" aria-live="polite">
+        {!visibleMessages.length && !waitingForReply && <Empty
+          className="chat-empty-state"
+          image={<Avatar size={chatDimensions.emptyIcon} icon={<AudioOutlined />} style={{ color: primaryTone.color, background: primaryTone.background, fontSize: token.fontSizeHeading2 }} />}
+          styles={{ image: { height: 'auto', marginBottom: token.marginSM } }}
+          description={<Flex vertical align="center" gap={token.marginXXS}>
+            <Typography.Title level={4} className="page-title" style={{ fontSize: token.fontSizeHeading4 }}>Ready when you are</Typography.Title>
+            <Typography.Text type="secondary">Tap the microphone to speak, or pick a topic to start typing.</Typography.Text>
+          </Flex>}
+        >
+          <Flex wrap justify="center" gap="small" role="group" aria-label="Conversation starters">
+            {conversationStarters.map(starter => <Button key={starter.label} size="small" shape="round" icon={starter.icon} disabled={unavailable} onClick={() => { void chat.sendText(starter.text) }}>{starter.label}</Button>)}
+          </Flex>
+        </Empty>}
+        {visibleMessages.map(item => <ChatMessage key={item.id} item={item} chat={chat} />)}
         <div ref={bottomRef} />
       </Flex>
 
       <Flex vertical gap={token.marginXXS} className="chat-composer" style={{ paddingTop: 0 }}>
-        {(sessionError || chat.error) && <Alert type="error" showIcon title={sessionError || chat.error} />}
+        {chat.error && <Alert type="error" showIcon title={chat.error} />}
+        {chat.sessionLost && !chat.error && <Alert type="warning" showIcon title="Your session disconnected. Reconnect to continue." action={<Button size="small" loading={chat.connection === 'connecting'} onClick={chat.reconnect}>Reconnect</Button>} />}
         {chat.silenceCountdown > 0 && <Flex vertical gap="small" className="speech-confirmation" style={{ padding: token.paddingXS, border: `${token.lineWidth}px solid ${token.colorBorder}`, borderRadius: token.borderRadiusSM }} role="status" aria-live="polite">
           <Flex justify="space-between" align="center" gap="middle">
             <Typography.Text>I heard you. Sending in {Math.ceil(chat.silenceCountdown / 1000)}s.</Typography.Text>
@@ -87,43 +99,57 @@ export default function PracticeChat({ onBack, sessionId }) {
           <Progress percent={chat.silenceProgress} showInfo={false} />
           <Typography.Text type="secondary">Speak again to continue this turn.</Typography.Text>
         </Flex>}
-        {showText && <Input.TextArea
+        {showText && <Flex align="flex-end" gap={token.marginXS} className="text-message-composer" role="group" aria-label="Message composer" style={{
+          padding: `${token.paddingXXS}px ${token.paddingXXS}px ${token.paddingXXS}px ${token.paddingSM}px`,
+          background: token.colorBgContainer,
+          '--composer-border': `${token.lineWidth}px solid ${token.colorBorder}`,
+          borderRadius: composerControlSize / 2 + token.paddingXXS,
+          '--composer-focus-border': token.colorPrimary,
+          '--composer-focus-ring': `0 0 0 ${token.controlOutlineWidth}px ${token.colorPrimaryBg}`,
+        }}>
+          <Input.TextArea
+          ref={textInputRef}
+          id="lesson-message-input"
+          variant="borderless"
           size={mobile ? 'large' : 'middle'}
           value={draft}
           onChange={event => setDraft(event.target.value)}
           placeholder="Write a message…"
           autoSize={{ minRows: 1, maxRows: 4 }}
-          style={{ fontSize: mobile ? token.fontSizeLG : token.fontSize, minHeight: mobile ? token.controlHeightLG : token.controlHeight }}
+          style={{ fontSize: token.fontSize, flex: 1, minWidth: 0, outline: 'none', paddingInline: 0, paddingBlock: (composerControlSize - token.fontSize * token.lineHeight) / 2 }}
           maxLength={2000}
           disabled={unavailable}
           aria-label="Your message"
           onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault()
-              send()
+              void send()
             }
           }}
-        />}
-        <Flex align="center" justify="space-between" gap="middle" className="lesson-voice-composer" style={{ padding: `${token.paddingXXS}px ${token.paddingSM}px`, border: `${token.lineWidth}px solid ${token.colorBorderSecondary}`, borderRadius: 48 }}>
-          <Dropdown trigger={['click']} menu={{ items: [
-            { key: 'text', icon: <TableOutlined />, label: showText ? 'Hide text input' : 'Type a message' },
-            { key: 'new', icon: <PlusOutlined />, label: 'New conversation', disabled: creatingSession },
-            { key: 'back', icon: <ArrowLeftOutlined />, label: 'Back to dashboard' },
-          ], onClick: ({ key }) => { if (key === 'text') setShowText(value => !value); else if (key === 'new') newConversation(); else onBack() } }}>
-            <Button type="text" shape="circle" size="large" icon={<TableOutlined />} aria-label="Text input and chat actions" loading={creatingSession} style={{ background: token.colorFillAlter, width: 60, height: 60, fontSize: 24 }} />
-          </Dropdown>
-          <Flex gap="middle" align="center" justify="center" className="voice-waveform-controls">
-            {!mobile && <ReferenceWaveform />}
-            <Button shape="circle" type="primary" className="lesson-microphone" icon={voiceActive ? <StopOutlined /> : <AudioOutlined />} aria-label={voiceActive ? 'End conversation' : 'Start conversation'} danger={voiceActive} loading={chat.voiceStarting} disabled={!voiceActive && (chat.busy || chat.connection === 'connecting')} onClick={toggleVoice} style={{ width: 76, height: 76, fontSize: 32, boxShadow: `0 0 0 4px ${token.colorPrimaryBg}` }} />
-            {!mobile && <ReferenceWaveform right />}
+          />
+          <Button type={draft.trim() ? 'primary' : 'text'} shape="circle" size={composerSize} icon={<SendOutlined />} aria-label="Send" disabled={unavailable || !draft.trim()} onClick={() => { void send() }} style={{ flexShrink: 0 }} />
+        </Flex>}
+        {waitingForReply && <Flex justify="center" className="reply-loader">
+          <Flex align="center" gap="small" role="status" aria-live="polite" style={{ padding: `${token.paddingXXS}px ${token.paddingSM}px`, background: token.colorPrimaryBg, borderRadius: token.controlHeightLG }}>
+            <Spin size="small" />
+            <Typography.Text style={{ color: token.colorPrimary, fontSize: token.fontSizeSM }}>Mira is thinking…</Typography.Text>
           </Flex>
-          <Button type="text" shape="circle" size="large" icon={<SendOutlined />} aria-label="Send" disabled={unavailable || !draft.trim()} onClick={send} style={{ color: token.colorPrimary, background: token.colorPrimaryBg, width: 60, height: 60, fontSize: 24 }} />
+        </Flex>}
+        <Flex align="center" gap="middle" className="lesson-voice-composer" style={{ display: 'grid', gridTemplateColumns: `${composerControlSize}px minmax(0, 1fr) ${composerControlSize}px`, padding: `${token.paddingXXS}px ${token.paddingSM}px`, border: `${token.lineWidth}px solid ${token.colorBorderSecondary}`, borderRadius: token.controlHeightLG }}>
+          <Tooltip title={showText ? 'Hide text input' : 'Type a message'}>
+            <Button type="text" shape="circle" size={composerSize} icon={showText ? <CloseOutlined /> : <PlusOutlined />} aria-label={showText ? 'Hide text input' : 'Type a message'} aria-expanded={showText} aria-controls={showText ? 'lesson-message-input' : undefined} onClick={() => setShowText(value => !value)} style={{ background: token.colorFillAlter, flexShrink: 0, fontSize: token.fontSizeHeading4 }} />
+          </Tooltip>
+          <Flex gap={token.marginXXS} align="center" justify="center" className="voice-waveform-controls">
+            {!mobile && <VoiceWaveform active={waveformActive} />}
+            <Button shape="circle" size={composerSize} type="primary" className="lesson-microphone" icon={voiceActive ? <StopOutlined /> : <AudioOutlined />} aria-label={voiceActive ? 'End conversation' : 'Start conversation'} aria-pressed={voiceActive} danger={voiceActive} loading={chat.voiceStarting} disabled={!voiceActive && (chat.busy || chat.connection === 'connecting')} onClick={toggleVoice} style={{ width: microphoneSize, height: microphoneSize, minWidth: microphoneSize, flexShrink: 0, fontSize: token.fontSizeHeading3, boxShadow: voiceActive ? `0 0 0 ${token.paddingXXS}px ${chat.voiceStarting ? token.colorPrimaryBg : token.colorErrorBg}` : undefined }} />
+            {!mobile && <VoiceWaveform active={waveformActive} mirrored />}
+          </Flex>
         </Flex>
         <Flex justify="center" align="center" gap="small" wrap>
-          <Flex align="center" gap="small" role="status" aria-live="polite">
-            {(chat.busy || chat.voiceStarting || chat.connection === 'connecting') && <Spin size="small" />}
-            <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{preview ? 'Click to speak' : chat.connection === 'connecting' ? 'Connecting…' : chat.voiceStarting ? 'Preparing microphone…' : statusLabels[chat.status] || statusLabels.ready}</Typography.Text>
-          </Flex>
+          {!waitingForReply && <Flex align="center" gap="small" role="status" aria-live="polite">
+            {(chat.voiceStarting || chat.connection === 'connecting') && <Spin size="small" />}
+            <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>{chat.connection === 'connecting' ? 'Connecting…' : chat.voiceStarting ? 'Preparing microphone…' : statusLabels[chat.status] || statusLabels.ready}</Typography.Text>
+          </Flex>}
           {chat.recording && <Button
               size="small"
               icon={chat.muted ? <AudioOutlined /> : <AudioMutedOutlined />}
@@ -135,6 +161,6 @@ export default function PracticeChat({ onBack, sessionId }) {
     </Flex>
       </Card>
     </Flex>
-    <LessonPanels preview={preview} matches={matches} />
-  </div>
+    <LessonPanels />
+  </Flex>
 }

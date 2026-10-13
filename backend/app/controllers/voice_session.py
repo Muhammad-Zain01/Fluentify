@@ -684,9 +684,11 @@ class VoiceSession:
                 if time.monotonic() - self._last_activity < settings.VOICE_SESSION_IDLE_TIMEOUT_SECONDS:
                     continue
                 log_event("session.idle_timeout", session_id=self.session_id)
-                await self._set_status(
-                    "ready", message="Session closed after inactivity. Reconnect to continue."
-                )
+                # The client shows its own reconnect prompt when the socket closes.
+                await self._set_status("ready")
+                # Let the status frame reach the client before the close frame.
+                with contextlib.suppress(Exception):
+                    await self._writer.drain()
                 await self.request_close()
                 return
         except asyncio.CancelledError:

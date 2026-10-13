@@ -14,6 +14,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
   const [status, setStatus] = useState('ready')
   const [recording, setRecording] = useState(false)
   const [error, setError] = useState('')
+  const [sessionLost, setSessionLost] = useState(false)
   const [playingId, setPlayingId] = useState(null)
   const socketRef = useRef(null)
   const connectingRef = useRef(null)
@@ -378,6 +379,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
                 id: crypto.randomUUID(), role: item.role, text: item.text,
               })))
             }
+            setSessionLost(false)
             setConnection('connected')
             resolve(socket)
             return
@@ -402,7 +404,10 @@ export default function useVoiceChat(notify, databaseSessionId) {
         sessionRef.current = null
         cancelVoice()
         setConnection('disconnected')
-        fail(message)
+        // A close without a recorded failure is the server ending the session
+        // (for example after inactivity); show a reconnect prompt, not an error.
+        if (failure) fail(failure)
+        else { fail(''); setSessionLost(true) }
       }
     })
     connectingRef.current = promise
@@ -602,8 +607,13 @@ export default function useVoiceChat(notify, databaseSessionId) {
     busyRef.current = false
     setMessages([])
     setError('')
+    setSessionLost(false)
     setConnection('disconnected')
     setStatus('ready')
+  }
+
+  function reconnect() {
+    void connect().catch(() => {})
   }
 
   function reset() {
@@ -611,11 +621,17 @@ export default function useVoiceChat(notify, databaseSessionId) {
     disconnect()
   }
 
+  // Open the session socket on entry so persisted history is displayed immediately.
   // Leaving a route releases browser resources, not the durable conversation.
-  useEffect(() => () => { disconnect() }, [])
+  useEffect(() => {
+    void connect().catch(() => {})
+    return () => { disconnect() }
+  // connect and disconnect are intentionally kept stable for this hook lifecycle.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [databaseSessionId])
 
-  return { messages, connection, status, recording, voiceStarting, error, playingId,
+  return { messages, connection, status, recording, voiceStarting, error, sessionLost, playingId,
     silenceCountdown, silenceProgress: Math.max(0, Math.min(100, ((SILENCE_CONFIRMATION_MS - silenceCountdown) / SILENCE_CONFIRMATION_MS) * 100)),
-    muted, sendText, startConversation, stopConversation, toggleMute, cancelPendingSpeech, replay, reset,
+    muted, sendText, startConversation, stopConversation, toggleMute, cancelPendingSpeech, replay, reset, reconnect,
     busy: busyRef.current }
 }

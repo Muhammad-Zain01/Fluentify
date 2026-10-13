@@ -3,7 +3,7 @@ import AppLayout from '../layouts/AppLayout'
 import RouteErrorPage from '../pages/RouteErrorPage'
 import NotFoundPage from '../pages/NotFoundPage'
 import LoadingPage from '../components/LoadingPage'
-import { overviewLoader, practiceLoader, shouldRevalidateSessions } from '../features/sessions/loaders'
+import { dashboardLoader, overviewLoader, practiceLoader, shouldRevalidateSessions } from '../features/sessions/loaders'
 import { paths } from './paths'
 
 // One shared layout; page chunks load on demand. Add future pages here.
@@ -13,7 +13,7 @@ export const routes = [{
   HydrateFallback: LoadingPage,
   children: [
     { index: true, loader: () => replace(paths.dashboard), Component: LoadingPage },
-    { path: paths.dashboard, loader: overviewLoader, ErrorBoundary: RouteErrorPage, lazy: async () => ({ Component: (await import('../pages/DashboardPage')).default }) },
+    { path: paths.dashboard, loader: dashboardLoader, ErrorBoundary: RouteErrorPage, lazy: async () => ({ Component: (await import('../pages/DashboardPage')).default }) },
     {
       path: paths.sessions, loader: overviewLoader, shouldRevalidate: shouldRevalidateSessions, ErrorBoundary: RouteErrorPage,
       lazy: async () => ({ Component: (await import('../pages/SessionsPage')).default }),
