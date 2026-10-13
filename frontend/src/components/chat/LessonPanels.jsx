@@ -15,16 +15,6 @@ export default function LessonPanels() {
   ]
 
   return <Flex vertical gap={token.marginSM} className="lesson-panels">
-    <Card title="Key Vocabulary" extra={<Button type="link" size="small" onClick={() => setDetail('Key vocabulary')}>View all</Button>} styles={panelStyle}>
-      <Flex vertical gap="small">
-        {lessonPreview.vocabulary.map(item => <Flex key={item.word} gap="small" align="center" className="vocabulary-row">
-          <Tooltip title="Vocabulary audio is not connected yet"><Button type="text" shape="circle" size="small" icon={<SoundOutlined />} aria-label={`Vocabulary audio for ${item.word} unavailable`} disabled style={{ color: token.colorPrimary, background: token.colorPrimaryBg }} /></Tooltip>
-          <Typography.Text strong className="vocabulary-word">{item.word}</Typography.Text>
-          <Typography.Text type="secondary" className="vocabulary-type">{item.type}</Typography.Text>
-          <Typography.Text type="secondary" className="vocabulary-definition">{item.meaning}</Typography.Text>
-        </Flex>)}
-      </Flex>
-    </Card>
     <Card title="Performance This Session" extra={<Tooltip title="These are example scores, not an assessment of this conversation"><Tag>Preview</Tag></Tooltip>} styles={panelStyle}>
       <Row gutter={[token.marginXS, token.marginSM]} role="list" aria-label="Session performance scores">
         {metrics.map(metric => <Col span={6} key={metric.title} role="listitem">
@@ -45,6 +35,16 @@ export default function LessonPanels() {
         </Col>)}
       </Row>
       <Typography.Text type="secondary" style={{ display: 'block', textAlign: 'center', marginTop: token.marginSM, fontSize: token.fontSizeSM }}>Score out of 100 · change vs last session</Typography.Text>
+    </Card>
+    <Card title="Key Vocabulary" extra={<Button type="link" size="small" onClick={() => setDetail('Key vocabulary')}>View all</Button>} styles={panelStyle}>
+      <Flex vertical gap="small">
+        {lessonPreview.vocabulary.map(item => <Flex key={item.word} gap="small" align="center" className="vocabulary-row">
+          <Tooltip title="Vocabulary audio is not connected yet"><Button type="text" shape="circle" size="small" icon={<SoundOutlined />} aria-label={`Vocabulary audio for ${item.word} unavailable`} disabled style={{ color: token.colorPrimary, background: token.colorPrimaryBg }} /></Tooltip>
+          <Typography.Text strong className="vocabulary-word">{item.word}</Typography.Text>
+          <Typography.Text type="secondary" className="vocabulary-type">{item.type}</Typography.Text>
+          <Typography.Text type="secondary" className="vocabulary-definition">{item.meaning}</Typography.Text>
+        </Flex>)}
+      </Flex>
     </Card>
     <Modal title={detail} open={Boolean(detail)} onCancel={() => setDetail(null)} footer={<Button onClick={() => setDetail(null)}>Close</Button>}>
       <Tag>Preview content</Tag>
