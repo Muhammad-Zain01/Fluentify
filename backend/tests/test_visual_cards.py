@@ -476,3 +476,13 @@ class PostgresPartsTests(unittest.IsolatedAsyncioTestCase):
             stored = (await session.scalars(select(Message.parts).where(
                 Message.session_id == self.identity).order_by(Message.sequence_number))).all()
         self.assertEqual(stored, [None, [{"type": "quiz", "data": {}}], None])
+
+
+class ResponseTurnTextTests(unittest.TestCase):
+    def test_text_ends_cleanly_when_a_card_is_last(self):
+        from app.domain.voice_turn import ResponseTurn
+        turn = ResponseTurn(turn_id="t")
+        turn.add_text("It means to solve something.\n\n")
+        turn.add_card(PRACTICE)
+        self.assertEqual(turn.text, "It means to solve something.")
+        self.assertEqual(turn.snapshot_parts()[0], {"type": "text", "data": {"text": "It means to solve something."}})

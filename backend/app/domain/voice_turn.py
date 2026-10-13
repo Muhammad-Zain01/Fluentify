@@ -36,10 +36,10 @@ class ResponseTurn:
     @property
     def text(self) -> str:
         """Ordinary text only; paragraphs separated by cards stay separate."""
-        texts = [part["data"]["text"] for part in self.parts if part["type"] == "text"]
-        if len(texts) <= 1:
+        if not self.cards:
             return "".join(self.text_parts)
-        return "\n\n".join(text.strip() for text in texts if text.strip())
+        texts = [part["data"]["text"].strip() for part in self.parts if part["type"] == "text"]
+        return "\n\n".join(text for text in texts if text)
 
     @property
     def cards(self) -> list[dict[str, Any]]:

@@ -167,6 +167,33 @@ connection.
 - `protocol.event()` creates a versioned control-event dictionary; it does not
   send it. The existing binary audio frame remains 38-byte-header version 1.
 
+## Visual teaching cards
+
+- The tutor may put up to two cards in a reply as `<json>{"type": ..., "data": {...}}</json>`
+  blocks. `app/domain/learning_ui.py` is the only schema: six strict types
+  (correction, alternative, vocabulary, grammar, pronunciation, practice), no
+  extra keys, trimmed non-empty strings, 8 KiB per block. Its generated JSON
+  Schema is injected into `prompts/visual_cards.md` at `{{CARD_SCHEMA}}`.
+- Cards are prompted only when the client sends
+  `capabilities: {"ui_cards": true}` in `session.start`; `session.ready`
+  echoes `capabilities.ui_cards`.
+- `VisualBlockParser` (`app/services/visual_blocks.py`) runs inside
+  `ReplyStreamService` before the segmenter, so block contents never reach chat
+  text or TTS, whatever the chunking. Invalid, oversized or unfinished blocks
+  are dropped and logged as `reply.card.dropped` (reason only, no content); a
+  block without a closing tag silences the rest of the reply. A reply that is
+  only a card fails like an empty reply.
+- Wire events: `assistant.text.delta` carries `part_index`; `assistant.ui`
+  carries `turn_id`, `part_index` and the validated `ui` card;
+  `assistant.text.done` adds `parts` (ordered text and card parts) for replies
+  with a card. Protocol version stays 1.
+- `messages.parts` (JSONB, nullable, migration `d7b3e9a1c4f2`) stores those
+  parts next to `content`, the combined spoken text, in the same transaction.
+  Restored history returns `parts` after validating them again (invalid parts
+  fall back to text). The LLM gets a short plain-text note for each card
+  (`[Shown correction card — ...]`), never the JSON. Downgrading drops the column and
+  loses stored cards, but keeps each message's text.
+
 ## Session performance
 
 Every `PERFORMANCE_EVERY_LEARNER_MESSAGES` (default 5) learner messages,

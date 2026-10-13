@@ -874,6 +874,7 @@ test('streamed cards are revealed with the reply when playback starts', async ()
     ws.receive({ type: 'turn.started', turn_id: id })
     ws.receive({ type: 'assistant.text.delta', turn_id: id, seq: 0, part_index: 0, text: 'Nice. ' })
     ws.receive({ type: 'assistant.ui', turn_id: id, part_index: 1, ui: card })
+    ws.receive({ type: 'assistant.text.done', turn_id: id, text: 'Nice.' })
     ws.receive({ type: 'turn.completed', turn_id: id })
     await delay(20)
     // Text-only snapshots (no parts) never remove a card that already arrived.

@@ -414,6 +414,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
     } else {
       const turn = activeRef.current
       if (!turn || turn.id !== payload.turn_id || turn.failed) return
+      // A completed turn is final: late text or cards cannot change it.
+      if (turn.serverDone && payload.type.startsWith('assistant.')) return
       if (payload.type === 'assistant.text.delta') {
         if (Number.isInteger(payload.seq)) {
           if (payload.seq <= turn.lastTextSeq) return
