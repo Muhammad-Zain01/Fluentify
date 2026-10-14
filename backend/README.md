@@ -139,6 +139,76 @@ RUN_POSTGRES_TESTS=1 .venv/bin/python -m pytest tests/test_session_persistence.p
 These tests roll back their fixtures; ordinary backend tests need no database
 connection.
 
+## Learner settings
+
+Migration `e8a4c7b2d910` adds `learner_settings`, a singleton table for the current
+single-learner application. Run `.venv/bin/python -m alembic upgrade head` before
+starting the updated backend. Typed columns store the trimmed name (0–60
+characters), daily goal (10, 15, 20, 30, 45 or 60 minutes), difficulty
+(`beginner`, `intermediate`, `advanced`) and optional voice ID, plus creation and
+update timestamps. A missing record defaults to an empty name, 30 minutes,
+intermediate level and `KOKORO_VOICE`. The migration does not read browser storage.
+Downgrade removes the settings table and its saved preferences.
+
+The HTTP controller in `app/api/settings.py` uses schemas in
+`app/schemas/settings.py`, the application-owned `SettingsService`, and the
+short-transaction `SettingsStore`. SQLAlchemy metadata is exported through
+`app/models/__init__.py`. Environment/provider configuration remains in
+`app/settings.py`; learner preferences live separately.
+
+- `GET /api/settings` returns
+  `{"fullName": "", "dailyGoal": 30, "difficulty": "intermediate", "voice": "af_heart"}`
+  (the effective configured or saved voice).
+- `PATCH /api/settings` accepts any non-empty subset of those four fields and
+  returns all effective settings after commit. Omitted fields are preserved;
+  unknown fields, explicit nulls, invalid types and unsupported values return
+  422. Use `{"fullName": ""}` to clear the name. Voice updates additionally
+  check current availability in Kokoro before writing.
+- `GET /api/settings/voices` returns
+  `{"voices": [{"id": "af_heart", "name": "Heart", "accent": "american"}, ...]}`.
+  Only available non-legacy female American (`af_`) and British (`bf_`) English
+  voices are offered; legacy `v0` variants and blends are excluded.
+- `POST /api/settings/voice-preview` accepts `{"voice": "bf_emma", "text": "Hello!"}`.
+  Trimmed text must contain 1–200 characters. It returns mono PCM16 `audio/wav`
+  using an independent adapter and the configured default speed. Previewing
+  never saves preferences, changes the active conversation, or closes shared
+  provider clients. Cancelling a preview closes its adapter.
+
+Settings load once at startup into an immutable in-memory snapshot. Updates are
+serialized, publish to the cache only after a successful commit, and complete
+commit/cache publication if the caller disconnects. Database failures return
+503 and keep the previous snapshot. Startup fails explicitly if settings cannot
+load or a saved voice is no longer available; restore that voice in Kokoro or
+clear its database preference before restarting. The cache supports one backend
+process; multiple workers need shared invalidation before deployment.
+
+Each tutor reply reads one snapshot without a database query. The name and level
+are added as learner context, alongside existing vocabulary and visual-card
+instructions; name content is represented as JSON data. A voice change replaces
+the retained adapter before the next reply, keeping one voice throughout a reply.
+Existing session speech-speed preferences and automatic playback remain in
+effect. The daily goal is stored and exposed for progress features; it does not
+add daily aggregation or reminders. Microphone and session speech-speed choices
+remain browser/session preferences.
+
+The Settings page reads and autosaves name, daily goal and level through these
+endpoints. The practice-time card uses the same saved daily goal for its target,
+remaining minutes and progress bar. Frontend saves are serialized and confirmed
+server values are shared across views; navigation and browser focus refresh them.
+Failed loads/saves show an error and retry control rather than a fabricated goal.
+The voice selector uses the same API record. No old browser values are silently
+imported into the database; device/session audio preferences remain local.
+
+Run settings checks from `backend/`:
+
+```sh
+.venv/bin/python -m pytest tests/test_settings.py -q
+RUN_POSTGRES_TESTS=1 .venv/bin/python -m pytest tests/test_settings.py -q
+```
+
+The PostgreSQL checks create a random schema inside a rolled-back transaction;
+they do not change the application's saved preferences.
+
 ## Events and transport ownership
 
 - `OpenRouterLlm.stream_chat()` yields typed text/tool/completion events for the

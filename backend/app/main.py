@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import settings
+from app.api.settings import router as settings_router
 from app.api.vocabulary import router as vocabulary_router
 from app.api.voice import router as voice_router
 from app.controllers.session_registry import SessionRegistry
@@ -17,6 +18,8 @@ from app.lib.logger import app_logger
 from app.lib.database import engine, get_db, session_factory
 from app.services.session_persistence import SessionPersistence
 from app.services.vocabulary import VocabularyStore
+from app.services.settings import SettingsService
+from app.services.settings_store import SettingsStore
 
 
 def create_app() -> FastAPI:
@@ -30,7 +33,14 @@ def create_app() -> FastAPI:
                 await runtime.start()
             except Exception as error:
                 raise RuntimeError(f"Voice backend could not start: {error}") from error
-            app.state.voice_deps = runtime.dependencies()
+            settings_service = SettingsService(SettingsStore(session_factory), runtime,
+                                               default_voice=settings.KOKORO_VOICE)
+            try:
+                await settings_service.load()
+            except Exception as error:
+                raise RuntimeError(f"Learner settings could not load: {error}") from error
+            app.state.settings_service = settings_service
+            app.state.voice_deps = runtime.dependencies(settings_service.snapshot)
             app.state.session_registry = SessionRegistry()
             app.state.session_persistence = SessionPersistence(session_factory)
             app.state.vocabulary_store = VocabularyStore(session_factory)
@@ -51,6 +61,7 @@ def create_app() -> FastAPI:
     )
     app.include_router(voice_router)
     app.include_router(vocabulary_router)
+    app.include_router(settings_router)
 
     @app.get("/health")
     async def health(session: AsyncSession = Depends(get_db)) -> dict[str, str]:

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { PcmPlayer } from './pcmPlayer'
+import { MIC_GAIN, createMicGain } from './micGain'
 import { createVoiceDetector } from './voiceDetector'
 import { PROTOCOL_VERSION, decodeReply, encodeRecording, pcmWav, speechWav } from './voiceProtocol'
 import { API_URL } from '../../lib/apiClient'
@@ -8,11 +9,11 @@ import { addCardPart, addTextPart, hasCards, validateParts } from './replyParts'
 
 const WS_URL = `${API_URL.replace(/^http/, 'ws')}/api/voice/ws`
 const ECHO_TAIL_MS = 500
-// Time to think before a finished turn is sent; Enter or Send now skips it.
+// Time to think before a finished turn is sent; Send (or the S key) skips it.
 const SILENCE_CONFIRMATION_MS = 5000
 const MAX_SPEECH_SAMPLES = 16000 * 120
 
-// `audio` holds the learner's session audio choices: { microphone, speechSpeed }.
+// `audio` holds the learner's session audio choices: { microphone, speechSpeed, micGain }.
 export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
   const [messages, setMessages] = useState([])
   const [connection, setConnection] = useState('disconnected')
@@ -28,6 +29,7 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
   const resumeRef = useRef(null)
   const detectorRef = useRef(null)
   const streamRef = useRef(null)
+  const micGainRef = useRef(null)
   const contextRef = useRef(null)
   const playerRef = useRef(null)
   const audioRef = useRef(null)
@@ -56,6 +58,8 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
   const [silencePaused, setSilencePaused] = useState(false)
   const silencePausedRef = useRef(false)
   const [muted, setMuted] = useState(false)
+  // When the learner began the message now being spoken; null between messages.
+  const [turnStartedAt, setTurnStartedAt] = useState(null)
   const [performanceCadence, setPerformanceCadence] = useState(null)
   const startingRef = useRef(false)
   const [activeSeconds, setActiveSeconds] = useState(0)
@@ -80,6 +84,10 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
   function timingBoundary() { timingRef.current.checkpoint() }
 
   useEffect(() => { audioSettingsRef.current = audio })
+
+  // A gain change applies to the live microphone straight away.
+  const micGain = audio.micGain ?? MIC_GAIN.default
+  useEffect(() => { micGainRef.current?.setGain(micGain) }, [micGain])
 
   // The server applies a new speed from the tutor's next reply.
   const speechSpeed = audio.speechSpeed ?? 1
@@ -243,6 +251,7 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
 
   function cancelPendingSpeech() {
     clearSilenceConfirmation()
+    setTurnStartedAt(null)
     inputRef.current = null
     if (voiceActiveRef.current && !mutedRef.current && !busyRef.current && !echoBlockedRef.current) setStatus('listening')
   }
@@ -303,6 +312,8 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
 
   async function sendPendingSpeech({ chunks, sampleCount, captureId, socket, isCurrent }) {
     if (!isCurrent() || socket.readyState !== WebSocket.OPEN) return
+    // The learner's message is done once it leaves the countdown, even if it waits for Mira.
+    setTurnStartedAt(null)
     if (busyRef.current && !submittingSpeechRef.current) {
       // A reply is still transcribing/thinking: queue this speech behind it instead of cancelling it.
       const queued = deferredSpeechRef.current
@@ -627,10 +638,13 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
     detectorRef.current = null
     streamRef.current?.getTracks().forEach(track => track.stop())
     streamRef.current = null
+    micGainRef.current?.destroy()
+    micGainRef.current = null
     if (detector) void detector.destroy().catch(() => {})
     startingRef.current = false
     setVoiceStarting(false)
     setRecording(false)
+    setTurnStartedAt(null)
   }
 
   // Uses the chosen device from now on and reopens a live microphone on it. Only while
@@ -683,11 +697,17 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
         return
       }
       streamRef.current = stream
+      // Gain is best effort: without Web Audio the raw microphone stream is used.
+      let detectorStream = stream
+      try {
+        micGainRef.current = createMicGain(contextRef.current, stream, audioSettingsRef.current.micGain ?? MIC_GAIN.default)
+        detectorStream = micGainRef.current.stream
+      } catch { micGainRef.current = null }
       stopPlayback()
       let speechSamples = 0
       let candidateSpeech = false
       detector = await createVoiceDetector({
-        stream, audioContext: contextRef.current,
+        stream: detectorStream, audioContext: contextRef.current,
         onSpeechStart: () => {
           if (current() && !echoBlockedRef.current && !mutedRef.current && !submittingSpeechRef.current) {
             // A pause holds until speech is confirmed real, so background noise cannot end it.
@@ -700,6 +720,7 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
           if (!current() || echoBlockedRef.current || mutedRef.current || submittingSpeechRef.current) return
           stopSilenceConfirmation()
           userSpeakingRef.current = true
+          setTurnStartedAt(started => started ?? Date.now())
           // Only barge in on audible playback; a reply still being prepared must not be discarded.
           if (playerRef.current || outputActiveRef.current) interruptReply()
           setError('')
@@ -889,6 +910,6 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
 
   return { messages, connection, status, recording, voiceStarting, error, activeSeconds, durationWarning, performance: sessionPerformance, performanceCadence, playingId,
     silenceCountdown, silencePaused, silenceProgress: silenceCountdown > 0 ? Math.max(0, Math.min(100, ((SILENCE_CONFIRMATION_MS - silenceCountdown) / SILENCE_CONFIRMATION_MS) * 100)) : 0,
-    muted, sendText, startConversation, stopConversation, switchMicrophone, toggleMute, cancelPendingSpeech, pausePendingSpeech, resumePendingSpeech, sendPendingSpeechNow, replay, reset,
+    muted, turnStartedAt, sendText, startConversation, stopConversation, switchMicrophone, getMicLevel: () => micGainRef.current?.level() ?? null, toggleMute, cancelPendingSpeech, pausePendingSpeech, resumePendingSpeech, sendPendingSpeechNow, replay, reset,
     busy: busyRef.current }
 }

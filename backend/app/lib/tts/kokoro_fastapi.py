@@ -19,6 +19,23 @@ from app.services.tts import (
 )
 
 
+async def fetch_voice_ids(client: httpx.AsyncClient, base_url: str) -> list[str]:
+    """Read both upstream catalogue formats, ignoring malformed individual entries."""
+    try:
+        async with asyncio.timeout(settings.VOICE_TTS_READY_TIMEOUT_SECONDS):
+            response = await client.get(f"{base_url.rstrip('/')}/audio/voices")
+            response.raise_for_status()
+            payload = response.json()
+            available = payload.get("voices") if isinstance(payload, dict) else None
+            if not isinstance(available, list):
+                raise ValueError("Invalid voice catalogue.")
+            ids = [item if isinstance(item, str) else item.get("id")
+                   for item in available if isinstance(item, (str, dict))]
+            return [voice for voice in ids if isinstance(voice, str)]
+    except (httpx.HTTPError, ValueError, TimeoutError) as error:
+        raise TtsConnectionError("The speech voice catalogue is unavailable.") from error
+
+
 class KokoroFastApiTts(StreamingTts):
     sample_rate = 24000
 
@@ -48,10 +65,7 @@ class KokoroFastApiTts(StreamingTts):
         if self._client is None:
             self._client = httpx.AsyncClient(timeout=httpx.Timeout(90, connect=3))
         try:
-            response = await self._client.get(f"{self._base_url}/audio/voices")
-            response.raise_for_status()
-            available = response.json().get("voices", [])
-            voice_ids = {item if isinstance(item, str) else item.get("id") for item in available}
+            voice_ids = await fetch_voice_ids(self._client, self._base_url)
             if self._voice not in voice_ids:
                 raise TtsConfigError(
                     f"Kokoro voice {self._voice!r} is unavailable. Check the local Kokoro-FastAPI voices."

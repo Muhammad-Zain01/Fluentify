@@ -165,6 +165,12 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* Composer menu: room for the gain slider and level meter. */
+.mic-gain-control {
+  width: 248px;
+  max-width: 100%;
+}
+
 .settings-layout {
   width: 100%;
   max-width: 640px;

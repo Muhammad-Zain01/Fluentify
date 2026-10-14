@@ -15,7 +15,7 @@ const statusLabels = {
   listening: 'Listening… speak, then pause to send automatically.',
   speaking: 'Mira is speaking…',
   resuming: 'Your turn — getting the microphone ready…',
-  confirming: 'Keep talking to add more, or press Enter to send now.',
+  confirming: 'Keep talking to add more.',
   paused: 'Paused — send when you are ready, or keep talking.',
   queued: 'Got it — your message will be sent after Mira replies.',
   muted: 'Microphone muted. Tap it to unmute when you are ready.',
@@ -39,7 +39,7 @@ export default function PracticeChat({ sessionId }) {
   const primaryTone = semanticTone(token)
   const [draft, setDraft] = useState('')
   const [showText, setShowText] = useState(false)
-  const [elapsed, setElapsed] = useState(0)
+  const [now, setNow] = useState(Date.now)
   const bottomRef = useRef(null)
   const textInputRef = useRef(null)
   const unavailable = chat.busy || chat.recording || chat.voiceStarting || chat.connection === 'connecting'
@@ -63,29 +63,33 @@ export default function PracticeChat({ sessionId }) {
   }
   // The send countdown is drawn as a ring around the microphone, just outside its active halo.
   const ringSize = microphoneSize + token.paddingXS * 2
+  // While Mira speaks (and through the echo tail) the microphone ignores input; show it as muted.
+  // This is not the learner's own mute: it lifts by itself when she finishes.
+  const tutorHoldsMic = chat.recording && !chat.muted && ['speaking', 'resuming'].includes(chat.status)
+  const micShownMuted = chat.recording && (chat.muted || tutorHoldsMic)
   const waveformActive = chat.voiceStarting || (chat.recording && !chat.muted && ['listening', 'confirming'].includes(chat.status))
 
-  // Elapsed time of the current voice conversation.
+  // How long the learner has been speaking the current message; hidden between messages.
   useEffect(() => {
-    if (!voiceActive) { setElapsed(0); return }
-    const startedAt = Date.now()
-    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 1000)
+    if (!chat.turnStartedAt) return undefined
+    const timer = setInterval(() => setNow(Date.now()), 250)
     return () => clearInterval(timer)
-  }, [voiceActive])
+  }, [chat.turnStartedAt])
+  const elapsed = chat.turnStartedAt ? Math.max(0, Math.floor((now - chat.turnStartedAt) / 1000)) : 0
   const elapsedLabel = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'nearest' })
   }, [chat.messages, chat.status])
 
-  // Enter or S sends the heard speech now, P pauses or resumes the countdown, Escape cancels it.
+  // S sends the heard speech now, P pauses or resumes the countdown, Escape cancels it.
   useEffect(() => {
     if (!speechPending) return
     const shortcuts = event => {
       if (event.isComposing || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
       if (event.target.closest?.('input, textarea, button, a, [contenteditable="true"]')) return
       const key = event.key.toLowerCase()
-      if (key === 'enter' || key === 's') chat.sendPendingSpeechNow()
+      if (key === 's') chat.sendPendingSpeechNow()
       else if (key === 'p') (chat.silencePaused ? chat.resumePendingSpeech : chat.pausePendingSpeech)()
       else if (key === 'escape') chat.cancelPendingSpeech()
       else return
@@ -176,16 +180,17 @@ export default function PracticeChat({ sessionId }) {
             <Typography.Text style={{ color: token.colorPrimary, fontSize: token.fontSizeSM }}>Mira is thinking…</Typography.Text>
           </Flex>
         </Flex>}
-        {voiceActive && <Flex justify="center" role="timer" aria-label={`Conversation time ${elapsedLabel}`}>
+        {chat.turnStartedAt && <Flex justify="center" role="timer" aria-label={`Speaking time ${elapsedLabel}`}>
           <Typography.Text type="secondary" style={{ fontVariantNumeric: 'tabular-nums', fontSize: token.fontSizeLG }}>{elapsedLabel}</Typography.Text>
         </Flex>}
         <Flex align="center" gap="middle" className="lesson-voice-composer" style={{ display: 'grid', gridTemplateColumns: `${composerControlSize}px minmax(0, 1fr) ${composerControlSize}px`, padding: `${token.paddingXXS}px ${token.paddingSM}px`, border: `${token.lineWidth}px solid ${token.colorBorderSecondary}`, borderRadius: token.controlHeightLG }}>
           {showText ? <Tooltip title="Hide text input">
             <Button type="text" shape="circle" size={composerSize} icon={<CloseOutlined />} aria-label="Hide text input" aria-expanded aria-controls="lesson-message-input" onClick={() => setShowText(false)} style={composerMenuStyle} />
           </Tooltip> : <ComposerMenu audio={audio} microphoneLocked={microphoneLocked} onType={() => setShowText(true)}
-            onMicrophone={chooseMicrophone} onSpeed={chooseSpeed} buttonProps={{ size: composerSize, style: composerMenuStyle }} />}
+            micLive={chat.recording && !chat.muted} getMicLevel={chat.getMicLevel}
+            onMicrophone={chooseMicrophone} onSpeed={chooseSpeed} onGain={micGain => updateAudio({ micGain })} buttonProps={{ size: composerSize, style: composerMenuStyle }} />}
           <Flex gap={token.marginXXS} align="center" justify="center" className="voice-waveform-controls">
-            {!mobile && <VoiceWaveform active={waveformActive} muted={chat.recording && chat.muted} />}
+            {!mobile && <VoiceWaveform active={waveformActive} muted={micShownMuted} />}
 <Flex align="center" justify="center" className="microphone-ring" style={{ width: ringSize, height: ringSize }}>
               {speechPending && <Progress
                 type="circle"
@@ -198,18 +203,18 @@ export default function PracticeChat({ sessionId }) {
                 strokeColor={chat.silencePaused ? token.colorTextQuaternary : token.colorPrimary}
                 railColor={token.colorFillSecondary}
               />}
-              <Tooltip title={chat.recording ? (chat.muted ? 'Unmute' : 'Mute') : voiceActive ? undefined : 'Start conversation'}>
-                <Button shape="circle" size={composerSize} type={chat.recording && chat.muted ? 'default' : 'primary'} className="lesson-microphone"
-                  icon={chat.recording && chat.muted ? <AudioMutedOutlined /> : <AudioOutlined />}
-                  aria-label={chat.recording ? (chat.muted ? 'Unmute microphone' : 'Mute microphone') : 'Start conversation'}
+              <Tooltip title={chat.recording ? (chat.muted ? 'Unmute' : tutorHoldsMic ? 'Muted while Mira speaks' : 'Mute') : voiceActive ? undefined : 'Start conversation'}>
+                <Button shape="circle" size={composerSize} type={micShownMuted ? 'default' : 'primary'} className="lesson-microphone"
+                  icon={micShownMuted ? <AudioMutedOutlined /> : <AudioOutlined />}
+                  aria-label={chat.recording ? (chat.muted ? 'Unmute microphone' : tutorHoldsMic ? 'Microphone muted while Mira speaks. Mute microphone' : 'Mute microphone') : 'Start conversation'}
                   aria-pressed={chat.recording ? chat.muted : undefined}
                   loading={chat.voiceStarting}
                   disabled={!voiceActive && (chat.busy || chat.connection === 'connecting')}
                   onClick={chat.recording ? chat.toggleMute : toggleVoice}
-                  style={{ width: microphoneSize, height: microphoneSize, minWidth: microphoneSize, flexShrink: 0, fontSize: token.fontSizeHeading3, boxShadow: voiceActive && !chat.muted && !speechPending ? `0 0 0 ${token.paddingXXS}px ${token.colorPrimaryBg}` : undefined }} />
+                  style={{ width: microphoneSize, height: microphoneSize, minWidth: microphoneSize, flexShrink: 0, fontSize: token.fontSizeHeading3, boxShadow: voiceActive && !micShownMuted && !speechPending ? `0 0 0 ${token.paddingXXS}px ${token.colorPrimaryBg}` : undefined }} />
               </Tooltip>
             </Flex>
-            {!mobile && <VoiceWaveform active={waveformActive} muted={chat.recording && chat.muted} mirrored />}
+            {!mobile && <VoiceWaveform active={waveformActive} muted={micShownMuted} mirrored />}
           </Flex>
           {voiceActive ? <Tooltip title="End conversation">
             <Button shape="circle" size={composerSize} type="primary" danger icon={<PhoneFilled rotate={225} />} aria-label="End conversation" onClick={chat.stopConversation} style={{ flexShrink: 0 }} />
@@ -218,16 +223,21 @@ export default function PracticeChat({ sessionId }) {
         <Flex justify="center" align="center" gap="small" wrap>
           {!waitingForReply && <Flex align="center" gap="small" role="status" aria-live="polite">
             {(chat.voiceStarting || chat.connection === 'connecting') && <Spin size="small" />}
-            <Caption>{chat.connection === 'connecting' ? 'Connecting…' : chat.voiceStarting ? 'Preparing microphone…' : statusLabels[chat.status] || statusLabels.ready}</Caption>
+            <Caption>{chat.connection === 'connecting' ? 'Connecting…' : chat.voiceStarting ? 'Preparing microphone…'
+              : tutorHoldsMic ? 'Muted while Mira speaks — the microphone comes back when she finishes.' : statusLabels[chat.status] || statusLabels.ready}</Caption>
           </Flex>}
           {speechPending && <Flex gap={token.marginXS} role="group" aria-label="Your message">
-            <Button size="small" icon={chat.silencePaused ? <CaretRightOutlined /> : <PauseOutlined />} aria-keyshortcuts="P" onClick={chat.silencePaused ? chat.resumePendingSpeech : chat.pausePendingSpeech}>
-              {chat.silencePaused ? 'Resume' : 'Pause'} <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>P</Typography.Text>
-            </Button>
-            <Button size="small" type="primary" icon={<SendOutlined />} aria-keyshortcuts="S Enter" onClick={chat.sendPendingSpeechNow}>Send now S</Button>
-            <Button size="small" type="text" aria-keyshortcuts="Escape" onClick={chat.cancelPendingSpeech}>
-              Cancel <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>Esc</Typography.Text>
-            </Button>
+            <Tooltip title={`${chat.silencePaused ? 'Resume' : 'Pause'} (P)`}>
+              <Button size="small" icon={chat.silencePaused ? <CaretRightOutlined /> : <PauseOutlined />} aria-keyshortcuts="P" onClick={chat.silencePaused ? chat.resumePendingSpeech : chat.pausePendingSpeech}>
+                {chat.silencePaused ? 'Resume' : 'Pause'}
+              </Button>
+            </Tooltip>
+            <Tooltip title="Send now (S)">
+              <Button size="small" type="primary" icon={<SendOutlined />} aria-keyshortcuts="S" onClick={chat.sendPendingSpeechNow}>Send</Button>
+            </Tooltip>
+            <Tooltip title="Cancel (Esc)">
+              <Button size="small" type="text" aria-keyshortcuts="Escape" onClick={chat.cancelPendingSpeech}>Cancel</Button>
+            </Tooltip>
           </Flex>}
         </Flex>
       </Flex>

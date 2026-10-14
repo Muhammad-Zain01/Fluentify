@@ -1,4 +1,4 @@
-// Settings live in this browser only until the backend has a preferences API.
+// Browser storage retains device/session audio choices. Learner settings use the backend API.
 export const PREFERENCES_STORAGE_KEY = 'english-learning:preferences'
 
 export const DAILY_GOAL_OPTIONS = [10, 15, 20, 30, 45, 60].map(minutes => ({ value: minutes, label: `${minutes} minutes` }))
@@ -14,6 +14,24 @@ export const SPEECH_SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5].map(value => ({ va
 
 export const DEFAULT_MICROPHONE = 'default'
 
+// Input gain multiplier applied to the microphone in sessions.
+export const MIC_GAIN_RANGE = { min: 0.5, max: 3 }
+
+/**
+ * Microphone choices from enumerateDevices(). Chromium lists the operating system's
+ * current default as an extra "default" device ("Default - MacBook Pro Microphone"),
+ * so its name is shown in brackets; other browsers just show "System default".
+ */
+export function microphoneOptions(devices) {
+  const inputs = devices.filter(device => device.kind === 'audioinput' && device.deviceId)
+  const systemName = inputs.find(device => device.deviceId === DEFAULT_MICROPHONE)?.label.replace(/^Default\s*-\s*/i, '').trim()
+  return [
+    { value: DEFAULT_MICROPHONE, label: systemName ? `System default (${systemName})` : 'System default' },
+    ...inputs.filter(device => device.deviceId !== DEFAULT_MICROPHONE)
+      .map((device, index) => ({ value: device.deviceId, label: device.label || `Microphone ${index + 1}` })),
+  ]
+}
+
 export function defaultPreferences() {
   return {
     fullName: '',
@@ -21,6 +39,7 @@ export function defaultPreferences() {
     difficulty: 'intermediate',
     microphone: DEFAULT_MICROPHONE,
     speechSpeed: 1,
+    micGain: 1,
   }
 }
 
@@ -34,6 +53,7 @@ const validators = {
   difficulty: oneOf(DIFFICULTY_OPTIONS),
   microphone: text(256),
   speechSpeed: oneOf(SPEECH_SPEED_OPTIONS),
+  micGain: value => Number.isFinite(value) && value >= MIC_GAIN_RANGE.min && value <= MIC_GAIN_RANGE.max,
 }
 
 export function normalizePreferences(values) {

@@ -18,7 +18,7 @@ async function loadSource(path, link) {
 }
 const client = await loadSource('../src/lib/apiClient.js', () => { throw new Error('apiClient has no imports') })
 const voices = await loadSource('../src/features/settings/voices.js', () => { throw new Error('voices has no imports') })
-const { fetchVoicePreview, getVoiceSetting, saveVoiceSetting } = (await loadSource('../src/features/settings/api.js',
+const { fetchVoicePreview, getLearnerSettings, saveLearnerSettings, getVoiceSetting, saveVoiceSetting } = (await loadSource('../src/features/settings/api.js',
   specifier => (specifier.includes('apiClient') ? client : voices))).namespace
 
 function respond(status, body) {
@@ -72,4 +72,14 @@ test('saving patches the voice and previews post the sample text', async () => {
   await assert.rejects(fetchVoicePreview({ voice: 'af_nova', text: 'Hi' }), /aren’t available on the backend yet/)
   respond(503)
   await assert.rejects(fetchVoicePreview({ voice: 'af_nova', text: 'Hi' }), /preview could not be created/)
+})
+
+test('learning settings read the saved goal and autosave only the changed field', async () => {
+  respond(200, { fullName: 'Zain', dailyGoal: 15, difficulty: 'advanced', voice: 'af_heart' })
+  assert.equal((await getLearnerSettings()).dailyGoal, 15)
+  assert.match(respond.calls[0].url, /\/api\/settings$/)
+  respond(200, { fullName: 'Zain', dailyGoal: 15, difficulty: 'advanced', voice: 'af_heart' })
+  assert.equal((await saveLearnerSettings({ dailyGoal: 15 })).dailyGoal, 15)
+  assert.equal(respond.calls[0].options.method, 'PATCH')
+  assert.deepEqual(JSON.parse(respond.calls[0].options.body), { dailyGoal: 15 })
 })

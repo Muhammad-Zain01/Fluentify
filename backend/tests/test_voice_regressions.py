@@ -315,6 +315,7 @@ class ProviderLifecycleTests(unittest.IsolatedAsyncioTestCase):
         runtime.start = AsyncMock()
         runtime.close = AsyncMock()
         with (patch('app.main.dependencies.VoiceProviderRuntime', return_value=runtime),
+              patch('app.main.SettingsService.load', new_callable=AsyncMock),
               patch('app.main.app_logger.configure')):
             app = create_app()
             with self.assertRaisesRegex(RuntimeError, 'application failure'):

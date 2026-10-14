@@ -3,15 +3,15 @@ import { Alert, App, Button, Flex, Input, Select, Space, theme } from 'antd'
 import { useState } from 'react'
 import { useVoicePreview } from '../../features/settings/useVoicePreview'
 import { useVoiceSettings } from '../../features/settings/useVoiceSettings'
-import { PREVIEW_TEXT, PREVIEW_TEXT_MAX, voiceName, voiceOptionGroups } from '../../features/settings/voices'
+import { PREVIEW_TEXT, PREVIEW_TEXT_MAX, VOICE_DESCRIPTIONS, voiceName, voiceOptionGroups } from '../../features/settings/voices'
 import Caption from '../Caption'
 import { SettingsGroup, SettingsRow } from './SettingsGroup'
 
-/** Readable name with the exact Kokoro key beside it. */
+/** Readable name with a short note on how the voice sounds. */
 function VoiceLabel({ name, id }) {
   return <Flex justify="space-between" align="center" gap="small" component="span">
     <span>{name}</span>
-    <Caption type="secondary">{id}</Caption>
+    <Caption type="secondary">{VOICE_DESCRIPTIONS[id]}</Caption>
   </Flex>
 }
 
@@ -56,10 +56,10 @@ export default function VoiceSettingsGroup({ size }) {
     {settings.loadError && <Alert key="load" banner type="warning" title={`${settings.loadError} Showing the default voice.`}
       action={<Button size="small" onClick={settings.retry}>Retry</Button>} />}
 
-    <SettingsRow key="voice" id="setting-voice" label="Voice" description={settings.loading ? 'Loading your saved voice…' : `Saved: ${voiceName(settings.saved)} · ${settings.saved}`}>
-      <Select value={selected} onChange={choose} options={voiceOptionGroups(settings.voices)} size={size}
+    <SettingsRow key="voice" id="setting-voice" label="Voice" description={settings.loading ? 'Loading your saved voice…' : `Saved: ${voiceName(settings.saved)}`}>
+      <Select value={selected} popupMatchSelectWidth={360} onChange={choose} options={voiceOptionGroups(settings.voices)} size={size}
         loading={settings.loading} disabled={settings.loading || settings.saving} aria-labelledby="setting-voice" className="settings-field"
-        labelRender={({ value }) => <VoiceLabel id={value} name={settings.voices.find(voice => voice.id === value)?.name ?? voiceName(value)} />}
+        labelRender={({ value }) => settings.voices.find(voice => voice.id === value)?.name ?? voiceName(value)}
         optionRender={option => <VoiceLabel id={option.value} name={option.label} />} />
     </SettingsRow>
 

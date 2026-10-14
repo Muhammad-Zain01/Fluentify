@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react'
 import { loadPreferences, updatePreferences } from './preferences'
 
-/** The microphone and tutor speed chosen in sessions, remembered for the next session. */
+/** The microphone, its gain and tutor speed chosen in sessions, remembered for the next session. */
 export function useSessionAudio() {
   const [audio, setAudio] = useState(() => {
-    const { microphone, speechSpeed } = loadPreferences()
-    return { microphone, speechSpeed }
+    const { microphone, speechSpeed, micGain } = loadPreferences()
+    return { microphone, speechSpeed, micGain }
   })
 
   const update = useCallback(patch => {

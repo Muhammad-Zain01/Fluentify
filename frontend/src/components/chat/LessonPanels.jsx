@@ -8,9 +8,7 @@ import PerformancePanel from './PerformancePanel'
 import Caption from '../Caption'
 import { semanticTone } from '../../theme/designSystem'
 import { formatActiveTime } from '../../features/voice/activeTime'
-
-// A gentle per-session target that gives the timer something to fill; not saved anywhere.
-const PRACTICE_GOAL_MINUTES = 10
+import { useLearnerSettings } from '../../features/settings/useLearnerSettings'
 
 function durationLabel(seconds) {
   const whole = Math.max(0, Math.floor(seconds))
@@ -21,9 +19,12 @@ function durationLabel(seconds) {
 function PracticeTime({ seconds, live }) {
   const { token } = theme.useToken()
   const tone = semanticTone(token, live ? 'success' : 'primary')
-  const goal = PRACTICE_GOAL_MINUTES * 60
-  const reached = seconds >= goal
-  const left = Math.max(1, Math.ceil((goal - seconds) / 60))
+  const preferences = useLearnerSettings()
+  const goalMinutes = preferences.settings?.dailyGoal
+  const goal = goalMinutes ? goalMinutes * 60 : null
+  const reached = goal !== null && seconds >= goal
+  const left = goal === null ? null : Math.max(1, Math.ceil((goal - seconds) / 60))
+  const percent = goal === null ? 0 : Math.min(100, (seconds / goal) * 100)
   return <Card styles={{ body: { padding: token.padding } }}>
     <Flex vertical gap={token.marginSM}>
       <Flex align="center" justify="space-between" gap="small">
@@ -40,11 +41,14 @@ function PracticeTime({ seconds, live }) {
           style={{ fontSize: token.fontSizeHeading2, lineHeight: 1, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.02em' }}>
           {formatActiveTime(seconds)}
         </Typography.Text>
-        <Caption>{reached ? 'Goal reached — nice work!' : `${left} min to your ${PRACTICE_GOAL_MINUTES} min goal`}</Caption>
+        <Caption>{goal === null ? (preferences.error ? 'Goal unavailable' : 'Loading goal…')
+          : reached ? 'Goal reached — nice work!' : `${left} min to your ${goalMinutes} min goal`}</Caption>
       </Flex>
-      <Progress percent={Math.min(100, (seconds / goal) * 100)} showInfo={false} size={{ height: 6 }}
+      <Progress percent={percent} showInfo={false} size={{ height: 6 }}
         strokeColor={reached ? token.colorSuccess : token.colorPrimary} railColor={token.colorFillSecondary}
-        aria-label={`${Math.min(100, Math.round((seconds / goal) * 100))}% of the ${PRACTICE_GOAL_MINUTES} minute goal`} style={{ margin: 0 }} />
+        aria-label={goal === null ? 'Daily practice goal is loading' : `${Math.round(percent)}% of the ${goalMinutes} minute goal`} style={{ margin: 0 }} />
+      {preferences.error && <Alert type="warning" showIcon title={preferences.error}
+        action={<Button size="small" onClick={preferences.retry} loading={preferences.loading}>Retry</Button>} />}
     </Flex>
   </Card>
 }

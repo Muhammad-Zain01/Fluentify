@@ -5,6 +5,7 @@ import vm from 'node:vm'
 import { PROTOCOL_VERSION, HEADER_SIZE, decodeReply, encodeRecording, pcmWav, speechWav } from '../src/features/voice/voiceProtocol.js'
 import { PcmPlayer } from '../src/features/voice/pcmPlayer.js'
 import * as activeTime from '../src/features/voice/activeTime.js'
+import * as micGain from '../src/features/voice/micGain.js'
 import * as replyParts from '../src/features/voice/replyParts.js'
 
 const id = '12345678-1234-1234-1234-123456789abc'
@@ -162,6 +163,9 @@ async function loadHook({ microphoneError, detectorGate, replayError, databaseSe
   const timing = new vm.SyntheticModule(Object.keys(activeTime), function () {
     for (const [name, value] of Object.entries(activeTime)) this.setExport(name, value)
   }, { context })
+  const gainModule = new vm.SyntheticModule(Object.keys(micGain), function () {
+    for (const [name, value] of Object.entries(micGain)) this.setExport(name, value)
+  }, { context })
   const partsModule = new vm.SyntheticModule(Object.keys(replyParts), function () {
     for (const [name, value] of Object.entries(replyParts)) this.setExport(name, value)
   }, { context })
@@ -174,7 +178,7 @@ async function loadHook({ microphoneError, detectorGate, replayError, databaseSe
   const module = new vm.SourceTextModule(source, {
     context, initializeImportMeta: meta => { meta.env = {} },
   })
-  await module.link(specifier => specifier === 'react' ? react : specifier.includes('apiClient') ? client : specifier.includes('activeTime') ? timing : specifier.includes('replyParts') ? partsModule : specifier.includes('pcmPlayer') ? player : specifier.includes('voiceDetector') ? detector : protocol)
+  await module.link(specifier => specifier === 'react' ? react : specifier.includes('apiClient') ? client : specifier.includes('activeTime') ? timing : specifier.includes('replyParts') ? partsModule : specifier.includes('pcmPlayer') ? player : specifier.includes('micGain') ? gainModule : specifier.includes('voiceDetector') ? detector : protocol)
   await module.evaluate()
   const notices = []
   const notify = Object.fromEntries(['info', 'warning'].map(key => [key, message => notices.push(message)]))
@@ -518,6 +522,34 @@ test('speech held during a reply joins any later speech in one message', async (
     ws.receive({ type: 'turn.error', turn_id: id, message: 'Reply failed.' })
     await waitForCaptures(app, 2)
     assert.deepEqual(recordingLengths(app), [8000, 6000])
+  } finally { app.cleanup() }
+})
+
+test('the speaking timer runs from first speech until the message is sent or cancelled', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.startConversation()
+    const vad = app.detectors[0].options
+    assert.equal(app.state('turnStartedAt'), null)
+    vad.onSpeechStart()
+    vad.onVADMisfire()
+    assert.equal(app.state('turnStartedAt'), null)
+    vad.onSpeechRealStart()
+    const started = app.state('turnStartedAt')
+    assert.equal(typeof started, 'number')
+    await vad.onSpeechEnd(new Float32Array(8000))
+    // A pause and more speech continue the same message and the same timer.
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array(4000))
+    assert.equal(app.state('turnStartedAt'), started)
+    await waitForCaptures(app)
+    assert.equal(app.state('turnStartedAt'), null)
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array(4000))
+    assert.equal(typeof app.state('turnStartedAt'), 'number')
+    app.hook.cancelPendingSpeech()
+    await delay(10)
+    assert.equal(app.state('turnStartedAt'), null)
   } finally { app.cleanup() }
 })
 

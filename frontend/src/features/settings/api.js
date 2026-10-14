@@ -1,9 +1,8 @@
 import { API_URL, ApiError, request } from '../../lib/apiClient'
 import { DEFAULT_VOICE, isSelectableVoice } from './voices'
 
-// Endpoints from plans/voice-settings-plan.md. The backend side is not built yet,
-// so a 404 is reported as "not available" rather than as a generic failure.
-const UNAVAILABLE = 'Voice settings aren’t available on the backend yet.'
+// Settings endpoints share one durable learner record on the backend.
+const UNAVAILABLE = 'Settings aren’t available on the backend yet.'
 const OFFLINE = 'The backend can’t be reached. Check that it is running.'
 
 function explain(error) {
@@ -12,9 +11,17 @@ function explain(error) {
   throw new ApiError(OFFLINE, 0)
 }
 
+export async function getLearnerSettings({ signal } = {}) {
+  return request('/api/settings', { signal }).catch(explain)
+}
+
+export async function saveLearnerSettings(changes) {
+  return request('/api/settings', { method: 'PATCH', body: JSON.stringify(changes) }).catch(explain)
+}
+
 /** The saved tutor voice, or the default when none is saved. */
 export async function getVoiceSetting({ signal } = {}) {
-  const settings = await request('/api/settings', { signal }).catch(explain)
+  const settings = await getLearnerSettings({ signal })
   return isSelectableVoice(settings?.voice) ? settings.voice : DEFAULT_VOICE
 }
 
@@ -24,7 +31,7 @@ export async function listVoices({ signal } = {}) {
 }
 
 export async function saveVoiceSetting(voice) {
-  const settings = await request('/api/settings', { method: 'PATCH', body: JSON.stringify({ voice }) }).catch(explain)
+  const settings = await saveLearnerSettings({ voice })
   return isSelectableVoice(settings?.voice) ? settings.voice : voice
 }
 

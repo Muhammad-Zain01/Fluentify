@@ -18,6 +18,7 @@ from app.domain.voice_events import (
     VoiceStatus, VoiceTransportError,
 )
 from app.domain.voice_turn import CUT_OFF_MARKER, INTERRUPTED_MARKER, ResponseTurn
+from app.domain.settings import LearnerPreferences
 from app.lib.logger import app_logger
 from app.observability import log_content, log_event
 from app.services.conversation_store import ConversationHistory, llm_messages
@@ -31,6 +32,8 @@ from app.services import tts as tts_service
 class TurnProviders(Protocol):
     create_llm: Callable[[], LlmClient]
     create_streaming_tts: Callable[[], tts_service.StreamingTts]
+    settings_snapshot: Callable[[], LearnerPreferences] | None
+    create_tts_for_voice: Callable[[str], tts_service.StreamingTts] | None
 
 
 class ReplyGenerationError(RuntimeError):
@@ -57,6 +60,7 @@ class VoiceTurnService:
         self.speech_speed: float | None = None
         self._reply_stream = ReplyStreamService()
         self._tts: tts_service.StreamingTts | None = None
+        self._tts_voice: str | None = None
         self._tts_events_task: asyncio.Task | None = None
         self._tts_closed_reason: str | None = None
         self._flush_acks: set[int] = set()
@@ -73,18 +77,24 @@ class VoiceTurnService:
 
     async def _run_response(self, turn: ResponseTurn) -> None:
         try:
+            # One immutable snapshot covers this whole reply, including its prompt and voice.
+            snapshot = getattr(self._deps, "settings_snapshot", None)
+            preferences = snapshot() if snapshot is not None else None
+            speed = self.speech_speed
             await self._sink.dispatch(TurnStarted(turn.turn_id, turn.input_id))
             await self._sink.dispatch(VoiceStatus("thinking"))
             try:
-                tts = await self.ensure_tts()
+                tts = await self.ensure_tts(preferences.voice_id if preferences is not None else None)
             except Exception as error:
                 raise ReplyGenerationError("tts", str(error)) from error
             # Applied at the reply boundary so one reply never changes speed midway.
-            if self.speech_speed is not None:
-                tts.set_speed(self.speech_speed)
+            if speed is not None:
+                tts.set_speed(speed)
             turn.timings.mark("tts_ready")
             llm = self._deps.create_llm()
             context = await self._context() if self._context is not None else []
+            if preferences is not None:
+                context = [preferences.tutor_context(), *context]
             if self.ui_cards:
                 context = [*context, {"role": "system", "content": visual_card_instructions()}]
             turn.timings.mark("llm_start")
@@ -259,11 +269,16 @@ class VoiceTurnService:
             log_event("tts.clear.failed", session_id=self.session_id, error=str(error), level=logging.WARNING)
             await self.drop_tts()
 
-    async def ensure_tts(self) -> tts_service.StreamingTts:
-        if self._tts is not None and self._tts_closed_reason is None:
+    async def ensure_tts(self, voice: str | None = None) -> tts_service.StreamingTts:
+        if voice is None:
+            snapshot = getattr(self._deps, "settings_snapshot", None)
+            if snapshot is not None:
+                voice = snapshot().voice_id
+        if self._tts is not None and self._tts_closed_reason is None and voice == self._tts_voice:
             return self._tts
         await self.drop_tts()
-        tts = self._deps.create_streaming_tts()
+        factory = getattr(self._deps, "create_tts_for_voice", None)
+        tts = factory(voice) if voice is not None and factory is not None else self._deps.create_streaming_tts()
         started = time.monotonic()
         try:
             async with asyncio.timeout(settings.VOICE_TTS_READY_TIMEOUT_SECONDS):
@@ -272,6 +287,7 @@ class VoiceTurnService:
             await tts.close()
             raise
         self._tts = tts
+        self._tts_voice = voice
         self._tts_closed_reason = None
         self._flush_acks.clear()
         self._ack_event.clear()
@@ -282,6 +298,7 @@ class VoiceTurnService:
 
     async def drop_tts(self) -> None:
         tts, self._tts = self._tts, None
+        self._tts_voice = None
         task, self._tts_events_task = self._tts_events_task, None
         if task is not None and task is not asyncio.current_task():
             task.cancel()

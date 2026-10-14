@@ -16,6 +16,26 @@ export const VOICE_CATALOG = [
   'bf_alice', 'bf_emma', 'bf_isabella', 'bf_lily',
 ].map(id => ({ id, name: voiceName(id) }))
 
+// Short, subjective notes on how each voice sounds, shown instead of the raw voice key.
+export const VOICE_DESCRIPTIONS = {
+  af_heart: 'Warm and friendly, the all-round default',
+  af_alloy: 'Clear and balanced, easy to follow',
+  af_aoede: 'Soft and melodic, gentle pacing',
+  af_bella: 'Bright and expressive, lively tone',
+  af_jadzia: 'Poised and clear, measured delivery',
+  af_jessica: 'Casual and conversational',
+  af_kore: 'Calm and steady, relaxed pace',
+  af_nicole: 'Smooth and quiet, soothing',
+  af_nova: 'Crisp and energetic',
+  af_river: 'Even and natural, neutral tone',
+  af_sarah: 'Friendly and approachable',
+  af_sky: 'Light and airy, upbeat',
+  bf_alice: 'Polished British, clear and precise',
+  bf_emma: 'Warm British, natural and conversational',
+  bf_isabella: 'Refined British, graceful delivery',
+  bf_lily: 'Soft and gentle British',
+}
+
 /** Female English voices only (af_/bf_), skipping legacy v0 variants such as af_v0bella. */
 export function isSelectableVoice(id) {
   return typeof id === 'string' && /^(af|bf)_[a-z]+$/.test(id) && !/^[ab]f_v0/.test(id)

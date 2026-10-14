@@ -115,7 +115,7 @@ function MetricRow({ metric, score, change, onOpen }) {
 
 export default function PerformancePanel({ performance, cadence, messages, styles, live = false }) {
   const { token } = theme.useToken()
-  const { every, window } = performanceCadence(cadence)
+  const { every } = performanceCadence(cadence)
   const [openKey, setOpenKey] = useState(null)
   const openMetric = performanceMetrics.find(metric => metric.key === openKey)
   const openScore = openMetric ? metricScore(performance, openMetric.key) : null
@@ -139,11 +139,7 @@ export default function PerformancePanel({ performance, cadence, messages, style
             <MetricRow metric={metric} score={metricScore(performance, metric.key)} change={metricChange(performance, metric.key)} onOpen={() => setOpenKey(metric.key)} />
           </div>)}
         </Flex>
-        <Caption style={{ display: 'block', marginTop: token.marginSM }}>
-          {performance.failed
-            ? 'Latest update failed — showing your previous scores'
-            : `Based on your last ${window} messages`}
-        </Caption>
+        {performance.failed && <Caption style={{ display: 'block', marginTop: token.marginSM }}>Latest update failed — showing your previous scores</Caption>}
         <NextScoreProgress since={since} failed={Boolean(performance.failed)} every={every} />
       </>}
     <Modal
