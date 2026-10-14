@@ -1,4 +1,4 @@
-import { AudioOutlined, BarChartOutlined, BookOutlined, CalendarOutlined, SafetyOutlined } from '@ant-design/icons'
+import { BarChartOutlined, BookOutlined, CalendarOutlined, SafetyOutlined } from '@ant-design/icons'
 import { Card, Col, Flex, Row, Skeleton, Typography, theme } from 'antd'
 import { lazy, Suspense } from 'react'
 import { useLoaderData } from 'react-router'
@@ -11,9 +11,9 @@ import { chartDimensions } from '../theme/designSystem'
 import Caption from '../components/Caption'
 
 const PracticeCharts = lazy(() => import('../components/overview/PracticeCharts'))
-// Five stat cards that grow to fill each row: one per row on phones, two on tablets, three then two on laptops, all five across on big screens.
-const statColumn = { xs: 24, sm: { flex: '1 1 40%' }, lg: { flex: '1 1 30%' }, xxl: { flex: '1 1 0' } }
-const icons = { sessions: <AudioOutlined />, speaking: <BarChartOutlined />, grammar: <SafetyOutlined />, vocabulary: <BookOutlined /> }
+// Four stat cards: one per row on phones, two per row on tablets, all four in one row from laptops up.
+const statColumn = { xs: 24, sm: 12, lg: 6 }
+const icons = { speaking: <BarChartOutlined />, grammar: <SafetyOutlined />, vocabulary: <BookOutlined /> }
 
 export default function DashboardPage() {
   const { asOf } = useLoaderData()

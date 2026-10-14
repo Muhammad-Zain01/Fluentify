@@ -46,12 +46,6 @@ export default function VocabularyTable({
       render: (_, item) => <Example text={item.example_sentence} term={item.term} />,
     },
     {
-      title: 'Level', key: 'cefr_level', sortKey: 'cefr_level', width: 84,
-      render: (_, item) => item.cefr_level
-        ? <Tag color="processing" style={pill} aria-label={`Level ${item.cefr_level}`}>{item.cefr_level}</Tag>
-        : <Typography.Text type="secondary">—</Typography.Text>,
-    },
-    {
       title: 'Practice', key: 'active', width: 80, align: 'center',
       render: (_, item) => <Tooltip title={item.is_active ? 'Shown in your sessions' : 'Not practicing'}>
         <Switch size="small" checked={item.is_active} loading={pending.has(item.id)}

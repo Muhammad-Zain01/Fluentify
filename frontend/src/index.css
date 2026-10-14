@@ -208,10 +208,6 @@ body {
   }
 }
 
-.sessions-status-filter {
-  width: 160px;
-}
-
 /* Shared DataTable: toolbar sizing, clickable rows and an inset pagination bar. */
 .data-table-card {
   min-width: 0;
@@ -220,6 +216,7 @@ body {
 
 .data-table-search {
   flex: 1 1 280px;
+  max-width: 360px;
 }
 
 .data-table-chips {
@@ -600,11 +597,11 @@ body {
     min-width: 0;
   }
 
-  .sessions-status-filter,
   .sessions-date-filter,
   .data-table-search,
   .data-table-toolbar-end {
     width: 100%;
+    max-width: none;
     flex-basis: auto;
   }
 

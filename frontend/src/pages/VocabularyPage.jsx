@@ -1,8 +1,7 @@
 import { DeleteOutlined, FilterOutlined, PauseCircleOutlined, PlayCircleOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons'
-import { App, Badge, Button, Flex, Grid, Input, Popover, Select, Typography, theme } from 'antd'
+import { App, Badge, Button, Flex, Grid, Input, Popover, Segmented, Select, Typography, theme } from 'antd'
 import { useEffect, useState } from 'react'
 import { useLoaderData, useRevalidator, useSearchParams } from 'react-router'
-import FilterChips from '../components/data/FilterChips'
 import PageHeader from '../components/overview/PageHeader'
 import VocabularyFormModal from '../components/vocabulary/VocabularyFormModal'
 import { VocabularyMetrics } from '../components/vocabulary/VocabularyInsights'
@@ -11,7 +10,7 @@ import { archiveVocabulary, bulkVocabulary, updateVocabulary } from '../features
 import { CATEGORIES, CEFR_LEVELS } from '../features/vocabulary/presentation'
 import Caption from '../components/Caption'
 
-const TYPE_CHIPS = [
+const TYPE_OPTIONS = [
   { value: 'all', label: 'All' },
   { value: 'word', label: 'Words' },
   { value: 'phrasal_verb', label: 'Phrasal verbs' },
@@ -183,13 +182,13 @@ export default function VocabularyPage() {
   </Flex>
 
   const toolbar = <>
-    <Input className="data-table-search" size="large" prefix={<SearchOutlined />} placeholder="Search words or phrases…" aria-label="Search vocabulary"
+    <Input className="data-table-search" size={size} prefix={<SearchOutlined />} placeholder="Search words or phrases…" aria-label="Search vocabulary"
       allowClear value={query} maxLength={120} onChange={event => setQuery(event.target.value)} />
-    <FilterChips label="Filter by type" size={size} options={TYPE_CHIPS} value={filters.type || 'all'} onChange={value => setParams({ type: value })} />
+    <Segmented aria-label="Filter by type" size={size} options={TYPE_OPTIONS} value={filters.type || 'all'} onChange={value => setParams({ type: value })} className="data-table-chips" />
     <Flex gap="small" className="data-table-toolbar-end">
       <Popover content={filterPanel} trigger="click" placement="bottomRight" title="More filters">
         <Badge count={moreFilters} size="small">
-          <Button size={size} shape="round" icon={<FilterOutlined />}>Filters</Button>
+          <Button size={size} icon={<FilterOutlined />}>Filters</Button>
         </Badge>
       </Popover>
       <Select size={size} aria-label="Sort vocabulary" value={`${filters.sort}:${filters.order}`} className="data-table-sort"

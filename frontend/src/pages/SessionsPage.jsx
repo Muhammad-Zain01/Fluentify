@@ -1,5 +1,5 @@
 import { SearchOutlined } from '@ant-design/icons'
-import { Button, DatePicker, Flex, Grid, Input, Select, theme } from 'antd'
+import { Button, DatePicker, Flex, Grid, Input, Segmented, theme } from 'antd'
 import { useState } from 'react'
 import { useLoaderData, useSearchParams } from 'react-router'
 import PageHeader from '../components/overview/PageHeader'
@@ -40,10 +40,12 @@ export default function SessionsPage() {
     <PageHeader title="Sessions" description="Your conversations, ready to pick up again." />
     <SessionMetrics summary={summarizeSessions(sessions, new Date(asOf))} />
     <SessionsTable sessions={visible} filtered={filtered} toolbar={<>
-      <Input className="data-table-search" size="large" prefix={<SearchOutlined />} placeholder="Search by title or ID…" aria-label="Search saved sessions" allowClear value={query} onChange={event => updateSearch(event.target.value)} />
-      <Select size={mobile ? 'large' : 'middle'} aria-label="Filter by status" value={status} onChange={setStatus} className="sessions-status-filter" options={[{ label: 'All statuses', value: 'all' }, { label: 'In progress', value: 'active' }, { label: 'Completed', value: 'completed' }]} />
-      <DatePicker.RangePicker size={mobile ? 'large' : 'middle'} aria-label="Filter by creation date" value={dates} onChange={setDates} className="sessions-date-filter" />
-      {filtered && <Button onClick={clearFilters}>Clear filters</Button>}
+      <Input className="data-table-search" size={mobile ? 'large' : 'middle'} prefix={<SearchOutlined />} placeholder="Search by title or ID…" aria-label="Search saved sessions" allowClear value={query} onChange={event => updateSearch(event.target.value)} />
+      <Segmented size={mobile ? 'large' : 'middle'} aria-label="Filter by status" value={status} onChange={setStatus} className="data-table-chips" options={[{ label: 'All', value: 'all' }, { label: 'In progress', value: 'active' }, { label: 'Completed', value: 'completed' }]} />
+      <Flex gap="small" wrap className="data-table-toolbar-end">
+        {filtered && <Button size={mobile ? 'large' : 'middle'} onClick={clearFilters}>Clear filters</Button>}
+        <DatePicker.RangePicker size={mobile ? 'large' : 'middle'} aria-label="Filter by creation date" value={dates} onChange={setDates} className="sessions-date-filter" />
+      </Flex>
     </>} />
     <Flex justify="space-between" gap="middle" wrap>
       <Caption>Showing {visible.length} of {sessions.length} saved sessions · Latest 50</Caption>

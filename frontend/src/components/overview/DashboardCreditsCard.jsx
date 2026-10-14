@@ -8,7 +8,7 @@ const usd = value => value.toFixed(2)
 export default function DashboardCreditsCard({ credits, loading, error, onRetry }) {
   const failed = !loading && Boolean(error)
   return <MetricCard
-    title="OpenRouter Credits"
+    title="Credits"
     icon={<WalletOutlined />}
     tone="success"
     loading={loading}
