@@ -10,14 +10,11 @@ const primaryItems = [
   { key: paths.dashboard, icon: <HomeOutlined />, label: <Link to={paths.dashboard}>Dashboard</Link> },
   { key: paths.sessions, icon: <AudioOutlined />, label: <Link to={paths.sessions}>Sessions</Link> },
   { key: paths.vocabulary, icon: <SnippetsOutlined />, label: <Link to={paths.vocabulary}>Vocabulary</Link> },
+  { key: paths.settings, icon: <SettingOutlined />, label: <Link to={paths.settings}>Settings</Link> },
 ]
 
 const upcomingItems = [
   { key: 'lessons', icon: <BookOutlined />, label: 'Lessons', title: 'Lessons — coming soon', disabled: true },
-]
-
-const settingsItems = [
-  { key: 'settings', icon: <SettingOutlined />, label: 'Settings', title: 'Settings — coming soon', disabled: true },
 ]
 
 function NewSessionButton({ collapsed, block }) {
@@ -47,7 +44,6 @@ export function AppSidebar({ selected, collapsed }) {
         <NewSessionButton collapsed={collapsed} block={!collapsed} />
       </Flex>
       <Menu mode="inline" aria-label="Main navigation" selectedKeys={[selected]} items={navItems} style={{ borderInlineEnd: 0 }} />
-      <Menu mode="inline" aria-label="Settings" selectedKeys={[selected]} items={settingsItems} className="overview-sider-footer" style={{ borderInlineEnd: 0 }} />
     </Flex>
   </Layout.Sider>
 }

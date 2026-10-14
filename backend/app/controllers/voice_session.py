@@ -140,6 +140,8 @@ class VoiceSession:
             self._invalidate_batch()
             self._capture = None
             await self._turns.cancel("learner_speaking")
+        elif kind == "preferences.update":
+            await self._handle_preferences(payload)
         elif kind == "session.ping":
             self._touch()
         elif kind in ("playback.started", "playback.progress", "playback.ended"):
@@ -200,6 +202,8 @@ class VoiceSession:
                     "database_session_id", "database_session_id must be a valid UUID.", close=False
                 )
                 return
+        preferences = payload.get("preferences") if isinstance(payload.get("preferences"), dict) else {}
+        self._turns.speech_speed = speech_speed(preferences.get("speech_speed"))
         client_capabilities = payload.get("capabilities") if isinstance(payload.get("capabilities"), dict) else {}
         # Visual cards are only prompted for clients that can render them.
         self._turns.ui_cards = client_capabilities.get("ui_cards") is True
@@ -616,6 +620,17 @@ class VoiceSession:
             status = "listening" if self._capture_streaming() else "ready"
             await self._set_status(status, message=f"Voice input stopped: {reason}. Start the voice session again to continue.")
 
+    async def _handle_preferences(self, payload: dict) -> None:
+        speed = speech_speed(payload.get("speech_speed"))
+        if speed is None:
+            await self._send_session_error(
+                "preferences",
+                f"speech_speed must be a number from {settings.SPEECH_SPEED_MIN} to {settings.SPEECH_SPEED_MAX}.",
+                close=False,
+            )
+            return
+        self._turns.speech_speed = speed
+
     async def _handle_turn_cancel(self, payload: dict) -> None:
         turn = self._turns.active_turn
         if turn is None or (payload.get("turn_id") and payload["turn_id"] != turn.turn_id):
@@ -932,6 +947,15 @@ class VoiceSession:
             await self._writer.drain()
             await self.request_close()
 
+
+
+def speech_speed(value: object) -> float | None:
+    """A learner's speaking speed, or None when it is missing or out of range."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if not settings.SPEECH_SPEED_MIN <= value <= settings.SPEECH_SPEED_MAX:
+        return None
+    return float(value)
 
 
 def _client_message(message: dict) -> dict:

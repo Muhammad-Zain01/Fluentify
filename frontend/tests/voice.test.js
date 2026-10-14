@@ -461,7 +461,15 @@ test('speaker echo cannot interrupt or submit during playback, generation gaps, 
   } finally { app.cleanup() }
 })
 
-test('learner speech can still cancel pending work before playback begins', async () => {
+function sentEvents(app) {
+  return app.sent.filter(value => typeof value === 'string').map(value => JSON.parse(value))
+}
+
+function recordingLengths(app) {
+  return app.sent.filter(value => value instanceof ArrayBuffer).map(frame => new DataView(frame, HEADER_SIZE).getUint32(40, true) / 2)
+}
+
+test('speech while Mira is transcribing or thinking keeps her reply and is sent after it', async () => {
   const app = await loadHook()
   try {
     await app.hook.startConversation()
@@ -472,22 +480,75 @@ test('learner speech can still cancel pending work before playback begins', asyn
     const ws = app.sockets[0]
     ws.receive({ type: 'turn.started', turn_id: id, input_id: capture.capture_id })
     ws.receive({ type: 'assistant.text.delta', turn_id: id, text: 'A reply.' })
+    // The learner talks again before any of Mira's audio has played.
     vad.onSpeechStart()
-    vad.onVADMisfire()
-    assert.equal(app.states[0].at(-1).incomplete, undefined)
     vad.onSpeechRealStart()
-    assert.equal(app.states[0].at(-1).incomplete, true)
-    ws.receive({ type: 'turn.cancelled', turn_id: id })
-    ws.receive({ type: 'assistant.text.done', turn_id: id, text: 'Late reply.' })
-    ws.receive(replyFrame(new ArrayBuffer(24000)))
-    await vad.onSpeechEnd(new Float32Array(8000))
+    await vad.onSpeechEnd(new Float32Array(4000))
+    await delay(2300)
+    assert.equal(app.states[0].at(-1).incomplete, undefined)
+    assert.equal(sentEvents(app).some(event => ['turn.cancel', 'input.cancel'].includes(event.type)), false)
+    assert.deepEqual(recordingLengths(app), [8000])
+    assert.equal(app.state('status'), 'queued')
+    ws.receive({ type: 'assistant.text.done', turn_id: id, text: 'A reply.' })
+    ws.receive(replyFrame(new ArrayBuffer(480)))
+    ws.receive({ type: 'audio.end', turn_id: id })
+    ws.receive({ type: 'turn.completed', turn_id: id })
     await waitForCaptures(app, 2)
-    ws.receive({ type: 'turn.started', turn_id: id, input_id: capture.capture_id })
-    assert.equal(app.states[0].length, 1)
-    assert.equal(app.states[0][0].text, 'A reply.')
-    assert.equal(app.states[2], 'transcribing')
-    assert.equal(app.states[4], '')
-    assert.ok(app.sent.some(x => typeof x === 'string' && JSON.parse(x).type === 'turn.cancel'))
+    assert.deepEqual(recordingLengths(app), [8000, 4000])
+    assert.equal(app.states[0].find(item => item.text === 'A reply.')?.incomplete, undefined)
+  } finally { app.cleanup() }
+})
+
+test('speech held during a reply joins any later speech in one message', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.startConversation()
+    const vad = app.detectors[0].options
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array(8000))
+    await waitForCaptures(app)
+    for (const length of [4000, 2000]) {
+      vad.onSpeechRealStart()
+      await vad.onSpeechEnd(new Float32Array(length))
+      await delay(2300)
+    }
+    assert.deepEqual(recordingLengths(app), [8000])
+    const ws = app.sockets[0]
+    ws.receive({ type: 'turn.started', turn_id: id, input_id: sentEvents(app)[1]?.capture_id })
+    ws.receive({ type: 'turn.error', turn_id: id, message: 'Reply failed.' })
+    await waitForCaptures(app, 2)
+    assert.deepEqual(recordingLengths(app), [8000, 6000])
+  } finally { app.cleanup() }
+})
+
+test('muting during the countdown sends the speech already heard at once', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.startConversation()
+    const vad = app.detectors[0].options
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array(8000))
+    assert.equal(app.states[2], 'confirming')
+    app.hook.toggleMute()
+    await waitForCaptures(app)
+    assert.deepEqual(recordingLengths(app), [8000])
+    await delay(50)
+    assert.equal(app.state('muted'), true)
+    assert.equal(app.state('silenceCountdown'), 0)
+  } finally { app.cleanup() }
+})
+
+test('muting during a paused countdown also sends the held speech', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.startConversation()
+    const vad = app.detectors[0].options
+    vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array(8000))
+    app.hook.pausePendingSpeech()
+    app.hook.toggleMute()
+    await waitForCaptures(app)
+    assert.deepEqual(recordingLengths(app), [8000])
   } finally { app.cleanup() }
 })
 

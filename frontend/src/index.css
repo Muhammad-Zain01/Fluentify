@@ -59,13 +59,14 @@ body {
   flex-shrink: 0;
 }
 
-.overview-sider-footer {
-  margin-top: auto;
-}
-
 .overview-main,
 .overview-content {
   min-width: 0;
+}
+
+/* The horizontal Menu measures hidden items off-screen; keep them from widening the page. */
+.overview-mobile-nav {
+  overflow: hidden;
 }
 
 .overview-page {
@@ -132,7 +133,8 @@ body {
 
 .overview-page.dashboard-page,
 .overview-page.sessions-page,
-.overview-page.vocabulary-page {
+.overview-page.vocabulary-page,
+.overview-page.settings-page {
   width: 100%;
   max-width: none;
   padding: var(--space);
@@ -161,6 +163,36 @@ body {
 .vocabulary-example {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.settings-layout {
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
+}
+
+.settings-row-copy {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-row-control {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.settings-row-control-block {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.settings-field {
+  width: 220px;
+}
+
+.settings-field-narrow {
+  width: 120px;
 }
 
 @media (max-width: 374px) {
@@ -535,8 +567,15 @@ body {
 
   .overview-page.dashboard-page,
   .overview-page.sessions-page,
-  .overview-page.vocabulary-page {
+  .overview-page.vocabulary-page,
+  .overview-page.settings-page {
     padding: var(--space-sm);
+  }
+
+  .settings-row-control,
+  .settings-field,
+  .settings-field-narrow {
+    width: 100%;
   }
 
   .sessions-status-filter,

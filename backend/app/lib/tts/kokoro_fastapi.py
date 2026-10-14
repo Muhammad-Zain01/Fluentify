@@ -38,6 +38,10 @@ class KokoroFastApiTts(StreamingTts):
         self._closed = False
         self._retired = False
 
+    def set_speed(self, speed: float) -> None:
+        """Speed for phrases synthesized from now on."""
+        self._speed = speed
+
     async def connect(self) -> None:
         if self._retired:
             raise TtsConnectionError("This Kokoro speech session was retired after a cancellation timeout. Create a new session.")

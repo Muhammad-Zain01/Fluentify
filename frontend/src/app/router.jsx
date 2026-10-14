@@ -27,6 +27,10 @@ export const routes = [{
       path: paths.vocabulary, loader: vocabularyLoader, ErrorBoundary: RouteErrorPage,
       lazy: async () => ({ Component: (await import('../pages/VocabularyPage')).default }),
     },
+    {
+      path: paths.settings, ErrorBoundary: RouteErrorPage,
+      lazy: async () => ({ Component: (await import('../pages/SettingsPage')).default }),
+    },
     { path: '*', Component: NotFoundPage },
   ],
 }]

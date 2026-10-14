@@ -53,6 +53,8 @@ class VoiceTurnService:
         self.active_turn: ResponseTurn | None = None
         # Set once the client declares it can render visual cards.
         self.ui_cards = False
+        # Learner's chosen speaking speed; None keeps the configured default.
+        self.speech_speed: float | None = None
         self._reply_stream = ReplyStreamService()
         self._tts: tts_service.StreamingTts | None = None
         self._tts_events_task: asyncio.Task | None = None
@@ -77,6 +79,9 @@ class VoiceTurnService:
                 tts = await self.ensure_tts()
             except Exception as error:
                 raise ReplyGenerationError("tts", str(error)) from error
+            # Applied at the reply boundary so one reply never changes speed midway.
+            if self.speech_speed is not None:
+                tts.set_speed(self.speech_speed)
             turn.timings.mark("tts_ready")
             llm = self._deps.create_llm()
             context = await self._context() if self._context is not None else []

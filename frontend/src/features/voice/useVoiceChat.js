@@ -12,7 +12,8 @@ const ECHO_TAIL_MS = 500
 const SILENCE_CONFIRMATION_MS = 5000
 const MAX_SPEECH_SAMPLES = 16000 * 120
 
-export default function useVoiceChat(notify, databaseSessionId) {
+// `audio` holds the learner's session audio choices: { microphone, speechSpeed }.
+export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
   const [messages, setMessages] = useState([])
   const [connection, setConnection] = useState('disconnected')
   const [status, setStatus] = useState('ready')
@@ -21,6 +22,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
   const [sessionPerformance, setSessionPerformance] = useState(null)
   const [playingId, setPlayingId] = useState(null)
   const socketRef = useRef(null)
+  const audioSettingsRef = useRef(audio)
   const connectingRef = useRef(null)
   const sessionRef = useRef(null)
   const resumeRef = useRef(null)
@@ -45,6 +47,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
   const silenceTimerRef = useRef(null)
   const silenceTickerRef = useRef(null)
   const pendingSpeechRef = useRef(null)
+  // Speech finished while a previous reply was still being prepared; sent once that reply ends.
+  const deferredSpeechRef = useRef(null)
   const submittingSpeechRef = useRef(false)
   const mutedRef = useRef(false)
   const [voiceStarting, setVoiceStarting] = useState(false)
@@ -74,6 +78,16 @@ export default function useVoiceChat(notify, databaseSessionId) {
   }
 
   function timingBoundary() { timingRef.current.checkpoint() }
+
+  useEffect(() => { audioSettingsRef.current = audio })
+
+  // The server applies a new speed from the tutor's next reply.
+  const speechSpeed = audio.speechSpeed ?? 1
+  useEffect(() => {
+    if (connection === 'connected') emit('preferences.update', { speech_speed: speechSpeed })
+  // emit reads the live socket.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [speechSpeed, connection])
 
   function emit(type, fields = {}) {
     if (socketRef.current?.readyState === WebSocket.OPEN) {
@@ -158,6 +172,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
     }
     busyRef.current = false
     setStatus(voiceActiveRef.current ? (mutedRef.current ? 'muted' : echoBlockedRef.current ? 'resuming' : 'listening') : 'ready')
+    flushDeferredSpeech()
   }
 
   function interruptReply() {
@@ -180,6 +195,13 @@ export default function useVoiceChat(notify, databaseSessionId) {
     busyRef.current = false
     setStatus(voiceActiveRef.current ? (mutedRef.current ? 'muted' : echoBlockedRef.current ? 'resuming' : 'listening') : 'ready')
     setPlayingId(null)
+    flushDeferredSpeech()
+  }
+
+  function flushDeferredSpeech() {
+    const deferred = deferredSpeechRef.current
+    deferredSpeechRef.current = null
+    if (deferred && voiceActiveRef.current) void sendPendingSpeech(deferred)
   }
 
   function stopSilenceConfirmation() {
@@ -226,7 +248,11 @@ export default function useVoiceChat(notify, databaseSessionId) {
   }
 
   async function setInputMuted(value) {
-    if (value) { speechTimeRef.current.reset(); timingBoundary() }
+    if (value) {
+      speechTimeRef.current.reset(); timingBoundary()
+      // Muting must not lose speech already heard and waiting in the send countdown.
+      if (pendingSpeechRef.current) sendPendingSpeechNow()
+    }
     mutedRef.current = value
     setMuted(value)
     const detector = detectorRef.current
@@ -276,7 +302,17 @@ export default function useVoiceChat(notify, databaseSessionId) {
   }
 
   async function sendPendingSpeech({ chunks, sampleCount, captureId, socket, isCurrent }) {
-    if (!isCurrent() || mutedRef.current || socket.readyState !== WebSocket.OPEN) return
+    if (!isCurrent() || socket.readyState !== WebSocket.OPEN) return
+    if (busyRef.current && !submittingSpeechRef.current) {
+      // A reply is still transcribing/thinking: queue this speech behind it instead of cancelling it.
+      const queued = deferredSpeechRef.current
+      deferredSpeechRef.current = queued
+        ? { ...queued, chunks: [...queued.chunks, ...chunks], sampleCount: queued.sampleCount + sampleCount }
+        : { chunks, sampleCount, captureId, socket, isCurrent }
+      // The countdown left 'confirming' behind; show that Mira is still on her reply.
+      setStatus('queued')
+      return
+    }
     submittingSpeechRef.current = true
     busyRef.current = true
     setStatus('transcribing')
@@ -290,7 +326,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
         offset += chunk.length
       }
       const data = await speechWav(samples).arrayBuffer()
-      if (!isCurrent() || mutedRef.current || socket.readyState !== WebSocket.OPEN) {
+      if (!isCurrent() || socket.readyState !== WebSocket.OPEN) {
         submittingSpeechRef.current = false
         busyRef.current = false
         if (isCurrent()) setStatus(mutedRef.current ? 'muted' : 'listening')
@@ -478,7 +514,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
       socket.onopen = () => {
         socket.send(JSON.stringify({ type: 'session.start', protocol_version: PROTOCOL_VERSION, resume_token: resumeRef.current,
           ...(databaseIdRef.current ? { database_session_id: databaseIdRef.current } : {}),
-          input: { encoding: 'pcm_s16le', sample_rate: 16000 }, capabilities: { ui_cards: true } }))
+          input: { encoding: 'pcm_s16le', sample_rate: 16000 }, capabilities: { ui_cards: true },
+          preferences: { speech_speed: audioSettingsRef.current.speechSpeed ?? 1 } }))
       }
       socket.onmessage = event => {
         if (socketRef.current !== socket) return
@@ -580,6 +617,7 @@ export default function useVoiceChat(notify, databaseSessionId) {
     echoBlockedRef.current = false
     outputActiveRef.current = false
     clearSilenceConfirmation()
+    deferredSpeechRef.current = null
     submittingSpeechRef.current = false
     mutedRef.current = false
     setMuted(false)
@@ -593,6 +631,16 @@ export default function useVoiceChat(notify, databaseSessionId) {
     startingRef.current = false
     setVoiceStarting(false)
     setRecording(false)
+  }
+
+  // Uses the chosen device from now on and reopens a live microphone on it. Only while
+  // listening, so a reply in progress or speech waiting to be sent is never cut off.
+  async function switchMicrophone(microphone) {
+    audioSettingsRef.current = { ...audioSettingsRef.current, microphone }
+    if (!voiceActiveRef.current || busyRef.current || startingRef.current || pendingSpeechRef.current) return false
+    cancelVoice()
+    await startConversation()
+    return true
   }
 
   function stopConversation() {
@@ -624,8 +672,11 @@ export default function useVoiceChat(notify, databaseSessionId) {
       if (!await timingRef.current.waitForRecovery()) throw new Error('Your recovered practice time is still waiting to save. Try starting the microphone again shortly.')
       if (!current()) return
       if (!sessionRef.current.capabilities?.batch_stt) throw new Error('Voice transcription is not configured on the backend. You can still type a message.')
+      // `ideal` falls back to another microphone when the chosen one is unplugged.
+      const microphone = audioSettingsRef.current.microphone
       stream = await navigator.mediaDevices.getUserMedia({ audio: {
         channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+        ...(microphone && microphone !== 'default' ? { deviceId: { ideal: microphone } } : {}),
       } })
       if (!current() || socket.readyState !== WebSocket.OPEN) {
         stream.getTracks().forEach(track => track.stop())
@@ -649,7 +700,8 @@ export default function useVoiceChat(notify, databaseSessionId) {
           if (!current() || echoBlockedRef.current || mutedRef.current || submittingSpeechRef.current) return
           stopSilenceConfirmation()
           userSpeakingRef.current = true
-          interruptReply()
+          // Only barge in on audible playback; a reply still being prepared must not be discarded.
+          if (playerRef.current || outputActiveRef.current) interruptReply()
           setError('')
           setStatus('listening')
           speechTimeRef.current.confirm()
@@ -837,6 +889,6 @@ export default function useVoiceChat(notify, databaseSessionId) {
 
   return { messages, connection, status, recording, voiceStarting, error, activeSeconds, durationWarning, performance: sessionPerformance, performanceCadence, playingId,
     silenceCountdown, silencePaused, silenceProgress: silenceCountdown > 0 ? Math.max(0, Math.min(100, ((SILENCE_CONFIRMATION_MS - silenceCountdown) / SILENCE_CONFIRMATION_MS) * 100)) : 0,
-    muted, sendText, startConversation, stopConversation, toggleMute, cancelPendingSpeech, pausePendingSpeech, resumePendingSpeech, sendPendingSpeechNow, replay, reset,
+    muted, sendText, startConversation, stopConversation, switchMicrophone, toggleMute, cancelPendingSpeech, pausePendingSpeech, resumePendingSpeech, sendPendingSpeechNow, replay, reset,
     busy: busyRef.current }
 }

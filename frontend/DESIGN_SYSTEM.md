@@ -147,9 +147,9 @@ Use Ant Design's breakpoints: xs under 576px, sm 576px, md 768px, lg 992px, xl 1
 
 | Element | Wide screen | Tablet / phone |
 | --- | --- | --- |
-| Overview sidebar | 216px on dashboard: brand row (32px tinted square plus name), full-width primary New session button, Dashboard and Sessions, Vocabulary, a “Coming soon” group (Lessons, disabled), and Settings (disabled) pinned to the bottom | 64px rail below lg and on Sessions: icon-only New session button with a right Tooltip; absent below sm |
-| Practice chat sidebar | The same `AppSidebar` as the overview pages, always collapsed to the 64px rail (brand, New session, full navigation, Settings at the bottom) with Sessions selected | Absent below sm |
-| Navigation | Dashboard, Sessions and Vocabulary routes; Lessons and Settings visibly disabled with “coming soon” titles | Bottom bar below content with the Dashboard/Sessions/Vocabulary menu and an icon-only New session button |
+| Overview sidebar | 216px on dashboard: brand row (32px tinted square plus name), full-width primary New session button, Dashboard, Sessions, Vocabulary and Settings, then a “Coming soon” group (Lessons, disabled) | 64px rail below lg and on Sessions: icon-only New session button with a right Tooltip; absent below sm |
+| Practice chat sidebar | The same `AppSidebar` as the overview pages, always collapsed to the 64px rail (brand, New session, full navigation including Settings) with Sessions selected | Absent below sm |
+| Navigation | Dashboard, Sessions, Vocabulary and Settings routes; Lessons visibly disabled with a “coming soon” title | Bottom bar below content with the Dashboard/Sessions/Vocabulary/Settings menu and an icon-only New session button |
 | Dashboard content | Full main-column width, no maximum width, 16px inset on all sides, 16px card/section gaps | 12px inset at 640px and below; gaps remain 16px |
 | Sessions content | Full main-column width, no maximum-width cap, 16px inset; table fills its card without side padding | 12px inset at 640px and below; table scrolls internally |
 | Session chat | Preserve the lesson workspace: compact icon rail, lesson header, chat/voice composer, and four learning panels; 2:1 columns, 16px outer inset/gap | Below 992px stack conversation and learning panels; 12px inset/gap on phones, with 44px composer controls |
@@ -226,6 +226,27 @@ PracticeLayout uses the same root appTheme as the dashboard: Poppins, 13px body,
 
 The Sessions table and dashboard refinements remain independent of this restoration. Keep this composition intact in future styling changes unless the user explicitly requests a different layout.
 
+### Settings
+
+Route `/settings`, in the overview layout with Settings selected in the sidebar. Frontend only: there is no preferences API yet, so values are saved to this browser's localStorage through `features/settings/preferences.js`, which validates every stored value and falls back to defaults. Saved values don't change app behaviour yet.
+
+Settings is deliberately minimal: one centered 640px column (16px inset, 12px on phones), like a system settings screen. No avatars, icons, sliders, section navigation or Save/Cancel buttons.
+
+1. PageHeader “Settings” / “Changes are saved automatically.” Every change is written immediately; a failed write shows one error toast.
+2. Three `SettingsGroup`s, 20px apart: a 12px secondary title above a zero-padding white Card whose rows are split by hairline Dividers. Each `SettingsRow` (12px/16px padding) has a 13px name and an optional 12px hint on the left and its control on the right; on phones the control drops below and fills the width.
+   - Profile: Name Input (220px).
+   - Learning: Daily goal Select (120px, 10–60 min); Level Segmented (Beginner/Intermediate/Advanced, stacked on phones) whose hint is the selected level's description.
+   - Tutor voice (`VoiceSettingsGroup`, see below).
+   - Audio: Microphone Select (220px; browser-listed devices, no permission prompt; an unplugged saved device stays as “Unavailable microphone”); Tutor speed Segmented, 0.5×–1.5× in 0.25 steps.
+3. Tutor voice follows `plans/voice-settings-plan.md` and is the one setting saved explicitly, on the backend rather than in the browser:
+   - Voice Select (220px) grouped “American English” (`af_*`) then “British English” (`bf_*`), female English Kokoro voices only and never `v0` variants. Each option and the selected value show the readable name with the exact key as a caption (Heart · af_heart). The hint reads “Saved: Name · key”. Default `af_heart`.
+   - Preview row (stacked): a full-width Input with a short default sentence (max 200 characters) joined to a Preview button (`Space.Compact`). Preview shows loading, then becomes Stop while playing; Enter also previews. Changing voice, saving or leaving the page stops it. Previews never change the saved voice.
+   - Footer row: a status caption (“Name isn't saved yet.” or “Your tutor speaks every reply in this voice.”), Cancel while there is an unsaved choice, and primary Save (“Save tutor voice”) with loading; success shows a toast.
+   - Errors are banner Alerts inside the card: a load failure is a warning with Retry that keeps the default voice; preview and save failures are closable errors. A 404 says the voice settings aren't available on the backend yet.
+   - API (`features/settings/api.js`): `GET /api/settings`, `PATCH /api/settings` `{ voice }`, `GET /api/settings/voices` (falls back to the bundled `VOICE_CATALOG`), `POST /api/settings/voice-preview` `{ voice, text }` → audio. Voice replies stay always on; there is no mute or voice-replies toggle.
+
+Not offered on purpose: account deletion (Danger Zone), account preferences (language, appearance, analytics), practice focus, reminders, notifications, subscription, live transcription (transcripts arrive only after the learner stops speaking), noise reduction (the microphone always requests the browser's noise suppression) and auto playback (voice replies are always on).
+
 ## 9. Data, state and accessibility
 
 The dashboard currently prioritizes visual review and intentionally uses fixtures even when saved sessions exist. Its lightweight dashboardLoader supplies the date without requesting the backend. The footer caption (“Sample learning data…”) discloses the sample mode. Real data remains on the Sessions route. Dates derive from the user's browser locale/timezone; the preview graph/session dates are relative to the dashboard date.
@@ -234,7 +255,6 @@ Before replacing fixtures with live learning data, add an adapter for measured s
 
 - Use labels for every icon-only action and accessible names for search/filter/range controls.
 - Retain semantic heading levels, keyboard activation, visible Ant Design focus states, modal escape/close actions, and chart labels.
-- Disabled Settings navigation states that it is coming soon; it does not route to a missing page.
 - The sidebar New session button shows loading and prevents duplicate requests via useCreateSession. On success it navigates to the new session; on failure it stays on the current screen and shows an Ant message error toast.
 - Disabled Lessons and Vocabulary navigation items say they are coming soon; they don't link anywhere.
 - Validate no horizontal page overflow at 320px, 390px, tablet, and desktop widths, including long/wrapping text.

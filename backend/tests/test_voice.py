@@ -12,7 +12,7 @@ from app import audio, protocol
 from app.api.voice import _origin_allowed
 from app.controllers.session_registry import SessionRegistry
 from app.lib.socket_writer import SocketWriter
-from app.controllers.voice_session import VoiceSession
+from app.controllers.voice_session import VoiceSession, speech_speed
 from app.main import create_app
 from app.services import dependencies
 from app.services.llm import Completed, TextDelta
@@ -375,6 +375,30 @@ class SocketTests(unittest.TestCase):
             self.assertTrue(all(i < end_index for i, e in enumerate(events) if isinstance(e, protocol.AudioFrame)))
             names = [c[0] for c in calls]
             self.assertLess(names.index('tts_request'), names.index('llm_done'))
+
+    def test_learner_speech_speed_applies_from_the_next_reply(self):
+        calls = []
+        client = self.make_client(calls)
+        with client.websocket_connect('/api/voice/ws') as ws:
+            ws.send_json({'type': 'session.start', 'protocol_version': 1, 'preferences': {'speech_speed': 0.75}})
+            ws.receive_json()
+            ws.send_json({'type': 'user.text', 'text': 'Hello'})
+            receive_until(ws, 'turn.completed')
+            ws.send_json({'type': 'preferences.update', 'speech_speed': 1.25})
+            ws.send_json({'type': 'user.text', 'text': 'Again'})
+            receive_until(ws, 'turn.completed')
+            ws.send_json({'type': 'preferences.update', 'speech_speed': 3})
+            error = receive_until(ws, 'session.error')[-1]
+        speeds = [body['speed'] for name, body in calls if name == 'tts_request']
+        self.assertEqual(speeds[0], 0.75)
+        self.assertEqual(speeds[-1], 1.25)
+        self.assertEqual(error['code'], 'preferences')
+
+    def test_speech_speed_accepts_only_the_learner_range(self):
+        self.assertEqual(speech_speed(1), 1.0)
+        self.assertEqual(speech_speed(1.5), 1.5)
+        for value in (None, True, '1', 0.25, 2, float('nan')):
+            self.assertIsNone(speech_speed(value), value)
 
     def test_batch_recording_protocol(self):
         client = self.make_client([])

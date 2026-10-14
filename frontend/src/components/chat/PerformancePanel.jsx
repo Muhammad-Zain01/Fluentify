@@ -82,6 +82,23 @@ function PerformancePlaceholder({ learnerCount, failed, every }) {
   </Flex>
 }
 
+// Messages counted since the last score; resets to 0 / every whenever a new score arrives.
+function NextScoreProgress({ since, failed, every }) {
+  const { token } = theme.useToken()
+  const done = Math.min(since, every)
+  const scoring = since >= every && !failed
+  const label = failed ? `Couldn't score this time — trying again after your next ${every} messages`
+    : scoring ? 'Scoring your recent messages…' : `Next score after ${every} messages`
+  return <Flex vertical gap={token.marginXS} role="status" style={{ marginTop: token.marginSM }}>
+    <Flex justify="space-between" align="center" gap="small">
+      <Caption>{label}</Caption>
+      {scoring ? <Spin size="small" /> : !failed && <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>{done} / {every}</Typography.Text>}
+    </Flex>
+    <Progress percent={done / every * 100} steps={every} showInfo={false} size={{ height: 6 }} strokeColor={token.colorPrimary} railColor={token.colorFillSecondary}
+      className="performance-steps" aria-label={`${done} of ${every} messages before the next score`} />
+  </Flex>
+}
+
 function MetricRow({ metric, score, change, onOpen }) {
   const { token } = theme.useToken()
   return <Button type="text" block className="performance-metric" onClick={onOpen}
@@ -105,6 +122,10 @@ export default function PerformancePanel({ performance, cadence, messages, style
   const openChange = openMetric ? metricChange(performance, openMetric.key) : null
   const openMistakes = openMetric ? mistakesFor(performance, openMetric.key) : []
   const learnerCount = learnerMessageCount(messages)
+  // Remember how many messages existed when the latest score arrived.
+  const [scoredAt, setScoredAt] = useState({ snapshot: performance?.current ?? null, count: learnerCount })
+  if (scoredAt.snapshot !== (performance?.current ?? null)) setScoredAt({ snapshot: performance?.current ?? null, count: learnerCount })
+  const since = Math.max(0, learnerCount - scoredAt.count)
 
   const status = <Badge status={live ? 'processing' : 'default'} color={live ? token.colorSuccess : undefined}
     text={<Typography.Text style={{ color: live ? token.colorSuccess : token.colorTextSecondary, fontSize: token.fontSizeSM }}>{live ? 'Session active' : 'Not listening'}</Typography.Text>} />
@@ -121,8 +142,9 @@ export default function PerformancePanel({ performance, cadence, messages, style
         <Caption style={{ display: 'block', marginTop: token.marginSM }}>
           {performance.failed
             ? 'Latest update failed — showing your previous scores'
-            : `Based on your last ${window} messages · updates every ${every}`}
+            : `Based on your last ${window} messages`}
         </Caption>
+        <NextScoreProgress since={since} failed={Boolean(performance.failed)} every={every} />
       </>}
     <Modal
       title={openMetric?.title}
