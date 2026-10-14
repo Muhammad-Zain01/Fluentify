@@ -16,6 +16,8 @@ OPEN_TAG = "<json>"
 CLOSE_TAG = "</json>"
 MAX_BLOCK_BYTES = 8 * 1024
 MAX_CARDS_PER_REPLY = 2
+# One correction card may list several fixes from the learner's last message.
+MAX_CORRECTIONS = 4
 # Text parts are a storage/transport part type, never a model card type.
 MAX_TEXT_PART_CHARS = 20_000
 
@@ -35,41 +37,49 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
 
-class CorrectionData(_Strict):
+def _optional() -> Any:
+    # Optional by omission: the default is not validated, but an explicit null is
+    # rejected because the field type is a string.
+    return Field(default=None, json_schema_extra=lambda schema: schema.pop("default", None))
+
+
+class CorrectionItem(_Strict):
     original: Sentence
     corrected: Sentence
-    reason: Field300
+    reason: Field300 = _optional()
+
+
+class CorrectionData(_Strict):
+    items: Annotated[list[CorrectionItem], Field(min_length=1, max_length=MAX_CORRECTIONS)]
 
 
 class AlternativeData(_Strict):
     original: Sentence
     alternative: Sentence
-    explanation: Field300
+    explanation: Field300 = _optional()
 
 
 class VocabularyData(_Strict):
     expression: Short
     meaning: Field300
-    example: Field300
+    example: Field300 = _optional()
 
 
 class GrammarData(_Strict):
     rule: Field300
     pattern: Field300
-    example: Field300
+    example: Field300 = _optional()
 
 
 class PronunciationData(_Strict):
     word: Short
     pronunciation: Short
-    tip: Field300
+    tip: Field300 = _optional()
 
 
 class PracticeData(_Strict):
     instruction: Field300
-    # Optional by omission: the default is not validated, but an explicit null is
-    # rejected because the field type is a string.
-    hint: Field300 = Field(default=None, json_schema_extra=lambda schema: schema.pop("default", None))
+    hint: Field300 = _optional()
 
 
 class CorrectionCard(_Strict):
@@ -113,10 +123,23 @@ class CardError(ValueError):
     """A visual block that must be dropped; the message never includes card content."""
 
 
+_LEGACY_CORRECTION_KEYS = {"original", "corrected", "reason"}
+
+
+def _upgrade_legacy(value: Any) -> Any:
+    """Stored replies may hold the older single-fix correction; read it as a one-item list."""
+    if not isinstance(value, dict) or value.get("type") != "correction" or not isinstance(value.get("data"), dict):
+        return value
+    data = value["data"]
+    if "items" in data or not data or not set(data) <= _LEGACY_CORRECTION_KEYS:
+        return value
+    return {**value, "data": {"items": [data]}}
+
+
 def validate_card(value: Any) -> dict[str, Any]:
     """Return the normalized `{type, data}` card, or raise CardError."""
     try:
-        card = _cards.validate_python(value)
+        card = _cards.validate_python(_upgrade_legacy(value))
     except ValidationError as error:
         raise CardError(f"invalid card: {error.error_count()} schema error(s)") from None
     return card.model_dump(mode="json", exclude_none=True)
@@ -165,7 +188,6 @@ def validate_parts(value: Any) -> list[dict[str, Any]] | None:
 
 
 _CONTEXT_FIELDS = {
-    "correction": ("original", "corrected", "reason"),
     "alternative": ("original", "alternative", "explanation"),
     "vocabulary": ("expression", "meaning", "example"),
     "grammar": ("rule", "pattern", "example"),
@@ -177,6 +199,10 @@ _CONTEXT_FIELDS = {
 def card_context(card: dict[str, Any]) -> str:
     """A bounded plain-text note so the tutor remembers what a card showed."""
     data = card["data"]
+    if card["type"] == "correction":
+        fields = "; ".join(f"{item['original']} -> {item['corrected']}" + (f" ({item['reason']})" if "reason" in item else "")
+                           for item in data["items"])
+        return f"[Shown correction card — {fields}]"
     fields = "; ".join(f"{name}: {data[name]}" for name in _CONTEXT_FIELDS[card["type"]] if name in data)
     return f"[Shown {card['type']} card — {fields}]"
 

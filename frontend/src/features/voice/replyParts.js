@@ -5,35 +5,55 @@
 const LIMITS = { sentence: 500, short: 100, field: 300 }
 
 export const CARD_FIELDS = {
-  correction: { original: 'sentence', corrected: 'sentence', reason: 'field' },
   alternative: { original: 'sentence', alternative: 'sentence', explanation: 'field' },
   vocabulary: { expression: 'short', meaning: 'field', example: 'field' },
   grammar: { rule: 'field', pattern: 'field', example: 'field' },
   pronunciation: { word: 'short', pronunciation: 'short', tip: 'field' },
   practice: { instruction: 'field', hint: 'field' },
 }
-const OPTIONAL = { practice: new Set(['hint']) }
+// A correction card lists up to MAX_CORRECTIONS fixes, each with these fields.
+const CORRECTION_ITEM = { original: 'sentence', corrected: 'sentence', reason: 'field' }
+export const MAX_CORRECTIONS = 4
+// Short descriptions are optional: the tutor adds one only when it helps.
+const OPTIONAL = new Set(['reason', 'explanation', 'example', 'tip', 'hint'])
 const MAX_CARDS = 2
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
-/** A normalized `{type, data}` card, or null when the payload must be ignored. */
-export function validateCard(value) {
-  if (!isObject(value) || Object.keys(value).length !== 2 || !isObject(value.data)) return null
-  const fields = Object.hasOwn(CARD_FIELDS, value.type) ? CARD_FIELDS[value.type] : null
-  if (!fields) return null
+/** Trimmed text fields, or null when a field is unknown, missing, empty or too long. */
+function validateFields(value, fields) {
+  if (!isObject(value)) return null
+  for (const key of Object.keys(value)) if (!Object.hasOwn(fields, key)) return null
   const data = {}
-  for (const key of Object.keys(value.data)) if (!Object.hasOwn(fields, key)) return null
   for (const [key, limit] of Object.entries(fields)) {
-    if (!Object.hasOwn(value.data, key)) {
-      if (OPTIONAL[value.type]?.has(key)) continue
+    if (!Object.hasOwn(value, key)) {
+      if (OPTIONAL.has(key)) continue
       return null
     }
-    const text = value.data[key]
+    const text = value[key]
     if (typeof text !== 'string' || !text.trim() || text.trim().length > LIMITS[limit]) return null
     data[key] = text.trim()
   }
-  return { type: value.type, data }
+  return data
+}
+
+function validateCorrection(data) {
+  if (!isObject(data) || Object.keys(data).length !== 1 || !Array.isArray(data.items)) return null
+  if (!data.items.length || data.items.length > MAX_CORRECTIONS) return null
+  const items = data.items.map(item => validateFields(item, CORRECTION_ITEM))
+  return items.every(Boolean) ? { items } : null
+}
+
+/** A normalized `{type, data}` card, or null when the payload must be ignored. */
+export function validateCard(value) {
+  if (!isObject(value) || Object.keys(value).length !== 2 || !isObject(value.data)) return null
+  if (value.type === 'correction') {
+    const data = validateCorrection(value.data)
+    return data && { type: value.type, data }
+  }
+  const fields = Object.hasOwn(CARD_FIELDS, value.type) ? CARD_FIELDS[value.type] : null
+  const data = fields && validateFields(value.data, fields)
+  return data && { type: value.type, data }
 }
 
 /** Validate a stored or final parts array; null means show the plain text instead. */
@@ -111,6 +131,10 @@ export function diffWords(original, corrected) {
 }
 
 function merge(tokens) {
+  // A space between two changed words belongs to the change, so a changed phrase reads as one highlight.
+  tokens.forEach((token, index) => {
+    if (!token.changed && /^\s+$/.test(token.text) && tokens[index - 1]?.changed && tokens[index + 1]?.changed) token.changed = true
+  })
   const out = []
   for (const token of tokens) {
     const last = out.at(-1)

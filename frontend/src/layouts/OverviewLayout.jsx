@@ -51,7 +51,7 @@ export function AppSidebar({ selected, collapsed }) {
 export default function OverviewLayout({ selected, busy, children }) {
   const screens = Grid.useBreakpoint()
   const mobile = screens.sm === false
-  const collapsed = selected === paths.sessions || screens.lg === false
+  const collapsed = screens.lg === false
   const { token } = theme.useToken()
 
   return <Layout className="app-shell">

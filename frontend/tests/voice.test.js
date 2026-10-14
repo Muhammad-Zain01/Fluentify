@@ -459,21 +459,26 @@ test('speaker echo cannot interrupt or submit during playback, generation gaps, 
     await vad.onSpeechEnd(new Float32Array(8000))
     await waitForCaptures(app, 2)
     assert.equal(app.sent.filter(x => x instanceof ArrayBuffer).length, 2)
-    // Only the playback gate suppresses input; sending speech no longer mutes the microphone.
-    assert.deepEqual(app.detectors[0].suppression, [true, false])
+    // Input is off from each sent message until the reply and its echo tail end; the learner's mute is untouched.
+    assert.deepEqual(app.detectors[0].suppression, [true, true, false, true])
     assert.equal(app.states[4], '')
   } finally { app.cleanup() }
 })
-
-function sentEvents(app) {
-  return app.sent.filter(value => typeof value === 'string').map(value => JSON.parse(value))
-}
 
 function recordingLengths(app) {
   return app.sent.filter(value => value instanceof ArrayBuffer).map(frame => new DataView(frame, HEADER_SIZE).getUint32(40, true) / 2)
 }
 
-test('speech while Mira is transcribing or thinking keeps her reply and is sent after it', async () => {
+function completeReply(app, inputId) {
+  const ws = app.sockets[0]
+  ws.receive({ type: 'turn.started', turn_id: id, input_id: inputId })
+  ws.receive({ type: 'assistant.text.done', turn_id: id, text: 'A reply.' })
+  ws.receive(replyFrame(new ArrayBuffer(480)))
+  ws.receive({ type: 'audio.end', turn_id: id })
+  ws.receive({ type: 'turn.completed', turn_id: id })
+}
+
+test('the microphone is muted from sending until Mira finishes, then comes back by itself', async () => {
   const app = await loadHook()
   try {
     await app.hook.startConversation()
@@ -481,47 +486,40 @@ test('speech while Mira is transcribing or thinking keeps her reply and is sent 
     vad.onSpeechRealStart()
     await vad.onSpeechEnd(new Float32Array(8000))
     const capture = (await waitForCaptures(app))[0]
-    const ws = app.sockets[0]
-    ws.receive({ type: 'turn.started', turn_id: id, input_id: capture.capture_id })
-    ws.receive({ type: 'assistant.text.delta', turn_id: id, text: 'A reply.' })
-    // The learner talks again before any of Mira's audio has played.
-    vad.onSpeechStart()
+    assert.equal(app.state('micHeld'), true)
+    assert.equal(app.detectors[0].suppression.at(-1), true)
+    // Late detector callbacks while Mira thinks are ignored, not queued.
     vad.onSpeechRealStart()
     await vad.onSpeechEnd(new Float32Array(4000))
     await delay(2300)
-    assert.equal(app.states[0].at(-1).incomplete, undefined)
-    assert.equal(sentEvents(app).some(event => ['turn.cancel', 'input.cancel'].includes(event.type)), false)
     assert.deepEqual(recordingLengths(app), [8000])
-    assert.equal(app.state('status'), 'queued')
-    ws.receive({ type: 'assistant.text.done', turn_id: id, text: 'A reply.' })
-    ws.receive(replyFrame(new ArrayBuffer(480)))
-    ws.receive({ type: 'audio.end', turn_id: id })
-    ws.receive({ type: 'turn.completed', turn_id: id })
-    await waitForCaptures(app, 2)
-    assert.deepEqual(recordingLengths(app), [8000, 4000])
-    assert.equal(app.states[0].find(item => item.text === 'A reply.')?.incomplete, undefined)
+    assert.equal(app.state('turnStartedAt'), null)
+    assert.equal(app.state('silenceCountdown'), 0)
+    completeReply(app, capture.capture_id)
+    await delay(700)
+    assert.equal(app.states[0].at(-1).incomplete, undefined)
+    assert.equal(app.state('micHeld'), false)
+    assert.equal(app.state('muted'), false)
+    assert.equal(app.state('status'), 'listening')
+    assert.equal(app.detectors[0].suppression.at(-1), false)
   } finally { app.cleanup() }
 })
 
-test('speech held during a reply joins any later speech in one message', async () => {
+test('a mute the learner chose during a reply stays on after Mira finishes', async () => {
   const app = await loadHook()
   try {
     await app.hook.startConversation()
     const vad = app.detectors[0].options
     vad.onSpeechRealStart()
     await vad.onSpeechEnd(new Float32Array(8000))
-    await waitForCaptures(app)
-    for (const length of [4000, 2000]) {
-      vad.onSpeechRealStart()
-      await vad.onSpeechEnd(new Float32Array(length))
-      await delay(2300)
-    }
-    assert.deepEqual(recordingLengths(app), [8000])
-    const ws = app.sockets[0]
-    ws.receive({ type: 'turn.started', turn_id: id, input_id: sentEvents(app)[1]?.capture_id })
-    ws.receive({ type: 'turn.error', turn_id: id, message: 'Reply failed.' })
-    await waitForCaptures(app, 2)
-    assert.deepEqual(recordingLengths(app), [8000, 6000])
+    const capture = (await waitForCaptures(app))[0]
+    app.hook.toggleMute()
+    await delay(20)
+    completeReply(app, capture.capture_id)
+    await delay(700)
+    assert.equal(app.state('micHeld'), false)
+    assert.equal(app.state('muted'), true)
+    assert.equal(app.detectors[0].suppression.at(-1), true)
   } finally { app.cleanup() }
 })
 
@@ -535,6 +533,12 @@ test('the speaking timer runs from first speech until the message is sent or can
     vad.onVADMisfire()
     assert.equal(app.state('turnStartedAt'), null)
     vad.onSpeechRealStart()
+    await vad.onSpeechEnd(new Float32Array(4000))
+    assert.equal(typeof app.state('turnStartedAt'), 'number')
+    app.hook.cancelPendingSpeech()
+    await delay(10)
+    assert.equal(app.state('turnStartedAt'), null)
+    vad.onSpeechRealStart()
     const started = app.state('turnStartedAt')
     assert.equal(typeof started, 'number')
     await vad.onSpeechEnd(new Float32Array(8000))
@@ -543,12 +547,6 @@ test('the speaking timer runs from first speech until the message is sent or can
     await vad.onSpeechEnd(new Float32Array(4000))
     assert.equal(app.state('turnStartedAt'), started)
     await waitForCaptures(app)
-    assert.equal(app.state('turnStartedAt'), null)
-    vad.onSpeechRealStart()
-    await vad.onSpeechEnd(new Float32Array(4000))
-    assert.equal(typeof app.state('turnStartedAt'), 'number')
-    app.hook.cancelPendingSpeech()
-    await delay(10)
     assert.equal(app.state('turnStartedAt'), null)
   } finally { app.cleanup() }
 })
@@ -895,7 +893,7 @@ test('visual cards stream in order, stay hidden with the reply, and survive the 
     await app.hook.sendText('Yesterday I go to work.')
     const handshake = app.sent.map(value => typeof value === 'string' ? JSON.parse(value) : null).find(value => value?.type === 'session.start')
     assert.deepEqual(handshake.capabilities, { ui_cards: true })
-    const card = { type: 'correction', data: { original: 'Yesterday I go to work.', corrected: 'Yesterday I went to work.', reason: 'Use the past tense.' } }
+    const card = { type: 'correction', data: { items: [{ original: 'Yesterday I go to work.', corrected: 'Yesterday I went to work.', reason: 'Use the past tense.' }] } }
     const ws = app.sockets[0]
     ws.receive({ type: 'turn.started', turn_id: id })
     ws.receive({ type: 'assistant.text.delta', turn_id: id, seq: 0, part_index: 0, text: 'Use the past tense. ' })
@@ -915,12 +913,13 @@ test('visual cards stream in order, stay hidden with the reply, and survive the 
     ws.receive({ type: 'turn.completed', turn_id: id })
     await delay(70)
     const message = app.states[0].at(-1)
-    assert.deepEqual(message.parts, final)
+    // The hook runs in another VM realm, so nested arrays are compared by value.
+    assert.deepEqual(JSON.parse(JSON.stringify(message.parts)), final)
     assert.equal(message.text, 'Use the past tense.\n\nTry again?')
     assert.equal(message.audio.length, 1)
     // A late card for a finished turn cannot change it.
     ws.receive({ type: 'assistant.ui', turn_id: id, part_index: 3, ui: { type: 'practice', data: { instruction: 'Late.' } } })
-    assert.deepEqual(app.states[0].at(-1).parts, final)
+    assert.deepEqual(JSON.parse(JSON.stringify(app.states[0].at(-1).parts)), final)
   } finally { app.cleanup() }
 })
 

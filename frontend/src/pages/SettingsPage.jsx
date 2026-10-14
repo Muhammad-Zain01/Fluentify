@@ -1,4 +1,4 @@
-import { Alert, Button, Flex, Form, Grid, Input, Segmented, Select, Spin, Typography, theme } from 'antd'
+import { Alert, Button, Flex, Form, Grid, Input, Segmented, Select, Space, Spin, Typography, theme } from 'antd'
 import { useEffect, useRef } from 'react'
 import PageHeader from '../components/overview/PageHeader'
 import { SettingsGroup, SettingsRow } from '../components/settings/SettingsGroup'
@@ -16,6 +16,9 @@ export default function SettingsPage() {
   const editingName = useRef(false)
   const preferences = useLearnerSettings()
   const difficulty = Form.useWatch('difficulty', form)
+  const fullName = Form.useWatch('fullName', form)
+  const nameChanged = preferences.settings && typeof fullName === 'string'
+    && fullName.trim() !== preferences.settings.fullName
 
   // Apply committed server values after all queued edits finish, keeping newer typing intact.
   useEffect(() => {
@@ -27,10 +30,20 @@ export default function SettingsPage() {
     }
   }, [form, preferences.settings, preferences.saving])
 
+  async function saveName() {
+    if (!nameChanged) return
+    await preferences.save({ fullName })
+  }
+
+  function saveChangedPreferences(changes) {
+    const autosaved = Object.fromEntries(Object.entries(changes).filter(([key]) => key !== 'fullName'))
+    if (Object.keys(autosaved).length) void preferences.save(autosaved)
+  }
+
   return <Flex vertical className="page-content overview-page settings-page">
     <Flex vertical gap={token.marginXL} className="settings-layout">
-      <PageHeader title="Settings" description="Changes are saved automatically." />
-      <Form form={form} onValuesChange={changes => { void preferences.save(changes) }} size={mobile ? 'large' : 'middle'} aria-label="Settings">
+      <PageHeader title="Settings" description="Save your name when you’re ready. Other learning preferences save automatically." />
+      <Form form={form} onValuesChange={saveChangedPreferences} size={mobile ? 'large' : 'middle'} aria-label="Settings">
         <Flex vertical gap={token.marginLG}>
           {preferences.error && <Alert type="error" showIcon title={preferences.error}
             action={<Button size="small" onClick={preferences.retry} loading={preferences.loading}>Retry</Button>} />}
@@ -39,10 +52,15 @@ export default function SettingsPage() {
           </Flex>}
           <SettingsGroup id="settings-profile" title="Profile">
             <SettingsRow key="name" id="setting-name" label="Name" description="How the tutor addresses you.">
-              <Form.Item name="fullName" noStyle>
-                <Input disabled={!preferences.settings} maxLength={60} placeholder="Your name" autoComplete="name" aria-labelledby="setting-name" className="settings-field"
-                  onFocus={() => { editingName.current = true }} onBlur={() => { editingName.current = false }} />
-              </Form.Item>
+              <Space.Compact block={mobile}>
+                <Form.Item name="fullName" noStyle>
+                  <Input disabled={!preferences.settings} maxLength={60} placeholder="Your name" autoComplete="name" aria-labelledby="setting-name" className="settings-field"
+                    onFocus={() => { editingName.current = true }} onBlur={() => { editingName.current = false }} />
+                </Form.Item>
+                <Button type="primary" size="small" loading={preferences.saving} disabled={!nameChanged || !preferences.settings} onClick={() => { void saveName() }} aria-label="Save name">
+                  Save
+                </Button>
+              </Space.Compact>
             </SettingsRow>
           </SettingsGroup>
 

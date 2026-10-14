@@ -1,9 +1,20 @@
 import { SoundOutlined, StopOutlined } from '@ant-design/icons'
 import { Button, Card, Flex, Typography, theme } from 'antd'
+import { Fragment } from 'react'
 import Caption from '../Caption'
 import TeachingCard from './TeachingCard'
 import { chatText } from '../../theme/designSystem'
 import { hasCards, visibleParts } from '../../features/voice/replyParts'
+
+function QuotedText({ text, token }) {
+  const segments = text.split(/(“[^”]*”|"[^"]*")/g)
+  return segments.map((segment, index) => {
+    const quoted = /^(“[^”]*”|"[^"]*")$/.test(segment)
+    return quoted
+      ? <Typography.Text key={index} strong style={{ color: token.colorPrimary, fontSize: 'inherit', lineHeight: 'inherit' }}>{segment}</Typography.Text>
+      : <Fragment key={index}>{segment}</Fragment>
+  })
+}
 
 export default function ChatMessage({ item, chat }) {
   const { token } = theme.useToken()
@@ -19,7 +30,7 @@ export default function ChatMessage({ item, chat }) {
     : { background: 'transparent', boxShadow: 'none' }
 
   return <Flex justify={isUser ? 'flex-end' : 'flex-start'} align="flex-start">
-    <Flex vertical gap={token.marginXXS} align={isUser ? 'flex-end' : 'flex-start'} className={isUser ? 'chat-message' : 'chat-message chat-message-tutor'}>
+    <Flex vertical gap={token.marginXXS} align={isUser ? 'flex-end' : 'flex-start'} className={isUser ? 'chat-message' : `chat-message chat-message-tutor${parts ? ' chat-message-cards' : ''}`}>
       <Card
         size="small"
         variant="borderless"
@@ -28,10 +39,10 @@ export default function ChatMessage({ item, chat }) {
         {parts
           ? <Flex vertical gap={token.marginSM}>
             {parts.map((part, index) => part.type === 'text'
-              ? <Typography.Paragraph key={index} className="message-text" style={textStyle}>{part.data.text.trim()}</Typography.Paragraph>
+              ? <Typography.Paragraph key={index} className="message-text" style={textStyle}><QuotedText text={part.data.text.trim()} token={token} /></Typography.Paragraph>
               : <TeachingCard key={index} card={part} />)}
           </Flex>
-          : <Typography.Paragraph className="message-text" style={textStyle}>{text}</Typography.Paragraph>}
+          : <Typography.Paragraph className="message-text" style={textStyle}><QuotedText text={text} token={token} /></Typography.Paragraph>}
         {item.incomplete && <Caption>Reply incomplete</Caption>}
       </Card>
       {item.audio?.length > 0 && <Button

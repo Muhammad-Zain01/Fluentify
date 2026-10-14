@@ -63,9 +63,9 @@ export default function PracticeChat({ sessionId }) {
   }
   // The send countdown is drawn as a ring around the microphone, just outside its active halo.
   const ringSize = microphoneSize + token.paddingXS * 2
-  // While Mira speaks (and through the echo tail) the microphone ignores input; show it as muted.
-  // This is not the learner's own mute: it lifts by itself when she finishes.
-  const tutorHoldsMic = chat.recording && !chat.muted && ['speaking', 'resuming'].includes(chat.status)
+  // From sending a message until Mira's reply ends (and through the echo tail) the microphone
+  // ignores input; show it as muted. Not the learner's own mute: it lifts by itself.
+  const tutorHoldsMic = chat.recording && !chat.muted && (chat.micHeld || ['speaking', 'resuming'].includes(chat.status))
   const micShownMuted = chat.recording && (chat.muted || tutorHoldsMic)
   const waveformActive = chat.voiceStarting || (chat.recording && !chat.muted && ['listening', 'confirming'].includes(chat.status))
 
@@ -203,10 +203,10 @@ export default function PracticeChat({ sessionId }) {
                 strokeColor={chat.silencePaused ? token.colorTextQuaternary : token.colorPrimary}
                 railColor={token.colorFillSecondary}
               />}
-              <Tooltip title={chat.recording ? (chat.muted ? 'Unmute' : tutorHoldsMic ? 'Muted while Mira speaks' : 'Mute') : voiceActive ? undefined : 'Start conversation'}>
+              <Tooltip title={chat.recording ? (chat.muted ? 'Unmute' : tutorHoldsMic ? 'Muted while Mira replies' : 'Mute') : voiceActive ? undefined : 'Start conversation'}>
                 <Button shape="circle" size={composerSize} type={micShownMuted ? 'default' : 'primary'} className="lesson-microphone"
                   icon={micShownMuted ? <AudioMutedOutlined /> : <AudioOutlined />}
-                  aria-label={chat.recording ? (chat.muted ? 'Unmute microphone' : tutorHoldsMic ? 'Microphone muted while Mira speaks. Mute microphone' : 'Mute microphone') : 'Start conversation'}
+                  aria-label={chat.recording ? (chat.muted ? 'Unmute microphone' : tutorHoldsMic ? 'Microphone muted while Mira replies. Mute microphone' : 'Mute microphone') : 'Start conversation'}
                   aria-pressed={chat.recording ? chat.muted : undefined}
                   loading={chat.voiceStarting}
                   disabled={!voiceActive && (chat.busy || chat.connection === 'connecting')}
@@ -224,7 +224,7 @@ export default function PracticeChat({ sessionId }) {
           {!waitingForReply && <Flex align="center" gap="small" role="status" aria-live="polite">
             {(chat.voiceStarting || chat.connection === 'connecting') && <Spin size="small" />}
             <Caption>{chat.connection === 'connecting' ? 'Connecting…' : chat.voiceStarting ? 'Preparing microphone…'
-              : tutorHoldsMic ? 'Muted while Mira speaks — the microphone comes back when she finishes.' : statusLabels[chat.status] || statusLabels.ready}</Caption>
+              : tutorHoldsMic ? 'Muted while Mira replies — back on when she finishes.' : statusLabels[chat.status] || statusLabels.ready}</Caption>
           </Flex>}
           {speechPending && <Flex gap={token.marginXS} role="group" aria-label="Your message">
             <Tooltip title={`${chat.silencePaused ? 'Resume' : 'Pause'} (P)`}>

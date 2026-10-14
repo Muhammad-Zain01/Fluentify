@@ -30,8 +30,8 @@ from app.services.voice_turn import VoiceTurnService
 from test_voice_regressions import FakeSpeech, RecordingSink
 
 EXAMPLES = {
-    "correction": {"original": "Yesterday I go to work.", "corrected": "Yesterday I went to work.",
-                   "reason": "Use the past tense for a completed action."},
+    "correction": {"items": [{"original": "Yesterday I go to work.", "corrected": "Yesterday I went to work.",
+                              "reason": "Use the past tense for a completed action."}]},
     "alternative": {"original": "I want some help.", "alternative": "Could you help me, please?",
                     "explanation": "Both are acceptable. The second is a more polite request."},
     "vocabulary": {"expression": "figure out", "meaning": "Understand something or find a solution.",
@@ -94,13 +94,33 @@ class CardSchemaTests(unittest.TestCase):
         card = validate_card({"type": "practice", "data": {"instruction": "  Try it.  "}})
         self.assertEqual(card["data"]["instruction"], "Try it.")
 
+    def test_corrections_list_several_fixes_with_optional_reasons(self):
+        items = [{"original": "I go yesterday", "corrected": "I went yesterday", "reason": "Past tense"},
+                 {"original": "friction to join that meeting", "corrected": "trouble joining the meeting"}]
+        card = validate_card({"type": "correction", "data": {"items": items}})
+        self.assertEqual(card["data"]["items"], items)
+        self.assertEqual(validate_card({"type": "vocabulary", "data": {"expression": "x", "meaning": "y"}})["data"],
+                         {"expression": "x", "meaning": "y"})
+
+    def test_stored_single_fix_corrections_are_read_as_one_item(self):
+        legacy = {"type": "correction", "data": {"original": "I go", "corrected": "I went", "reason": "Past."}}
+        self.assertEqual(validate_card(legacy), {"type": "correction", "data": {"items": [legacy["data"]]}})
+        self.assertEqual(validate_parts([legacy])[0]["data"]["items"][0]["corrected"], "I went")
+
     def test_invalid_cards_are_rejected(self):
         cases = {
             "version key": {"type": "correction", "version": 1, "data": EXAMPLES["correction"]},
             "extra data key": {"type": "correction", "data": {**EXAMPLES["correction"], "html": "<b>x</b>"}},
             "unknown type": {"type": "quiz", "data": {"question": "?"}},
             "text is not a card": {"type": "text", "data": {"text": "Hello"}},
-            "missing field": {"type": "grammar", "data": {"rule": "A rule.", "pattern": "a + b"}},
+            "missing field": {"type": "grammar", "data": {"rule": "A rule.", "example": "An example."}},
+            "no corrections": {"type": "correction", "data": {"items": []}},
+            "too many corrections": {"type": "correction", "data": {"items": [
+                {"original": f"I go {n}", "corrected": f"I went {n}"} for n in range(5)]}},
+            "correction item extra key": {"type": "correction", "data": {"items": [
+                {"original": "I go", "corrected": "I went", "html": "<b>x</b>"}]}},
+            "legacy correction extra key": {"type": "correction", "data": {
+                "original": "I go", "corrected": "I went", "reason": "Past.", "html": "<b>x</b>"}},
             "empty field": {"type": "vocabulary", "data": {**EXAMPLES["vocabulary"], "meaning": "   "}},
             "number is not coerced": {"type": "pronunciation", "data": {**EXAMPLES["pronunciation"], "word": 7}},
             "list is not coerced": {"type": "practice", "data": {"instruction": ["Try", "it"]}},
@@ -132,7 +152,7 @@ class CardSchemaTests(unittest.TestCase):
         text = context_content([{"type": "text", "data": {"text": "Use the past tense. "}}, CORRECTION,
                                 {"type": "text", "data": {"text": "Try again?"}}])
         self.assertTrue(text.startswith("Use the past tense.\n\n[Shown correction card"))
-        self.assertIn("corrected: Yesterday I went to work.", text)
+        self.assertIn("Yesterday I go to work. -> Yesterday I went to work. (Use the past tense", text)
         self.assertTrue(text.endswith("Try again?"))
         self.assertNotIn("{", text)
 
@@ -341,7 +361,7 @@ class TurnCardTests(unittest.IsolatedAsyncioTestCase):
         await self.run_turn(service)
         previous = follow_up.messages[-1]
         self.assertEqual(previous["role"], "assistant")
-        self.assertIn("corrected: Yesterday I went to work.", previous["content"])
+        self.assertIn("-> Yesterday I went to work.", previous["content"])
         self.assertNotIn(OPEN_TAG, previous["content"])
 
     async def test_plain_reply_keeps_text_only_contract(self):

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { addCardPart, addTextPart, diffWords, hasCards, validateCard, validateParts, visibleParts } from '../src/features/voice/replyParts.js'
 
 export const EXAMPLES = {
-  correction: { original: 'Yesterday I go to work.', corrected: 'Yesterday I went to work.', reason: 'Use the past tense for a completed action.' },
+  correction: { items: [{ original: 'Yesterday I go to work.', corrected: 'Yesterday I went to work.', reason: 'Use the past tense for a completed action.' }] },
   alternative: { original: 'I want some help.', alternative: 'Could you help me, please?', explanation: 'Both are acceptable. The second is a more polite request.' },
   vocabulary: { expression: 'figure out', meaning: 'Understand something or find a solution.', example: 'I need to figure out why the microphone stopped working.' },
   grammar: { rule: "Use a plural noun after 'one of'.", pattern: 'one of + plural noun', example: 'This is one of the most important tasks.' },
@@ -17,6 +17,18 @@ test('each of the six example cards validates unchanged', () => {
   assert.deepEqual(validateCard({ type: 'practice', data: { instruction: '  Try it.  ' } }), { type: 'practice', data: { instruction: 'Try it.' } })
 })
 
+test('a correction lists up to four fixes and descriptions are optional', () => {
+  const items = [{ original: 'I go yesterday', corrected: 'I went yesterday' }, { original: 'friction to join', corrected: 'trouble joining', reason: ' have trouble + -ing ' }]
+  assert.deepEqual(validateCard({ type: 'correction', data: { items } }).data.items[1].reason, 'have trouble + -ing')
+  const many = Array.from({ length: 5 }, (_, n) => ({ original: `a ${n}`, corrected: `b ${n}` }))
+  assert.equal(validateCard({ type: 'correction', data: { items: many } }), null)
+  assert.equal(validateCard({ type: 'correction', data: { items: [] } }), null)
+  assert.equal(validateCard({ type: 'correction', data: { original: 'a', corrected: 'b' } }), null)
+  assert.equal(validateCard({ type: 'correction', data: { items: [{ original: 'a', corrected: 'b', html: 'x' }] } }), null)
+  assert.deepEqual(validateCard({ type: 'vocabulary', data: { expression: 'x', meaning: 'y' } }), { type: 'vocabulary', data: { expression: 'x', meaning: 'y' } })
+  assert.equal(validateCard({ type: 'vocabulary', data: { expression: 'x' } }), null)
+})
+
 test('invalid or unknown cards are ignored', () => {
   const bad = [
     { type: 'correction', version: 1, data: EXAMPLES.correction },
@@ -24,7 +36,7 @@ test('invalid or unknown cards are ignored', () => {
     { type: 'quiz', data: {} },
     { type: 'text', data: { text: 'Hello' } },
     { type: 'constructor', data: {} },
-    { type: 'grammar', data: { rule: 'A rule.', pattern: 'a + b' } },
+    { type: 'grammar', data: { rule: 'A rule.', example: 'An example.' } },
     { type: 'vocabulary', data: { ...EXAMPLES.vocabulary, meaning: '   ' } },
     { type: 'pronunciation', data: { ...EXAMPLES.pronunciation, word: 7 } },
     { type: 'practice', data: { instruction: 'Try it.', hint: null } },
@@ -66,6 +78,12 @@ test('a reply never shows more than two cards and skips holes', () => {
   assert.equal(parts.length, 2)
   const sparse = addCardPart([], 2, correction)
   assert.deepEqual(visibleParts([...sparse, { type: 'text', data: { text: '  ' } }]), [correction])
+})
+
+test('adjacent changed words form one highlighted phrase', () => {
+  const { before, after } = diffWords('if it has any friction to join that meeting', 'if it has any trouble joining the meeting')
+  assert.deepEqual(before.filter(part => part.changed).map(part => part.text), ['friction to join that'])
+  assert.deepEqual(after.filter(part => part.changed).map(part => part.text), ['trouble joining the'])
 })
 
 test('correction diff marks only the changed words', () => {

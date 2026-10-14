@@ -359,8 +359,22 @@ body {
 }
 
 .teaching-card {
-  max-width: min(560px, 100%);
+  width: 100%;
   overflow-wrap: anywhere;
+}
+
+/* Replies with cards use the full column; their text keeps a readable line length. */
+.chat-message-tutor.chat-message-cards {
+  width: 100%;
+  max-width: 100%;
+}
+
+.chat-message-cards > .ant-card {
+  width: 100%;
+}
+
+.chat-message-cards .message-text {
+  max-width: 760px;
 }
 
 .play-reply {
