@@ -1,6 +1,6 @@
 # English Learning design system
 
-This is the implementation contract for the frontend. The overview screens are minimal: a pale canvas, white rounded cards, blue accents, quiet dividers, small tinted icon squares, four learning metrics with sparklines, a speaking chart and an interactive practice donut. Motion is limited to small, purposeful micro-interactions that honor prefers-reduced-motion (see §6, Motion and micro-interactions). The product uses the neutral “English Learning” name and a small outlined book icon; it has no marketing tagline in the shell. The dashboard fills the available main area, with a small outer inset and breathing room between cards. Typography and actions stay compact and light.
+This is the implementation contract for the frontend. The overview screens are minimal: a pale canvas, white rounded cards, blue accents, quiet dividers, small tinted icon squares, five summary metric cards, a speaking chart and an interactive practice donut. Motion is limited to small, purposeful micro-interactions that honor prefers-reduced-motion (see §6, Motion and micro-interactions). The product uses the neutral “English Learning” name and a small outlined book icon; it has no marketing tagline in the shell. The dashboard fills the available main area, with a small outer inset and breathing room between cards. Typography and actions stay compact and light.
 
 The overview has no top header, global search box, profile bar, or Local practice tag. The previously removed Keep going sidebar promotion stays removed. Those exclusions take precedence over copying those parts of the screenshot. A dashboard page title is part of the requested dashboard content, not a global header.
 
@@ -109,7 +109,9 @@ Dashboard cards use `PanelHeading` inside their bodies instead of Card's divided
 The page uses Flex for its vertical stack and Ant Design Row/Col for grids.
 
 1. Page heading: Dashboard, Welcome back, Zain, and the current local date. There is no Preview data tag and no New session button here; New session lives in the sidebar.
-2. Four MetricCards: Total Sessions 28; Speaking Score 78 / 100; Grammar Accuracy 86%; Vocabulary Learned 342. The top row is a small tinted icon square plus muted label on the left and a filled success trend Tag on the right. The lower row has the value and caption on the left and an optional `chart` slot on the right; the dashboard passes a 96×40px MetricSparkline of eight sample weeks. Suffixes remain smaller and lighter. MetricCard is shared with Sessions, which passes no trend or chart.
+2. Five MetricCards: Total Sessions 28; Speaking Score 78 / 100; Grammar Accuracy 86%; Vocabulary Learned 342; OpenRouter Credits. The top row is a small tinted icon square plus muted label. Below it, the value sits on the left with the filled success trend Tag on the right of the same line, then the caption. There are no sparklines. Suffixes remain smaller and lighter. MetricCard is shared with Sessions, which passes no trend.
+   A fifth MetricCard, OpenRouter Credits (`DashboardCreditsCard`, success-tinted wallet icon), shows the remaining credit for the configured API key as “0.53 USD” (two decimals, “USD” as the suffix, never a $ sign) with the caption “0.97 USD used”. While loading, the value shows the Statistic skeleton; on failure it shows “—”, the caption “Credits are unavailable” and a small text Retry icon button (with a tooltip) at the right of the title row. There is no separate credits panel.
+   The five cards grow to fill each row with 16px gutters: one per row on phones, two per row from sm (the last spanning the row), three then two from lg, and all five in a single row from xxl (1600px). Never leave an empty gap at the end of a row.
 3. Chart row: Speaking Progress spans 14/24 columns and Practice by Category 10/24 at xl and above. Below xl they stack.
 4. There is no lower row. Upcoming Lessons, Recent Sessions and Vocabulary Progress were removed; `DashboardPanels.jsx` is kept on disk but is not rendered. Don't reintroduce them unless asked.
 5. Small sample-data caption, with saved conversations available through Sessions.
@@ -120,9 +122,8 @@ Keep the dashboard to these three blocks: header, metrics and charts.
 
 - Speaking progress: a headline row (latest score, `/ 100`, a filled success Tag with the point change, and `since <first date>`) above a 180px plot. Monotone 2px primary line over the gradient area, no resting dots, and a 5px active dot with a 2px container-colored ring. Only horizontal dashed grid lines (4 4) are shown, Y ticks are at 0/50/100, and the date axis hides overlapping ticks. The tooltip cursor is a dashed colorTextQuaternary line, and the tooltip is a compact Ant Card showing the date and `score / 100`. A small Segmented control switches between 4 and 8 weeks.
 - Donuts: 180px on desktop, 138px on phones. 76% inner and 100% outer radius, 2° padding angle, 4px corner radius, no stroke, clockwise from the top. The center shows the total (12.5h / Total practice) until a sector or legend row is hovered or focused; it then shows that item's percentage and name, and the other sectors fade to 25% opacity. Legend rows are focusable, use 8px square swatches, get a fill-quaternary hover background, and dim to 45% when another item is active. The donut has no Recharts tooltip because the center label replaces it.
-- Sparklines: `MetricSparkline` with an 8-point monotone 1.5px primary line, the same gradient, no axes or tooltip, `role="img"` and a descriptive label.
 - ResponsiveContainer measures width; parents give a definite height. Recharts accessibilityLayer stays on, and charts carry aria-labels that state their sample status.
-- Charts and sparklines are lazy-loaded from `PracticeCharts.jsx`; Sessions and practice never download Recharts. Sparklines use `Suspense fallback={null}`.
+- Charts are lazy-loaded from `PracticeCharts.jsx`; Sessions and practice never download Recharts.
 
 ### Motion and micro-interactions
 
@@ -134,7 +135,7 @@ Overview screens are deliberately still: no entrance animations, card lift, coun
 | Table rows | Clickable rows (resumable sessions, vocabulary items) use the table's row hover background, a pointer cursor and a primary focus outline |
 | Status | The In progress Badge uses Ant Design's built-in processing pulse |
 | Performance placeholder | Before the first score, Live Performance shows the three metric rows (icons, empty bars) and “—” at 60% opacity, above plain secondary text reading “Keep talking — scores after 5 messages”, a tabular `n / 5` count and full-width 5-step Progress. Once 5 messages arrive it reads “Scoring your recent messages…” with a small Spin |
-| Performance scores | Card titled “Live Performance” with a header status Badge: green pulsing “Session active” while the microphone is on, otherwise grey “Not listening”. One row per metric: a 32px round tinted icon (Grammar: success with SafetyCertificate, Vocabulary: purple with Read, Fluency: primary with Sound), the 76px name, an 8px line Progress in the metric's own color on colorFillSecondary, and, on the same line at the right, the strong score as a percent (“—” before a score) followed by a compact 12px change label in a fixed-width slot (“↓17” in error colour, “↑8” in success, “±0” as a caption, empty when there is no earlier score), so rows stay one line high and every bar keeps the same length. Each row is a full-width text Button that opens the details Modal. A 12px caption below reads “Based on your last N messages · updates every M”. | — |
+| Performance scores | Card titled “Live Performance” with a header status Badge: green pulsing “Session active” while the microphone is on, otherwise grey “Not listening”. One row per metric: a 32px round tinted icon (Grammar: success with SafetyCertificate, Vocabulary: purple with Read, Fluency: primary with Sound), the 76px name, an 8px line Progress in the metric's own color on colorFillSecondary, and, on the same line at the right, the strong score as a percent (“—” before a score) followed 4px later by a compact 12px change label, left-aligned in a fixed-width slot (“(↓17)” in error colour, “(↑8)” in success, “(±0)” as a caption, empty when there is no earlier score), so rows stay one line high and every bar keeps the same length. Each row is a full-width text Button that opens the details Modal. A 12px caption below reads “Based on your last N messages · updates every M”. | — |
 | Practice time | Untitled Card with 16px padding in three rows. (1) A 24px round tinted clock Avatar (primary, success while live) with strong “Practice time”, and a status Tag at the right: green with a pulsing Badge “Live” while the microphone is on, default “Paused” otherwise. (2) The time as strong 22px tabular `m:ss` (formatActiveTime), with a Caption at the right: “N min to your 10 min goal”, or “Goal reached — nice work!”. (3) A 6px line Progress toward the 10-minute session goal (PRACTICE_GOAL_MINUTES, display only, not saved), primary until reached, then success. | — |
 | Performance details Modal | Centered, 480px wide, body capped at min(60vh, 520px) and scrolling with a thin scrollbar. It shows the large score “/ 100” with the change label and the same score bar, the summary as secondary text, a plain left Divider “N to improve”, then one small Card per mistake: a red filled cross with the struck-through secondary original, a green filled check with the strong better version, and the reason as a Caption aligned under the text. | — |
 | Scrollbars | Chat history, lesson panels and the sidebar use thin scrollbars with a transparent track. The thumb is hidden at rest and shows in `--ant-color-fill` while the area is hovered. Safari falls back to an 8px rounded `::-webkit-scrollbar` thumb |
@@ -184,7 +185,7 @@ Every overview table uses `components/data/DataTable.jsx`, modelled on the vocab
 - Optional selection adds a 48px checkbox column (`Select <rowName>`) and, while rows are selected, a primary-tinted bulk bar across the top of the card with the count, the page's actions and Clear selection. Selection is kept across pages.
 - Clickable rows (`onRowClick`) get a pointer cursor, a primary focus outline, Enter to activate and an accessible `rowLabel`. Clicks on controls inside a row never trigger it.
 - Pin the first and action columns only from md (768px) up; on phones the whole table scrolls inside its card.
-- Dashboard, Sessions and Vocabulary all use the same `MetricCard`: a 28px square tinted icon with a 12px label (and optional trend Tag) on top, the value, a 12px caption and an optional sparkline on the right (dashboard only). There is no alternate layout; never add a page-specific metric card style.
+- Dashboard, Sessions and Vocabulary all use the same `MetricCard`: a 28px square tinted icon with a 12px label (and an optional `extra` action such as Retry) on top, the value with an optional trend Tag at the right of its line, and a 12px caption. There is no alternate layout; never add a page-specific metric card style.
 
 ### Vocabulary
 
@@ -235,7 +236,7 @@ Settings is deliberately minimal: one centered 640px column (16px inset, 12px on
 
 1. PageHeader “Settings” / “Changes are saved automatically.” Every change is written immediately; a failed write shows one error toast.
 2. Three `SettingsGroup`s, 20px apart: a 12px secondary title above a zero-padding white Card whose rows are split by hairline Dividers. Each `SettingsRow` (12px/16px padding) has a 13px name and an optional 12px hint on the left and its control on the right; on phones the control drops below and fills the width.
-   - Profile: Name Input (220px).
+   - Profile: Name Input (220px) with a separate same-height primary Save button 8px to its right (not joined, never a small button). Save is disabled until the name changes; Enter also saves. On phones the input fills the row beside Save.
    - Learning: Daily goal Select (120px, 10–60 min); Level Segmented (Beginner/Intermediate/Advanced, stacked on phones) whose hint is the selected level's description.
    - Tutor voice (`VoiceSettingsGroup`, see below).
    - Microphone and tutor speed are not here: they are changed in a session from the composer's plus menu.
@@ -263,7 +264,7 @@ Before replacing fixtures with live learning data, add an adapter for measured s
 ## 10. Extending the system
 
 1. Build with Ant Design components under the existing provider.
-2. Reuse semanticTone, chartPalette, MetricCard (with its optional `chart` slot), MetricSparkline, PageHeader, PanelHeading and DistributionChart where appropriate.
+2. Reuse semanticTone, chartPalette, MetricCard, PageHeader, PanelHeading and DistributionChart where appropriate.
 3. Add shared visual decisions to designSystem.js; consume resolved theme tokens in components.
 4. Add only geometry/scrolling/wrapping CSS and the documented micro-interactions to index.css, deriving shared spacing from the provider's variables. Any transition needs a prefers-reduced-motion override.
 5. Keep route pages in pages, reusable overview components in components/overview, feature data/actions in features, and navigation shells in layouts.

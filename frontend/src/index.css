@@ -90,10 +90,6 @@ body {
   min-width: 0;
 }
 
-.metric-chart {
-  flex-shrink: 0;
-}
-
 .chart-legend-row {
   cursor: default;
   outline: none;
@@ -594,8 +590,14 @@ body {
 
   .settings-row-control,
   .settings-field,
-  .settings-field-narrow {
+  .settings-field-narrow,
+  .settings-name {
     width: 100%;
+  }
+
+  .settings-name .settings-field {
+    flex: 1;
+    min-width: 0;
   }
 
   .sessions-status-filter,

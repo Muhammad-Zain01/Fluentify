@@ -1,4 +1,4 @@
-import { Alert, Button, Flex, Form, Grid, Input, Segmented, Select, Space, Spin, Typography, theme } from 'antd'
+import { Alert, Button, Flex, Form, Grid, Input, Segmented, Select, Spin, Typography, theme } from 'antd'
 import { useEffect, useRef } from 'react'
 import PageHeader from '../components/overview/PageHeader'
 import { SettingsGroup, SettingsRow } from '../components/settings/SettingsGroup'
@@ -52,15 +52,15 @@ export default function SettingsPage() {
           </Flex>}
           <SettingsGroup id="settings-profile" title="Profile">
             <SettingsRow key="name" id="setting-name" label="Name" description="How the tutor addresses you.">
-              <Space.Compact block={mobile}>
+              <Flex gap="small" className="settings-name">
                 <Form.Item name="fullName" noStyle>
                   <Input disabled={!preferences.settings} maxLength={60} placeholder="Your name" autoComplete="name" aria-labelledby="setting-name" className="settings-field"
-                    onFocus={() => { editingName.current = true }} onBlur={() => { editingName.current = false }} />
+                    onFocus={() => { editingName.current = true }} onBlur={() => { editingName.current = false }} onPressEnter={() => { void saveName() }} />
                 </Form.Item>
-                <Button type="primary" size="small" loading={preferences.saving} disabled={!nameChanged || !preferences.settings} onClick={() => { void saveName() }} aria-label="Save name">
+                <Button type="primary" loading={preferences.saving} disabled={!nameChanged || !preferences.settings} onClick={() => { void saveName() }} aria-label="Save name">
                   Save
                 </Button>
-              </Space.Compact>
+              </Flex>
             </SettingsRow>
           </SettingsGroup>
 

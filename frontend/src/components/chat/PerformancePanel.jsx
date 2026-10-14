@@ -9,14 +9,15 @@ import { semanticTone } from '../../theme/designSystem'
 
 const metricIcons = { grammar: <SafetyCertificateOutlined />, vocabulary: <ReadOutlined />, fluency: <SoundOutlined /> }
 
-// Compact rows show just the arrow and points ("↓17") so the change fits beside the score.
+// Compact rows show just the arrow and points in brackets ("(↓17)") so the change fits beside the score.
 function ChangeLabel({ change, compact = false }) {
   const { token } = theme.useToken()
   if (!change) return null
-  if (change.direction === 'same') return <Caption>{compact ? '±0' : 'No change'}</Caption>
+  if (change.direction === 'same') return <Caption style={{ whiteSpace: 'nowrap' }}>{compact ? '(±0)' : 'No change'}</Caption>
   const up = change.direction === 'up'
+  const arrow = up ? <ArrowUpOutlined /> : <ArrowDownOutlined />
   return <Typography.Text style={{ color: up ? token.colorSuccess : token.colorError, fontSize: token.fontSizeSM, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-    {up ? <ArrowUpOutlined /> : <ArrowDownOutlined />}{compact ? '' : ' '}{compact ? '' : up ? '+' : '−'}{Math.abs(change.delta)}
+    {compact ? <>({arrow}{Math.abs(change.delta)})</> : <>{arrow} {up ? '+' : '−'}{Math.abs(change.delta)}</>}
   </Typography.Text>
 }
 
@@ -58,7 +59,7 @@ function MetricLine({ metric, score, trailing }) {
     <Avatar size={token.controlHeight} icon={metricIcons[metric.key]} style={{ ...semanticTone(token, metric.tone), flexShrink: 0, fontSize: token.fontSizeLG }} aria-hidden="true" />
     <Typography.Text style={{ width: 76, flexShrink: 0, textAlign: 'start' }}>{metric.title}</Typography.Text>
     <ScoreBar score={score} tone={metric.tone} />
-    <Flex align="center" justify="flex-end" gap={token.marginXS} style={{ minWidth: 36, flexShrink: 0 }}>{trailing}</Flex>
+    <Flex align="center" justify="flex-end" gap={token.marginXXS} style={{ minWidth: 36, flexShrink: 0 }}>{trailing}</Flex>
   </Flex>
 }
 
@@ -110,7 +111,7 @@ function MetricRow({ metric, score, change, onOpen }) {
         ? <Caption>—</Caption>
         : <Typography.Text strong style={{ fontVariantNumeric: 'tabular-nums', minWidth: token.controlHeight + token.marginXS, textAlign: 'end' }}>{score}%</Typography.Text>}
       {/* Fixed-width slot keeps every bar the same length, with or without a change. */}
-      <Flex justify="flex-end" style={{ width: token.controlHeight + token.marginXS, flexShrink: 0 }}><ChangeLabel change={change} compact /></Flex>
+      <span style={{ width: token.controlHeight + token.marginSM, flexShrink: 0, textAlign: 'start' }}><ChangeLabel change={change} compact /></span>
     </>} />
   </Button>
 }

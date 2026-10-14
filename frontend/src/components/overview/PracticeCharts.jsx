@@ -37,20 +37,6 @@ function AreaGradient({ id, color }) {
   </defs>
 }
 
-export function MetricSparkline({ data, label }) {
-  const { token } = theme.useToken()
-  const gradient = useId()
-  return <div role="img" aria-label={label} style={{ width: chartDimensions.sparklineWidth, height: chartDimensions.sparklineHeight }}>
-    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-      <AreaChart data={data.map(value => ({ value }))} margin={{ top: 2, right: 2, bottom: 2, left: 2 }}>
-        <AreaGradient id={gradient} color={token.colorPrimary} />
-        <YAxis hide domain={['dataMin - 4', 'dataMax + 2']} />
-        <Area type="monotone" dataKey="value" stroke={token.colorPrimary} strokeWidth={1.5} fill={`url(#${gradient})`} dot={false} activeDot={false} isAnimationActive={false} />
-      </AreaChart>
-    </ResponsiveContainer>
-  </div>
-}
-
 export function DistributionChart({ data, value, caption, small = false, label }) {
   const { token } = theme.useToken()
   const screens = Grid.useBreakpoint()
