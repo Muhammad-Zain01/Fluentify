@@ -1,4 +1,4 @@
-import { AudioOutlined, BookOutlined, HomeOutlined, PlusOutlined, SettingOutlined, SnippetsOutlined } from '@ant-design/icons'
+import { AudioOutlined, BookOutlined, HomeOutlined, PlusOutlined, SettingOutlined, SnippetsOutlined, UserOutlined } from '@ant-design/icons'
 import { App, Avatar, Button, Flex, Grid, Layout, Menu, Tooltip, Typography, theme } from 'antd'
 import { useEffect } from 'react'
 import { Link } from 'react-router'
@@ -10,6 +10,7 @@ const primaryItems = [
   { key: paths.dashboard, icon: <HomeOutlined />, label: <Link to={paths.dashboard}>Dashboard</Link> },
   { key: paths.sessions, icon: <AudioOutlined />, label: <Link to={paths.sessions}>Sessions</Link> },
   { key: paths.vocabulary, icon: <SnippetsOutlined />, label: <Link to={paths.vocabulary}>Vocabulary</Link> },
+  { key: paths.personal, icon: <UserOutlined />, label: <Link to={paths.personal}>Personal</Link> },
   { key: paths.settings, icon: <SettingOutlined />, label: <Link to={paths.settings}>Settings</Link> },
 ]
 

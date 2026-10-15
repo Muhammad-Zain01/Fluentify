@@ -24,10 +24,9 @@ export function sessionTitle(session) {
   return session.title?.trim() || 'Untitled session'
 }
 
-export function filterSessions(sessions, { query = '', status = 'all', range = null } = {}) {
+export function filterSessions(sessions, { query = '', range = null } = {}) {
   const search = query.trim().toLocaleLowerCase()
   return sessions.filter(session => {
-    if (status !== 'all' && session.status !== status) return false
     if (search && !`${sessionTitle(session)} ${session.id}`.toLocaleLowerCase().includes(search)) return false
     if (range?.[0] && range?.[1]) {
       const date = sessionDate(session.created_at)
@@ -42,8 +41,6 @@ export function summarizeSessions(sessions, now = new Date()) {
   weekStart.setDate(weekStart.getDate() - (weekStart.getDay() + 6) % 7)
   return {
     total: sessions.length,
-    active: sessions.filter(session => session.status === 'active').length,
-    completed: sessions.filter(session => session.status === 'completed').length,
     messages: sessions.reduce((total, session) => total + (session.message_count || 0), 0),
     thisWeek: sessions.filter(session => {
       const date = sessionDate(session.created_at)

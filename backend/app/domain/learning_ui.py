@@ -12,6 +12,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter, ValidationError
 
+from app.domain.mistakes import PatternKey
+
 MAX_BLOCK_BYTES = 8 * 1024
 MAX_CARDS_PER_REPLY = 2
 # One correction card may list several fixes from the learner's last message.
@@ -43,6 +45,9 @@ class CorrectionItem(_Strict):
     original: Sentence
     corrected: Sentence
     reason: Field300 = _optional()
+    # The recurring mistake group this fix belongs to. Optional so cards stored
+    # before patterns existed stay valid; only items with one are remembered.
+    pattern: PatternKey = _optional()
 
 
 class CorrectionData(_Strict):

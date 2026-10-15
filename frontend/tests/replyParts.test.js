@@ -17,6 +17,13 @@ test('each of the six example cards validates unchanged', () => {
   assert.deepEqual(validateCard({ type: 'practice', data: { instruction: '  Try it.  ' } }), { type: 'practice', data: { instruction: 'Try it.' } })
 })
 
+test('correction items keep their mistake pattern so stored cards stay valid', () => {
+  const fix = { original: 'he go', corrected: 'he goes', reason: 'Add -s after he.', pattern: 'subject_verb_agreement' }
+  assert.deepEqual(validateCard({ type: 'correction', data: { items: [fix] } }).data.items[0], fix)
+  assert.equal(validateCard({ type: 'correction', data: { items: [{ ...fix, pattern: '' }] } }), null)
+  assert.equal(validateCard({ type: 'correction', data: { items: [{ ...fix, pattern: 'x'.repeat(61) }] } }), null)
+})
+
 test('a correction lists up to four fixes and descriptions are optional', () => {
   const items = [{ original: 'I go yesterday', corrected: 'I went yesterday' }, { original: 'friction to join', corrected: 'trouble joining', reason: ' have trouble + -ing ' }]
   assert.deepEqual(validateCard({ type: 'correction', data: { items } }).data.items[1].reason, 'have trouble + -ing')

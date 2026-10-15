@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from support.providers import voice_providers
 from support.voice import FakeBatch, make_deps, receive_until, sender, start
 
-from app.api.dependencies import get_session_repository, get_vocabulary_repository
+from app.api.dependencies import get_memory_repository, get_session_repository, get_vocabulary_repository
 from app.api.voice import _origin_allowed
 from app.contracts.stt import Transcription
 from app.contracts.tts import TtsAudio, TtsConfigError, TtsConnectionError, TtsFlushed
@@ -81,6 +81,7 @@ class VadInputTests(unittest.IsolatedAsyncioTestCase):
             registry=SessionRegistry(),
             persistence=None,
             vocabulary=None,
+            memory=None,
         )
         self.addAsyncCleanup(client.aclose)
         self.addAsyncCleanup(writer.close)
@@ -290,6 +291,7 @@ class SocketTests(unittest.TestCase):
         app.state.voice_providers = deps
         app.dependency_overrides[get_session_repository] = lambda: None
         app.dependency_overrides[get_vocabulary_repository] = lambda: None
+        app.dependency_overrides[get_memory_repository] = lambda: None
         app.state.session_registry = SessionRegistry()
         self.addCleanup(lambda: asyncio.run(http_client.aclose()))
         # No lifespan context: selected local speech models are not loaded.

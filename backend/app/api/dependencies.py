@@ -7,6 +7,7 @@ from starlette.requests import HTTPConnection
 
 from app.contracts.providers import VoiceProviders
 from app.lib.llm.openrouter_usage import OpenRouterUsageClient
+from app.repositories.memory import MemoryRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.vocabulary import VocabularyRepository
 from app.services.settings import SettingsService
@@ -37,6 +38,12 @@ def get_vocabulary_repository(connection: HTTPConnection) -> VocabularyRepositor
     return cast(
         VocabularyRepository,
         _require(connection, "vocabulary_repository", "Vocabulary storage is unavailable."),
+    )
+
+
+def get_memory_repository(connection: HTTPConnection) -> MemoryRepository:
+    return cast(
+        MemoryRepository, _require(connection, "memory_repository", "Learning memory is unavailable.")
     )
 
 

@@ -30,6 +30,7 @@ FRONTEND_ORIGINS = [
 
 MODELS_DIR = Path(__file__).resolve().parents[2] / "models"
 WHISPER_DIR = MODELS_DIR / "whisper"
+PARAKEET_DIR = MODELS_DIR / "parakeet"
 
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "large-v3-turbo")
 WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "cpu")
@@ -39,6 +40,10 @@ WHISPER_INITIAL_PROMPT = os.getenv(
     "WHISPER_INITIAL_PROMPT",
     "Umm, let me think, like, hmm... okay, so I, I was going to...",
 )
+
+# Parakeet TDT on MLX (Apple Silicon only); selected with STT_PROVIDER=parakeet.
+# PARAKEET_MODEL is a local model directory; scripts/download_parakeet.py fills the default.
+PARAKEET_MODEL = os.getenv("PARAKEET_MODEL", "").strip() or str(PARAKEET_DIR)
 
 KOKORO_VOICE = os.getenv("KOKORO_VOICE", "af_heart")
 KOKORO_SPEED = float(os.getenv("KOKORO_SPEED", "1.0"))
@@ -61,7 +66,7 @@ VOCABULARY_TIMEOUT_SECONDS = float(os.getenv("VOCABULARY_TIMEOUT_SECONDS", "30")
 # Most recently changed active vocabulary items included in each tutor reply.
 VOCABULARY_TUTOR_LIMIT = _env_int("VOCABULARY_TUTOR_LIMIT", 12)
 
-# STT supports local/Deepgram; spoken output uses local Kokoro-FastAPI.
+# STT supports local Whisper, local Parakeet (MLX) and Deepgram; spoken output uses local Kokoro-FastAPI.
 STT_PROVIDER = os.getenv("STT_PROVIDER", "local").strip().lower()
 TTS_PROVIDER = os.getenv("TTS_PROVIDER", "kokoro_fastapi").strip().lower()
 
@@ -91,7 +96,7 @@ VOICE_TTS_CLEAR_TIMEOUT_SECONDS = float(os.getenv("VOICE_TTS_CLEAR_TIMEOUT_SECON
 VOICE_STT_FINALIZE_TIMEOUT_SECONDS = float(os.getenv("VOICE_STT_FINALIZE_TIMEOUT_SECONDS", "1.5"))
 
 SUPPORTED_INPUT_SAMPLE_RATES = (8000, 16000, 24000, 32000, 48000)
-VALID_STT_PROVIDERS = ("local", "deepgram")
+VALID_STT_PROVIDERS = ("local", "parakeet", "deepgram")
 VALID_TTS_PROVIDERS = ("kokoro_fastapi",)
 
 

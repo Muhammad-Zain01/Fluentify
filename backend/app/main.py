@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import settings
 from app.api.dashboard import router as dashboard_router
+from app.api.memory import router as memory_router
 from app.api.settings import router as settings_router
 from app.api.vocabulary import router as vocabulary_router
 from app.api.voice import router as voice_router
@@ -27,6 +28,7 @@ def create_app() -> FastAPI:
     )
     app.include_router(voice_router)
     app.include_router(vocabulary_router)
+    app.include_router(memory_router)
     app.include_router(settings_router)
     app.include_router(dashboard_router)
 

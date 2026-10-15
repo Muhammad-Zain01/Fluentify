@@ -2,7 +2,7 @@
 // The backend is the schema authority; this mirrors its limits so a bad or
 // unknown payload is ignored instead of rendered.
 
-const LIMITS = { sentence: 500, short: 100, field: 300 }
+const LIMITS = { sentence: 500, short: 100, field: 300, key: 60 }
 
 export const CARD_FIELDS = {
   alternative: { original: 'sentence', alternative: 'sentence', explanation: 'field' },
@@ -12,22 +12,24 @@ export const CARD_FIELDS = {
   practice: { instruction: 'field', hint: 'field' },
 }
 // A correction card lists up to MAX_CORRECTIONS fixes, each with these fields.
-const CORRECTION_ITEM = { original: 'sentence', corrected: 'sentence', reason: 'field' }
+// `pattern` names the backend's recurring mistake group; it is stored, not shown.
+const CORRECTION_ITEM = { original: 'sentence', corrected: 'sentence', reason: 'field', pattern: 'key' }
 export const MAX_CORRECTIONS = 4
 // Short descriptions are optional: the tutor adds one only when it helps.
-const OPTIONAL = new Set(['reason', 'explanation', 'example', 'tip', 'hint'])
+const OPTIONAL = new Set(['explanation', 'example', 'tip', 'hint'])
+const CORRECTION_OPTIONAL = new Set(['reason', 'pattern'])
 const MAX_CARDS = 2
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
 /** Trimmed text fields, or null when a field is unknown, missing, empty or too long. */
-function validateFields(value, fields) {
+function validateFields(value, fields, optional = OPTIONAL) {
   if (!isObject(value)) return null
   for (const key of Object.keys(value)) if (!Object.hasOwn(fields, key)) return null
   const data = {}
   for (const [key, limit] of Object.entries(fields)) {
     if (!Object.hasOwn(value, key)) {
-      if (OPTIONAL.has(key)) continue
+      if (optional.has(key)) continue
       return null
     }
     const text = value[key]
@@ -40,7 +42,7 @@ function validateFields(value, fields) {
 function validateCorrection(data) {
   if (!isObject(data) || Object.keys(data).length !== 1 || !Array.isArray(data.items)) return null
   if (!data.items.length || data.items.length > MAX_CORRECTIONS) return null
-  const items = data.items.map(item => validateFields(item, CORRECTION_ITEM))
+  const items = data.items.map(item => validateFields(item, CORRECTION_ITEM, CORRECTION_OPTIONAL))
   return items.every(Boolean) ? { items } : null
 }
 

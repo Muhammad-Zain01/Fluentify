@@ -1,10 +1,11 @@
-import { ArrowDownOutlined, ArrowUpOutlined, CheckCircleFilled, CloseCircleFilled, ReadOutlined, SafetyCertificateOutlined, SoundOutlined } from '@ant-design/icons'
-import { Avatar, Badge, Button, Card, Divider, Flex, Modal, Progress, Spin, Typography, theme } from 'antd'
-import { useState } from 'react'
+import { ArrowDownOutlined, ArrowLeftOutlined, ArrowUpOutlined, ReadOutlined, SafetyCertificateOutlined, SoundOutlined } from '@ant-design/icons'
+import { Avatar, Badge, Button, Card, Divider, Flex, Progress, Segmented, Spin, Typography, theme } from 'antd'
+import { useEffect, useRef, useState } from 'react'
 import {
   learnerMessageCount, performanceCadence, metricChange, metricScore, mistakesFor, performanceMetrics,
 } from '../../features/sessions/performance'
 import Caption from '../Caption'
+import MistakeExample from '../MistakeExample'
 import { semanticTone } from '../../theme/designSystem'
 
 const metricIcons = { grammar: <SafetyCertificateOutlined />, vocabulary: <ReadOutlined />, fluency: <SoundOutlined /> }
@@ -32,18 +33,32 @@ function MistakeList({ mistakes }) {
   if (!mistakes.length) return <Typography.Text type="secondary">Nothing to fix in these messages. Nice work!</Typography.Text>
   return <Flex vertical gap="small" role="list">
     {mistakes.map((mistake, index) => <Card key={`${mistake.said}-${index}`} size="small" role="listitem" styles={{ body: { padding: token.paddingSM } }}>
-      <Flex vertical gap={token.marginXS} className="mistake-detail">
-        <Flex gap={token.marginXS} align="baseline">
-          <CloseCircleFilled style={{ color: token.colorErrorText, flexShrink: 0 }} aria-label="You said" />
-          <Typography.Text type="secondary" delete>{mistake.said}</Typography.Text>
-        </Flex>
-        <Flex gap={token.marginXS} align="baseline">
-          <CheckCircleFilled style={{ color: token.colorSuccess, flexShrink: 0 }} aria-label="Better" />
-          <Typography.Text strong>{mistake.better}</Typography.Text>
-        </Flex>
-        {mistake.why && <Caption style={{ paddingInlineStart: token.fontSize + token.marginXS }}>{mistake.why}</Caption>}
-      </Flex>
+      <MistakeExample {...mistake} />
     </Card>)}
+  </Flex>
+}
+
+// Shown inside the sidebar card, in place of the scores, so the conversation stays visible.
+function MetricDetail({ performance, metric, onSelect }) {
+  const { token } = theme.useToken()
+  const score = metricScore(performance, metric.key)
+  const mistakes = mistakesFor(performance, metric.key)
+  return <Flex vertical gap="middle" role="region" aria-label={`${metric.title} details`}>
+    <Segmented block size="small" value={metric.key} onChange={onSelect} aria-label="Score to show"
+      options={performanceMetrics.map(item => ({ value: item.key, label: item.title }))} />
+    <Flex vertical gap={token.marginXS}>
+      <Flex align="baseline" gap={token.marginXS}>
+        <Typography.Text strong style={{ fontSize: token.fontSizeHeading3, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{score ?? '—'}</Typography.Text>
+        <Caption>/ 100</Caption>
+        <ChangeLabel change={metricChange(performance, metric.key)} />
+      </Flex>
+      <ScoreBar score={score} tone={metric.tone} />
+    </Flex>
+    {performance.current.summary && <Typography.Paragraph type="secondary" style={{ margin: 0 }}>{performance.current.summary}</Typography.Paragraph>}
+    <Divider titlePlacement="start" plain style={{ margin: 0 }}>
+      <Caption>{mistakes.length ? `${mistakes.length} to improve` : 'To improve'}</Caption>
+    </Divider>
+    <MistakeList mistakes={mistakes} />
   </Flex>
 }
 
@@ -101,9 +116,9 @@ function NextScoreProgress({ since, failed, every }) {
   </Flex>
 }
 
-function MetricRow({ metric, score, change, onOpen }) {
+function MetricRow({ metric, score, change, onOpen, buttonRef }) {
   const { token } = theme.useToken()
-  return <Button type="text" block className="performance-metric" onClick={onOpen}
+  return <Button ref={buttonRef} type="text" block className="performance-metric" onClick={onOpen}
     aria-label={`${metric.title}: ${score == null ? 'not enough evidence yet' : `${score} out of 100`}${changeDescription(change)}. Show details.`}
     style={{ height: 'auto', padding: token.paddingXS, marginInline: -token.paddingXS, width: `calc(100% + ${token.paddingXS * 2}px)` }}>
     <MetricLine metric={metric} score={score} trailing={<>
@@ -120,10 +135,23 @@ export default function PerformancePanel({ performance, cadence, messages, style
   const { token } = theme.useToken()
   const { every } = performanceCadence(cadence)
   const [openKey, setOpenKey] = useState(null)
-  const openMetric = performanceMetrics.find(metric => metric.key === openKey)
-  const openScore = openMetric ? metricScore(performance, openMetric.key) : null
-  const openChange = openMetric ? metricChange(performance, openMetric.key) : null
-  const openMistakes = openMetric ? mistakesFor(performance, openMetric.key) : []
+  const openMetric = performance?.current ? performanceMetrics.find(metric => metric.key === openKey) : null
+  // Keep keyboard focus on the control that replaced the one just clicked.
+  const backRef = useRef(null)
+  const rowRefs = useRef({})
+  const returnKey = useRef(null)
+  const detailOpen = Boolean(openMetric)
+  useEffect(() => {
+    if (detailOpen) backRef.current?.focus()
+    else if (returnKey.current) rowRefs.current[returnKey.current]?.focus()
+    returnKey.current = null
+  }, [detailOpen])
+  // A new conversation starts on the overview, not on a stale detail view.
+  if (openKey && !performance?.current) setOpenKey(null)
+  function closeDetail() {
+    returnKey.current = openKey
+    setOpenKey(null)
+  }
   const learnerCount = learnerMessageCount(messages)
   // Remember how many messages existed when the latest score arrived.
   const [scoredAt, setScoredAt] = useState({ snapshot: performance?.current ?? null, count: learnerCount })
@@ -133,43 +161,28 @@ export default function PerformancePanel({ performance, cadence, messages, style
   const status = <Badge status={live ? 'processing' : 'default'} color={live ? token.colorSuccess : undefined}
     text={<Typography.Text style={{ color: live ? token.colorSuccess : token.colorTextSecondary, fontSize: token.fontSizeSM }}>{live ? 'Session active' : 'Not listening'}</Typography.Text>} />
 
-  return <Card title="Live Performance" extra={status} styles={styles}>
+  const title = openMetric
+    ? <Flex align="center" gap={token.marginXXS}>
+      <Button ref={backRef} type="text" size="small" icon={<ArrowLeftOutlined />} onClick={closeDetail} aria-label="Back to all scores"
+        style={{ marginInlineStart: -token.paddingXS }} />
+      Live Performance
+    </Flex>
+    : 'Live Performance'
+
+  return <Card title={title} extra={status} styles={styles}>
     {!performance?.current
       ? <PerformancePlaceholder learnerCount={learnerCount} failed={Boolean(performance?.failed)} every={every} />
-      : <>
-        <Flex vertical gap={2} role="list" aria-label="Session performance scores">
-          {performanceMetrics.map(metric => <div role="listitem" key={metric.key}>
-            <MetricRow metric={metric} score={metricScore(performance, metric.key)} change={metricChange(performance, metric.key)} onOpen={() => setOpenKey(metric.key)} />
-          </div>)}
-        </Flex>
-        {performance.failed && <Caption style={{ display: 'block', marginTop: token.marginSM }}>Latest update failed — showing your previous scores</Caption>}
-        <NextScoreProgress since={since} failed={Boolean(performance.failed)} every={every} />
-      </>}
-    <Modal
-      title={openMetric?.title}
-      open={Boolean(openMetric)}
-      width={480}
-      centered
-      onCancel={() => setOpenKey(null)}
-      footer={<Button onClick={() => setOpenKey(null)}>Close</Button>}
-      classNames={{ body: 'performance-modal-body' }}
-      styles={{ body: { maxHeight: 'min(60vh, 520px)', overflowY: 'auto', marginInline: -token.paddingXS, paddingInline: token.paddingXS } }}
-    >
-      {openMetric && <Flex vertical gap="middle">
-        <Flex vertical gap={token.marginXS}>
-          <Flex align="baseline" gap={token.marginXS}>
-            <Typography.Text strong style={{ fontSize: token.fontSizeHeading3, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{openScore ?? '—'}</Typography.Text>
-            <Caption>/ 100</Caption>
-            <ChangeLabel change={openChange} />
+      : openMetric
+        ? <MetricDetail performance={performance} metric={openMetric} onSelect={setOpenKey} />
+        : <>
+          <Flex vertical gap={2} role="list" aria-label="Session performance scores">
+            {performanceMetrics.map(metric => <div role="listitem" key={metric.key}>
+              <MetricRow metric={metric} score={metricScore(performance, metric.key)} change={metricChange(performance, metric.key)}
+                onOpen={() => setOpenKey(metric.key)} buttonRef={node => { rowRefs.current[metric.key] = node }} />
+            </div>)}
           </Flex>
-          <ScoreBar score={openScore} tone={openMetric.tone} />
-        </Flex>
-        {performance?.current?.summary && <Typography.Paragraph type="secondary" className="page-title">{performance.current.summary}</Typography.Paragraph>}
-        <Divider titlePlacement="start" plain style={{ margin: 0 }}>
-          <Caption>{openMistakes.length ? `${openMistakes.length} to improve` : 'To improve'}</Caption>
-        </Divider>
-        <MistakeList mistakes={openMistakes} />
-      </Flex>}
-    </Modal>
+          {performance.failed && <Caption style={{ display: 'block', marginTop: token.marginSM }}>Latest update failed — showing your previous scores</Caption>}
+          <NextScoreProgress since={since} failed={Boolean(performance.failed)} every={every} />
+        </>}
   </Card>
 }

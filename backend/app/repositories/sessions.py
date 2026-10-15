@@ -1,7 +1,8 @@
 """Short transactions for the existing voice conversation lifecycle."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import cast
 from uuid import UUID, uuid4
 
@@ -15,10 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.contracts.conversation import HistoryMessage, SessionRecord
 from app.contracts.persistence import DurationError, PersistenceError
 from app.domain.learning_ui import validate_parts
+from app.domain.memory import PersonalMemoryDraft
+from app.domain.mistakes import observations_from_parts
 from app.domain.performance import PerformanceSnapshot, SessionPerformance, WindowMessage
 from app.domain.sessions import InvalidDuration, validate_duration
 from app.lib.logger import app_logger
 from app.models import Message, Session
+from app.repositories.memory import record_mistakes, save_personal_memories
 
 
 def _validated_duration(value: object) -> int:
@@ -156,23 +160,47 @@ class SessionRepository:
                     parts=parts or None,
                 )
             )
+            if role == "assistant" and parts:
+                await _remember_corrections(session, session_id, parts)
 
-    async def recent_messages(self, session_id: UUID, limit: int) -> list[WindowMessage]:
-        """Return the latest persisted messages, oldest first, for evaluation."""
-        async with self._transaction(session_id, "recent_messages") as session:
-            messages = (
+    async def evaluation_batch(
+        self, session_id: UUID, *, after: int, learner_limit: int, window: int
+    ) -> list[WindowMessage]:
+        """The next unassessed learner messages with their tutor replies, oldest first.
+
+        Earlier messages fill the rest of `window` as context (`assessed=False`),
+        so every learner message is assessed exactly once, even after a failure.
+        """
+        async with self._transaction(session_id, "evaluation_batch") as session:
+            in_session = Message.session_id == session_id
+            learner = (
                 await session.scalars(
-                    select(Message)
-                    .where(Message.session_id == session_id)
-                    .order_by(Message.sequence_number.desc())
-                    .limit(limit)
+                    select(Message.sequence_number)
+                    .where(in_session, Message.role == "user", Message.sequence_number > after)
+                    .order_by(Message.sequence_number)
+                    .limit(learner_limit)
                 )
             ).all()
-            return [
-                WindowMessage(
-                    role=message.role, content=message.content, sequence_number=message.sequence_number
+            if not learner:
+                return []
+            last = learner[-1]
+            batch = (
+                await session.scalars(
+                    select(Message)
+                    .where(in_session, Message.sequence_number > after, Message.sequence_number <= last)
+                    .order_by(Message.sequence_number)
                 )
-                for message in reversed(messages)
+            ).all()
+            context = (
+                await session.scalars(
+                    select(Message)
+                    .where(in_session, Message.sequence_number <= after)
+                    .order_by(Message.sequence_number.desc())
+                    .limit(max(0, window - len(batch)))
+                )
+            ).all()
+            return [_window_message(message, assessed=False) for message in reversed(context)] + [
+                _window_message(message, assessed=True) for message in batch
             ]
 
     async def performance_state(self, session_id: UUID) -> tuple[SessionPerformance | None, int]:
@@ -191,9 +219,15 @@ class SessionRepository:
             return performance, pending or 0
 
     async def save_performance(
-        self, session_id: UUID, snapshot: PerformanceSnapshot
+        self,
+        session_id: UUID,
+        snapshot: PerformanceSnapshot,
+        memories: Sequence[PersonalMemoryDraft] = (),
     ) -> SessionPerformance | None:
-        """Rotate current into previous. Returns None when the snapshot is stale."""
+        """Rotate current into previous and save the batch's personal memories atomically.
+
+        Returns None, saving nothing, when the snapshot is stale.
+        """
         async with self._transaction(session_id, "save_performance") as session:
             conversation = await session.scalar(
                 select(Session).where(Session.id == session_id).with_for_update()
@@ -205,6 +239,7 @@ class SessionRepository:
                 return None
             performance = SessionPerformance(current=snapshot, previous=stored.current if stored else None)
             conversation.performance = performance.to_json()
+            await save_personal_memories(session, memories)
             return performance
 
     async def duration(self, session_id: UUID) -> int:
@@ -247,6 +282,36 @@ class SessionRepository:
             if value is None:
                 raise DurationError("This practice session is missing or already completed.")
         return value
+
+
+async def _remember_corrections(session: AsyncSession, session_id: UUID, parts: list[dict]) -> None:
+    """Count the reply's correction-card mistakes against the learner message it answered.
+
+    Runs in a savepoint: a memory failure is logged and never loses the message.
+    """
+    learner_text = await session.scalar(
+        select(Message.content)
+        .where(Message.session_id == session_id, Message.role == "user")
+        .order_by(Message.sequence_number.desc())
+        .limit(1)
+    )
+    observations = observations_from_parts(parts, learner_text) if learner_text else []
+    if not observations:
+        return
+    try:
+        async with session.begin_nested():
+            await record_mistakes(session, observations, datetime.now(UTC))
+    except (SQLAlchemyError, PostgresError) as error:
+        app_logger.error("database.mistakes.failed", exception=error, session_id=str(session_id))
+
+
+def _window_message(message: Message, *, assessed: bool) -> WindowMessage:
+    return WindowMessage(
+        role=message.role,
+        content=message.content,
+        sequence_number=message.sequence_number,
+        assessed=assessed,
+    )
 
 
 def _history_message(message: Message, session_id: UUID) -> HistoryMessage:

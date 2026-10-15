@@ -54,6 +54,7 @@ class ConversationPersistenceTests(unittest.IsolatedAsyncioTestCase):
                 registry=registry,
                 persistence=persistence,
                 vocabulary=None,
+                memory=None,
             )
             # Exercise persistence without loading real LLM or speech providers.
             session._turns = Mock(spec=VoiceTurnService)
@@ -110,6 +111,7 @@ class ConversationPersistenceTests(unittest.IsolatedAsyncioTestCase):
             persistence=persistence,
             registry=SessionRegistry(),
             vocabulary=None,
+            memory=None,
         )
         session._turns = Mock(spec=VoiceTurnService)
         session._turns.ensure_tts = AsyncMock(return_value=Mock(sample_rate=24000))
@@ -137,6 +139,7 @@ class ConversationPersistenceTests(unittest.IsolatedAsyncioTestCase):
             persistence=persistence,
             registry=SessionRegistry(),
             vocabulary=None,
+            memory=None,
         )
         session._turns = Mock(spec=VoiceTurnService)
         session._turns.cancel = AsyncMock()
@@ -257,10 +260,26 @@ class PostgresPersistenceTests(unittest.IsolatedAsyncioTestCase):
                 self.identity, "user" if index % 2 else "assistant", f"m{index}"
             )
         self.assertEqual(await self.persistence.performance_state(self.identity), (None, 3))
-        window = await self.persistence.recent_messages(self.identity, 4)
+
+        def rows(batch):
+            return [(m.role, m.content, m.sequence_number, m.assessed) for m in batch]
+
+        # Two learner messages after the checkpoint, the tutor reply between them,
+        # and one earlier message to fill the window as context.
+        batch = await self.persistence.evaluation_batch(self.identity, after=2, learner_limit=2, window=4)
         self.assertEqual(
-            [(m.role, m.content, m.sequence_number) for m in window],
-            [("user", "m3", 3), ("assistant", "m4", 4), ("user", "m5", 5), ("assistant", "m6", 6)],
+            rows(batch),
+            [
+                ("assistant", "m2", 2, False),
+                ("user", "m3", 3, True),
+                ("assistant", "m4", 4, True),
+                ("user", "m5", 5, True),
+            ],
+        )
+        batch = await self.persistence.evaluation_batch(self.identity, after=0, learner_limit=5, window=3)
+        self.assertEqual([m.sequence_number for m in batch], [1, 2, 3, 4, 5])
+        self.assertEqual(
+            await self.persistence.evaluation_batch(self.identity, after=5, learner_limit=5, window=10), []
         )
 
         first = await self.persistence.save_performance(self.identity, snapshot(4, 50))
@@ -323,6 +342,7 @@ class PostgresPersistenceTests(unittest.IsolatedAsyncioTestCase):
             registry=registry,
             persistence=self.persistence,
             vocabulary=None,
+            memory=None,
         )
         second = None
         try:
@@ -351,6 +371,7 @@ class PostgresPersistenceTests(unittest.IsolatedAsyncioTestCase):
                 registry=registry,
                 persistence=self.persistence,
                 vocabulary=None,
+                memory=None,
             )
             await second.handle_event(
                 {"type": "session.start", "protocol_version": 1, "resume_token": first.resume_token}

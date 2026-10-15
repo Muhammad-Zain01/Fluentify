@@ -22,11 +22,16 @@ Score = int | None
 
 @dataclass(frozen=True)
 class WindowMessage:
-    """A persisted conversation message inside the evaluation window."""
+    """A persisted conversation message inside one evaluation batch.
+
+    `assessed` is False for earlier context lines: they help the evaluator
+    understand the batch but never produce mistakes or memories.
+    """
 
     role: str  # "user" | "assistant"
     content: str
     sequence_number: int
+    assessed: bool = True
 
 
 class Mistake(BaseModel):
@@ -61,6 +66,16 @@ class EvaluatorOutput(BaseModel):
         return value[:MAX_MISTAKES]
 
 
+class EvaluatorResponse(EvaluatorOutput):
+    """The full model response: the stored assessment plus personal memory candidates.
+
+    Memory candidates stay raw here and are validated one by one, so a single bad
+    candidate is dropped without discarding the assessment.
+    """
+
+    memories: list[dict[str, Any]]
+
+
 class PerformanceSnapshot(EvaluatorOutput):
     evaluated_through: int = Field(ge=1)
     created_at: datetime
@@ -77,7 +92,7 @@ class SessionPerformance(BaseModel):
 
 
 def evaluator_json_schema() -> dict[str, Any]:
-    """Strict structured-output schema for `EvaluatorOutput`.
+    """Strict structured-output schema for `EvaluatorResponse`.
 
     Written explicitly rather than generated so it stays within the subset of
     JSON Schema that strict structured outputs accept (every property required,
@@ -87,7 +102,7 @@ def evaluator_json_schema() -> dict[str, Any]:
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": ["mistakes", "scores", "summary"],
+        "required": ["mistakes", "scores", "summary", "memories"],
         "properties": {
             "mistakes": {
                 "type": "array",
@@ -110,5 +125,20 @@ def evaluator_json_schema() -> dict[str, Any]:
                 "properties": {category: score for category in CATEGORIES},
             },
             "summary": {"type": "string"},
+            "memories": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["memory_key", "label", "value", "evidence", "event_date"],
+                    "properties": {
+                        "memory_key": {"type": "string"},
+                        "label": {"type": "string"},
+                        "value": {"type": "string"},
+                        "evidence": {"type": "string"},
+                        "event_date": {"type": ["string", "null"]},
+                    },
+                },
+            },
         },
     }

@@ -2,6 +2,7 @@ export const paths = {
   dashboard: '/dashboard',
   sessions: '/sessions',
   vocabulary: '/vocabulary',
+  personal: '/personal',
   settings: '/settings',
   practice: sessionId => `/sessions/${encodeURIComponent(sessionId)}`,
 }

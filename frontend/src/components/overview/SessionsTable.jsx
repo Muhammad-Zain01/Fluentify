@@ -1,16 +1,10 @@
 import { AudioOutlined } from '@ant-design/icons'
-import { Avatar, Badge, Flex, Typography, theme } from 'antd'
+import { Avatar, Flex, Typography, theme } from 'antd'
 import { useNavigate } from 'react-router'
 import { paths } from '../../app/paths'
 import { formatDuration, formatSessionDate, sessionDate, sessionTitle } from '../../features/sessions/presentation'
 import Caption from '../Caption'
 import DataTable from '../data/DataTable'
-
-export function SessionStatus({ status }) {
-  return status === 'completed'
-    ? <Badge status="success" text="Completed" />
-    : <Badge status="processing" text="In progress" />
-}
 
 export default function SessionsTable({ sessions, toolbar, compact = false, filtered = false }) {
   const { token } = theme.useToken()
@@ -40,7 +34,6 @@ export default function SessionsTable({ sessions, toolbar, compact = false, filt
     ...(!compact ? [
       { title: 'Duration', dataIndex: 'duration_seconds', width: 130, render: value => Number.isFinite(value) && value >= 0 ? <Typography.Text style={numeric}>{formatDuration(value)}</Typography.Text> : <Typography.Text type="secondary">—</Typography.Text> },
     ] : []),
-    { title: 'Status', dataIndex: 'status', width: 150, render: status => <SessionStatus status={status} /> },
   ]
   return <DataTable
     title="Saved conversations" countNoun={['session', 'sessions']} toolbar={toolbar}

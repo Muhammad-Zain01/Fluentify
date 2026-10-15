@@ -24,9 +24,11 @@ from app.lib import protocol
 from app.lib.logger import app_logger
 from app.lib.protocol import ProtocolError
 from app.lib.socket_writer import SocketWriter
+from app.repositories.memory import MemoryRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.vocabulary import VocabularyRepository
 from app.schemas.voice_commands import CaptureStartCommand, decode_command, speech_speed
+from app.services.memory_context import MemoryContext
 from app.services.performance_evaluator import PerformanceEvaluator
 from app.services.performance_tracker import PerformanceTracker
 from app.services.vocabulary.context import ActiveVocabularyContext
@@ -51,6 +53,7 @@ class VoiceSession:
         registry: SessionRegistry,
         persistence: SessionRepository | None,
         vocabulary: VocabularyRepository | None,
+        memory: MemoryRepository | None,
     ) -> None:
         self.session_id = session_id
         self.resume_token = resume_token or protocol.new_id()
@@ -70,6 +73,16 @@ class VoiceSession:
         self._dispatcher = VoiceEventDispatcher(session_id, writer)
         self._deps = deps
         self._close_socket = close_socket
+        self._memory_context = MemoryContext(memory) if memory is not None else None
+        # Extra system messages for each reply, loaded together.
+        self._context_sources = [
+            source.messages
+            for source in (
+                ActiveVocabularyContext(vocabulary) if vocabulary is not None else None,
+                self._memory_context,
+            )
+            if source is not None
+        ]
         self._turns = VoiceTurnService(
             session_id=session_id,
             deps=deps,
@@ -77,7 +90,7 @@ class VoiceSession:
             conversations=self.conversations,
             is_listening=self._capture_streaming,
             request_close=self.request_close,
-            context=ActiveVocabularyContext(vocabulary).messages if vocabulary is not None else None,
+            context=self._reply_context if self._context_sources else None,
         )
         self._capture_service = CaptureService(
             session_id=session_id,
@@ -95,6 +108,7 @@ class VoiceSession:
                 send=self._send_performance,
                 send_failed=self._send_performance_failed,
                 is_open=lambda: self._performance_target() is not None,
+                on_saved=self._memory_context.invalidate if self._memory_context is not None else None,
             )
             if persistence is not None
             else None
@@ -102,6 +116,10 @@ class VoiceSession:
         self._last_activity = time.monotonic()
         self._idle_task = asyncio.create_task(self._idle_loop())
         self._start_timeout_task = asyncio.create_task(self._start_timeout_loop())
+
+    async def _reply_context(self) -> list[dict[str, str]]:
+        results = await asyncio.gather(*(source() for source in self._context_sources))
+        return [message for messages in results for message in messages]
 
     # ------------------------------------------------------------------
     # Inbound events
@@ -510,6 +528,9 @@ class VoiceSession:
         if self._performance is not None:
             self._performance.cancel()
             self._performance.restore(uuid.UUID(self._database_session_id), 0)
+        if self._memory_context is not None:
+            # Pick up mistakes remembered during the conversation that just ended.
+            self._memory_context.invalidate()
         await self._set_status("ready")
         # Reset starts a distinct durable session and delivers its own baseline.
         self.started = False

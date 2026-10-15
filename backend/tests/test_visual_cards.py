@@ -625,6 +625,7 @@ class SessionCardTests(unittest.IsolatedAsyncioTestCase):
                 registry=SessionRegistry(),
                 persistence=persistence,
                 vocabulary=None,
+                memory=None,
             )
             session._turns.ensure_tts = AsyncMock(return_value=Mock(sample_rate=24000))
             self.addAsyncCleanup(session.on_disconnect)

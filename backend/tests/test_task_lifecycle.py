@@ -62,7 +62,7 @@ class TaskLifecycleTests(unittest.IsolatedAsyncioTestCase):
 
         runtime = Mock(start=AsyncMock(), close=AsyncMock(side_effect=close_runtime))
         runtime.dependencies.return_value = voice_providers()
-        persistence = Mock(recent_messages=AsyncMock(side_effect=blocked_read))
+        persistence = Mock(performance_state=AsyncMock(side_effect=blocked_read))
         tracker = PerformanceTracker(
             tasks=registry.tasks,
             persistence=persistence,
@@ -122,6 +122,7 @@ class TaskLifecycleTests(unittest.IsolatedAsyncioTestCase):
             registry=SessionRegistry(),
             persistence=None,
             vocabulary=None,
+            memory=None,
         )
         session._capture_service.close = AsyncMock(side_effect=RuntimeError("capture cleanup failed"))
         session._turns.cancel = AsyncMock()

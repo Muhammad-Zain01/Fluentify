@@ -8,6 +8,7 @@ from fastapi.responses import Response
 
 from app import settings
 from app.api.dependencies import (
+    get_memory_repository,
     get_session_registry,
     get_session_repository,
     get_speech_service,
@@ -21,6 +22,7 @@ from app.controllers.voice_session import VoiceSession
 from app.lib import protocol
 from app.lib.logger import app_logger
 from app.lib.socket_writer import SocketWriter
+from app.repositories.memory import MemoryRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.vocabulary import VocabularyRepository
 from app.schemas.voice import (
@@ -43,6 +45,7 @@ SpeechDep = Annotated[SpeechService, Depends(get_speech_service)]
 ProvidersDep = Annotated[VoiceProviders, Depends(get_voice_providers)]
 RegistryDep = Annotated[SessionRegistry, Depends(get_session_registry)]
 VocabularyDep = Annotated[VocabularyRepository, Depends(get_vocabulary_repository)]
+MemoryDep = Annotated[MemoryRepository, Depends(get_memory_repository)]
 
 
 def _speech_error(error: SpeechError) -> HTTPException:
@@ -111,6 +114,7 @@ async def voice_socket(
     registry: RegistryDep,
     persistence: SessionDep,
     vocabulary: VocabularyDep,
+    memory: MemoryDep,
 ) -> None:
     origin = websocket.headers.get("origin")
     if origin is not None and not _origin_allowed(origin):
@@ -126,6 +130,7 @@ async def voice_socket(
         registry=registry,
         persistence=persistence,
         vocabulary=vocabulary,
+        memory=memory,
     )
     writer.on_failure = lambda reason: session.request_close()
     try:

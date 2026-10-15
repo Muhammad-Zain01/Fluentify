@@ -27,8 +27,8 @@ cleanup and records its resolution.
 
 The domain is the product knowledge that remains meaningful without FastAPI,
 PostgreSQL, OpenRouter or Kokoro: vocabulary entries, synonym rules, learner
-preferences, valid teaching cards, valid active practice time, and performance
-assessments.
+preferences, valid teaching cards, valid active practice time, performance
+assessments, personal memory keys and recurring mistake patterns.
 
 For a vocabulary item:
 
@@ -56,12 +56,14 @@ app/
     dependencies.py                 # typed application-resource accessors
     voice.py
     vocabulary.py
+    memory.py
     settings.py
     dashboard.py
   schemas/
     voice.py
     voice_commands.py
     vocabulary.py
+    memory.py
     settings.py
     dashboard.py
     pagination.py
@@ -72,10 +74,12 @@ app/
     sessions.py
     settings.py
     vocabulary.py
+    memory.py                       # personal memories and mistake groups
   services/
     settings.py
     performance_evaluator.py
     performance_tracker.py
+    memory_context.py               # cached learner memory for tutor replies
     vocabulary/
       service.py
       definer.py

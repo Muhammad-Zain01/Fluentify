@@ -40,6 +40,7 @@ class TimingProtocolTests(unittest.IsolatedAsyncioTestCase):
             registry=registry or SessionRegistry(),
             persistence=persistence,
             vocabulary=None,
+            memory=None,
         )
         session._turns = Mock(
             ensure_tts=AsyncMock(return_value=Mock(sample_rate=24000)),

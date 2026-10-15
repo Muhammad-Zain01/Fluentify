@@ -1,8 +1,9 @@
 """Export all models so importing this package registers Alembic metadata."""
 
 from app.models.learner_settings import LearnerSettings
+from app.models.memory import MistakePattern, PersonalMemory
 from app.models.message import Message
 from app.models.session import Session
 from app.models.vocabulary import VocabularyItem
 
-__all__ = ["Session", "Message", "VocabularyItem", "LearnerSettings"]
+__all__ = ["Session", "Message", "VocabularyItem", "LearnerSettings", "PersonalMemory", "MistakePattern"]

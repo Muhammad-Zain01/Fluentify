@@ -130,6 +130,7 @@ body {
 .overview-page.dashboard-page,
 .overview-page.sessions-page,
 .overview-page.vocabulary-page,
+.overview-page.personal-page,
 .overview-page.settings-page {
   width: 100%;
   max-width: none;
@@ -171,6 +172,16 @@ body {
   width: 100%;
   max-width: 640px;
   margin-inline: auto;
+}
+
+.memory-row-copy {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.memory-row-actions {
+  flex-shrink: 0;
 }
 
 .settings-row-copy {
@@ -650,9 +661,4 @@ body {
 
 .performance-metric > span {
   width: 100%;
-}
-
-.performance-modal-body {
-  scrollbar-width: thin;
-  scrollbar-color: var(--ant-color-fill) transparent;
 }

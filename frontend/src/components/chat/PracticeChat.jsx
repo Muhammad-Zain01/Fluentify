@@ -68,6 +68,8 @@ export default function PracticeChat({ sessionId }) {
   const tutorHoldsMic = chat.recording && !chat.muted && (chat.micHeld || ['speaking', 'resuming'].includes(chat.status))
   const micShownMuted = chat.recording && (chat.muted || tutorHoldsMic)
   const waveformActive = chat.voiceStarting || (chat.recording && !chat.muted && ['listening', 'confirming'].includes(chat.status))
+  // Visible key hint for the pending-speech buttons; touch screens have no keyboard to show it for.
+  const shortcutHint = key => !mobile && <Typography.Text keyboard aria-hidden style={{ color: 'inherit', fontSize: token.fontSizeSM }}>{key}</Typography.Text>
 
   // How long the learner has been speaking the current message; hidden between messages.
   useEffect(() => {
@@ -83,11 +85,12 @@ export default function PracticeChat({ sessionId }) {
   }, [chat.messages, chat.status])
 
   // S sends the heard speech now, P pauses or resumes the countdown, Escape cancels it.
+  // Focused buttons still get them: clicking the microphone leaves focus there for the whole session.
   useEffect(() => {
     if (!speechPending) return
     const shortcuts = event => {
       if (event.isComposing || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
-      if (event.target.closest?.('input, textarea, button, a, [contenteditable="true"]')) return
+      if (event.target.closest?.('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"]')) return
       const key = event.key.toLowerCase()
       if (key === 's') chat.sendPendingSpeechNow()
       else if (key === 'p') (chat.silencePaused ? chat.resumePendingSpeech : chat.pausePendingSpeech)()
@@ -227,17 +230,11 @@ export default function PracticeChat({ sessionId }) {
               : tutorHoldsMic ? 'Muted while Mira replies — back on when she finishes.' : statusLabels[chat.status] || statusLabels.ready}</Caption>
           </Flex>}
           {speechPending && <Flex gap={token.marginXS} role="group" aria-label="Your message">
-            <Tooltip title={`${chat.silencePaused ? 'Resume' : 'Pause'} (P)`}>
-              <Button size="small" icon={chat.silencePaused ? <CaretRightOutlined /> : <PauseOutlined />} aria-keyshortcuts="P" onClick={chat.silencePaused ? chat.resumePendingSpeech : chat.pausePendingSpeech}>
-                {chat.silencePaused ? 'Resume' : 'Pause'}
-              </Button>
-            </Tooltip>
-            <Tooltip title="Send now (S)">
-              <Button size="small" type="primary" icon={<SendOutlined />} aria-keyshortcuts="S" onClick={chat.sendPendingSpeechNow}>Send</Button>
-            </Tooltip>
-            <Tooltip title="Cancel (Esc)">
-              <Button size="small" type="text" aria-keyshortcuts="Escape" onClick={chat.cancelPendingSpeech}>Cancel</Button>
-            </Tooltip>
+            <Button size="small" icon={chat.silencePaused ? <CaretRightOutlined /> : <PauseOutlined />} aria-keyshortcuts="P" onClick={chat.silencePaused ? chat.resumePendingSpeech : chat.pausePendingSpeech}>
+              {chat.silencePaused ? 'Resume' : 'Pause'}{shortcutHint('P')}
+            </Button>
+            <Button size="small" type="primary" icon={<SendOutlined />} aria-keyshortcuts="S" onClick={chat.sendPendingSpeechNow}>Send{shortcutHint('S')}</Button>
+            <Button size="small" type="text" aria-keyshortcuts="Escape" onClick={chat.cancelPendingSpeech}>Cancel{shortcutHint('Esc')}</Button>
           </Flex>}
         </Flex>
       </Flex>

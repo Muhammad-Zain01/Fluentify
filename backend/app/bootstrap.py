@@ -22,6 +22,7 @@ from app.lib.llm.openrouter_usage import OpenRouterUsageClient
 from app.lib.logger import app_logger
 from app.lib.stt import providers as stt_adapters
 from app.lib.tts.kokoro_fastapi import KokoroFastApiTts, fetch_voice_ids
+from app.repositories.memory import MemoryRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.settings import SettingsRepository
 from app.repositories.vocabulary import VocabularyRepository
@@ -37,11 +38,11 @@ def has_live_stt() -> bool:
 
 
 def batch_stt_available() -> bool:
-    return (
-        bool(settings.DEEPGRAM_API_KEY)
-        if settings.STT_PROVIDER == "deepgram"
-        else stt_adapters.local_whisper_available()
-    )
+    if settings.STT_PROVIDER == "deepgram":
+        return bool(settings.DEEPGRAM_API_KEY)
+    if settings.STT_PROVIDER == "parakeet":
+        return stt_adapters.parakeet_mlx_available()
+    return stt_adapters.local_whisper_available()
 
 
 def create_live_stt(sample_rate: int) -> stt_service.LiveStt:
@@ -68,7 +69,7 @@ class VoiceProviderRuntime:
 
     def __init__(self) -> None:
         self._llm = OpenRouterLlm()
-        self._local_stt: stt_adapters.LocalWhisperStt | None = None
+        self._local_stt: stt_service.BatchStt | None = None
         self._tts_http: httpx.AsyncClient | None = None
 
     def dependencies(
@@ -86,7 +87,7 @@ class VoiceProviderRuntime:
         )
 
     def create_batch_stt(self) -> stt_service.BatchStt:
-        if settings.STT_PROVIDER == "local":
+        if settings.STT_PROVIDER in ("local", "parakeet"):
             if self._local_stt is None:
                 raise ProviderConfigError("The local transcriber has not started.")
             return self._local_stt
@@ -128,6 +129,8 @@ class VoiceProviderRuntime:
         try:
             if settings.STT_PROVIDER == "local":
                 self._local_stt = await asyncio.to_thread(stt_adapters.LocalWhisperStt)
+            elif settings.STT_PROVIDER == "parakeet":
+                self._local_stt = await asyncio.to_thread(stt_adapters.ParakeetMlxStt)
             self._tts_http = httpx.AsyncClient(
                 timeout=httpx.Timeout(90, connect=3),
                 limits=httpx.Limits(max_connections=16, max_keepalive_connections=8),
@@ -186,6 +189,7 @@ async def lifespan(app: FastAPI):
         app.state.session_registry = registry
         app.state.session_repository = SessionRepository(session_factory)
         app.state.vocabulary_repository = VocabularyRepository(session_factory)
+        app.state.memory_repository = MemoryRepository(session_factory)
         app.state.vocabulary_service = VocabularyService(app.state.vocabulary_repository)
         app.state.vocabulary_definer = VocabularyDefiner(runtime.create_llm())
         app.state.speech_service = SpeechService(app.state.voice_providers)

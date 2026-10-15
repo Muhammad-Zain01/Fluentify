@@ -94,6 +94,55 @@ phrase-sized requests in order and forwards PCM chunks while later LLM text is
 still being generated. Its model stays warm in the long-running Kokoro service,
 not in each websocket or phrase request.
 
+## Speech-to-text providers
+
+`STT_PROVIDER` in `backend/.env` selects how recordings are transcribed:
+
+| Value      | Engine                                    | Notes                                                            |
+| ---------- | ----------------------------------------- | ---------------------------------------------------------------- |
+| `local`    | faster-whisper (default, CPU int8)        | Runs anywhere; about 5–8 s per turn on an M-series Mac.          |
+| `parakeet` | Parakeet TDT 0.6B v2 on MLX (Apple GPU)   | Apple Silicon only; expected to be much faster.                  |
+| `deepgram` | Deepgram (paid API)                       | Needs `DEEPGRAM_API_KEY`; the only provider with live streaming. |
+
+### Parakeet on MLX (Apple Silicon)
+
+MLX runs only on Apple Silicon Macs. `requirements.txt` installs `parakeet-mlx`
+only there (an environment marker skips it on Linux and Intel Macs), so the
+default `local` provider keeps working everywhere.
+
+```sh
+# From backend/, using the existing virtual environment:
+.venv/bin/python -m pip install -r requirements.txt
+
+# One-time model download (about 2.5 GB into models/parakeet). The backend
+# never downloads models at runtime, and the download resumes if interrupted:
+.venv/bin/python scripts/download_parakeet.py
+```
+
+Then set `STT_PROVIDER=parakeet` in `backend/.env` and restart the backend.
+The script fetches `mlx-community/parakeet-tdt-0.6b-v2`; `PARAKEET_MODEL` can
+point at a different local model directory. The backend loads the model once at
+startup and transcribes one short silent clip so the first real turn is not
+slow. If `parakeet-mlx` or the weights are missing, startup fails with a message
+naming the fix, and the app reports batch transcription as unavailable.
+
+To switch back to Whisper, set `STT_PROVIDER=local` (or remove the line) and
+restart. Nothing else changes; Whisper settings (`WHISPER_*`) are ignored by
+Parakeet. Parakeet has no initial prompt or language option: it is an English
+model.
+
+Compare both on your own voice before committing to one. Put a few WAV clips in
+a folder (include some with deliberate grammar mistakes), then run:
+
+```sh
+.venv/bin/python scripts/benchmark_stt.py path/to/clips --repeat 3
+```
+
+The script warms both providers up, then prints each clip's latency and both
+transcripts side by side. Check whether mistakes such as "he go to school" are
+kept (what a grammar tutor needs) or silently corrected, and whether your accent
+is transcribed accurately.
+
 ## PostgreSQL and migrations
 
 Install the backend requirements and configure `DATABASE_URL` in the ignored
@@ -287,23 +336,58 @@ they do not change the application's saved preferences.
 ## Session performance
 
 Every `PERFORMANCE_EVERY_LEARNER_MESSAGES` (default 5) learner messages,
-`PerformanceTracker` starts a plain `asyncio` task that reads the last
-`PERFORMANCE_WINDOW` (default 10) persisted messages, scores the learner with
-`PerformanceEvaluator`, and saves the result to `sessions.performance` as
-`{"current": snapshot, "previous": snapshot | null}`. Score changes are derived
-by the client and never stored. The conversation never waits for evaluation;
-failures keep the previous snapshot and are logged as `performance.failed`.
+`PerformanceTracker` starts a plain `asyncio` task. It assesses the learner
+messages after the stored checkpoint (`evaluated_through`) in batches of that
+size, with their tutor replies, plus earlier messages as labelled context up to
+`PERFORMANCE_WINDOW` (default 10) messages per request. Batches run one at a
+time and never cancel each other; if more full batches are waiting (for example
+after a reconnect), they are assessed in turn, so no learner message is skipped
+or assessed twice. `PerformanceEvaluator` scores the batch and saves the result
+to `sessions.performance` as `{"current": snapshot, "previous": snapshot | null}`.
+Score changes are derived by the client and never stored. The conversation
+never waits for evaluation; failures keep the previous snapshot and checkpoint,
+are logged as `performance.failed`, and retry on the next learner message.
 
-- `session.ready` includes `performance` (omitted when none exists yet).
+- `session.ready` includes `performance` (omitted when none exists yet). A
+  session that resumes with a full batch waiting starts its evaluation at once.
 - After each saved evaluation the server sends
   `{"type": "performance.updated", "session_id", "performance": {"current", "previous"}}`.
 - When an evaluation fails it sends `{"type": "performance.failed", "session_id"}`
-  so the client can leave its scoring state; the next attempt runs after the
-  next `PERFORMANCE_EVERY_LEARNER_MESSAGES` learner messages.
+  so the client can leave its scoring state.
 - A snapshot contains `scores` (`grammar`, `vocabulary`, `fluency`: 0–100 or
   `null` when there is not enough evidence), `mistakes` (`category`, `said`,
   `better`, `why`; each quote is verified against the learner's own words),
   `summary`, `evaluated_through` (last message sequence number) and `created_at`.
+
+## Learner memory
+
+Long-term memory shared by all conversations, in two tables (migration
+`a1d4f6c8e2b7`). Neither table references messages or sessions, so deleting a
+conversation keeps what was learned.
+
+- `personal_memories`: one row per fact, goal, preference or event, keyed by
+  `memory_key` (`<area>.<slug>`, for example `work.profession`). The area
+  decides `kind` and `category` (`app/domain/memory.py`). The same evaluator
+  call that scores a batch returns memory candidates; each must be a valid key
+  and quote a new learner message, and is saved in the same transaction as the
+  snapshot. Repeating a fact refreshes `last_confirmed_at`; a changed value also
+  sets `updated_at`. A manual edit (`PATCH`) sets `manually_edited`, and
+  extraction then leaves that row unchanged.
+- `mistake_patterns`: one row per recurring mistake group (closed list in
+  `app/domain/mistakes.py`) with `occurrence_count`, first/last seen and the
+  latest 5 `recent_examples`. Only correction cards count: each card item names
+  a `pattern`, and when the tutor message is saved, every item that quotes the
+  learner's last message adds 1 to its group (once per group per message) in
+  the same transaction, inside a savepoint so a memory failure never loses the
+  message. The five-message evaluation does not add to these counts.
+- `MemoryContext` gives the tutor one system message with active memories
+  (past events excluded) and the 3 most frequent mistake groups seen in the last
+  30 days. It is loaded once per voice session and reloaded after an evaluation
+  saves or a new conversation starts, so replies normally add no database read.
+- `/api/memories`: `GET /personal` (filters `kind`, `category`, `status`),
+  `PATCH /personal/{id}` (`label`, `value`, `status`, `event_date`),
+  `DELETE /personal/{id}`, `GET /mistakes` (`category`, `sort=frequent|recent`)
+  and `DELETE /mistakes/{id}`. Lists use the shared page schema and `no-store`.
 
 ## Vocabulary and seed data
 
