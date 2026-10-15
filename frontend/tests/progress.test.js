@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { test } from 'node:test'
+import vm from 'node:vm'
+import {
+  CEFR_SCALE, changeLabel, historyPoints, insufficientReason, levelMilestones, levelRemaining, reportCoverage, reportPeriod, timeAgo,
+} from '../src/features/progress/presentation.js'
+
+const level = (code, value) => ({ code, value, name: CEFR_SCALE.find(step => step.code === code).name, progress: 0 })
+const report = (completed, levelValue) => ({ completed_at: completed, level: levelValue })
+
+test('report coverage describes the period, sessions and age', () => {
+  const now = new Date('2026-10-15T12:00:00Z')
+  const shown = { period_start: '2026-10-08T12:00:00Z', period_end: '2026-10-15T12:00:00Z', session_count: 1, completed_at: '2026-10-15T09:00:00Z' }
+  assert.match(reportPeriod(shown), /Oct 8 – Oct 15/)
+  assert.match(reportCoverage(shown, now), /· 1 session · updated 3 h ago$/)
+  assert.equal(reportCoverage(null), '')
+  assert.equal(timeAgo('2026-10-15T11:59:50Z', now), 'just now')
+  assert.equal(timeAgo('2026-10-15T11:40:00Z', now), '20 min ago')
+  assert.equal(timeAgo('2026-10-13T12:00:00Z', now), '2 days ago')
+  assert.equal(timeAgo('nope', now), '')
+})
+
+test('insufficient reports say what is still needed', () => {
+  assert.match(insufficientReason({ learner_messages: 12, learner_words: 290 }), /about 8 more messages and 10 more words needed/)
+  assert.match(insufficientReason({ learner_messages: 1, learner_words: 400 }), /about 19 more messages needed/)
+})
+
+test('history becomes chart points and level milestones', () => {
+  const reports = [
+    report('2026-10-15T00:00:00Z', level('C1', 5.05)),
+    report('2026-10-11T00:00:00Z', level('B2', 4.9)),
+    report('2026-10-07T00:00:00Z', null),
+    report('2026-10-04T00:00:00Z', level('B2', 4.4)),
+    report('2026-09-28T00:00:00Z', level('B1', 3.8)),
+  ]
+  assert.deepEqual(historyPoints(reports).map(point => [point.level, point.value]), [['B1', 3.8], ['B2', 4.4], ['B2', 4.9], ['C1', 5.05]])
+  assert.deepEqual(levelMilestones(reports).map(item => [item.code, item.date.slice(0, 10)]), [
+    ['C1', '2026-10-15'], ['B2', '2026-10-04'], ['B1', '2026-09-28'],
+  ])
+  assert.deepEqual(historyPoints([]), [])
+})
+
+test('skill changes read as signed labels', () => {
+  assert.equal(changeLabel(3), '+3')
+  assert.equal(changeLabel(-2), '−2')
+  assert.equal(changeLabel(0), '±0')
+  assert.equal(changeLabel(null), '')
+})
+
+async function loadModule(path, dependencies, context) {
+  const module = new vm.SourceTextModule(await readFile(new URL(path, import.meta.url), 'utf8'), { context })
+  await module.link(specifier => {
+    const key = Object.keys(dependencies).find(name => specifier.includes(name))
+    if (!key) throw new Error(`Unexpected import: ${specifier}`)
+    return dependencies[key]
+  })
+  await module.evaluate()
+  return module.namespace
+}
+
+test('the Personal loader keeps each section when another fails and forwards cancellation', async () => {
+  const context = vm.createContext({ URL })
+  const signals = []
+  const ok = value => async options => { signals.push(options.signal); return value }
+  const memory = new vm.SyntheticModule(['listPersonalMemories', 'listMistakeGroups'], function () {
+    this.setExport('listPersonalMemories', ok({ items: [], total: 0 }))
+    this.setExport('listMistakeGroups', async options => { signals.push(options.signal); throw new Error('Learning memory is unavailable.') })
+  }, { context })
+  const progress = new vm.SyntheticModule(['getProgressStatus', 'listProgressReports'], function () {
+    this.setExport('getProgressStatus', ok({ latest: null, running: null, failed: null }))
+    this.setExport('listProgressReports', async (limit, options) => { signals.push(options.signal); return [{ id: 1 }] })
+  }, { context })
+  const loaders = await loadModule('../src/features/personal/loaders.js', { 'memory/api': memory, 'progress/api': progress }, context)
+  const request = new Request('http://localhost/personal')
+  const data = await loaders.personalLoader({ request })
+  // Objects from the sandbox have its prototypes; compare their JSON.
+  assert.equal(JSON.stringify(data), JSON.stringify({
+    personal: { page: { items: [], total: 0 }, error: null },
+    mistakes: { page: null, error: 'Learning memory is unavailable.' },
+    progress: { status: { latest: null, running: null, failed: null }, error: null },
+    history: { reports: [{ id: 1 }], error: null },
+  }))
+  assert.equal(signals.length, 4)
+  assert.ok(signals.every(signal => signal === request.signal))
+  const reload = (current, next) => loaders.shouldRevalidatePersonal({
+    currentUrl: new URL(current, 'http://localhost'), nextUrl: new URL(next, 'http://localhost'), defaultShouldRevalidate: true,
+  })
+  assert.equal(reload('/personal', '/personal?tab=progress'), false)
+  assert.equal(reload('/personal', '/personal'), true, 'revalidate() after a report or edit still reloads')
+  assert.equal(reload('/dashboard', '/personal?tab=progress'), true)
+})
+
+test('remaining progress names the next level', () => {
+  const b1 = { code: 'B1', progress: 16, next_code: 'B2', next_name: 'Upper intermediate' }
+  assert.equal(levelRemaining(b1), '84% to B2')
+  assert.equal(levelRemaining(b1, { named: true }), '84% to B2 Upper intermediate')
+  assert.equal(levelRemaining({ code: 'C2', progress: 40, next_code: null, next_name: null }), 'Top level reached')
+  assert.equal(levelRemaining(null), '')
+})

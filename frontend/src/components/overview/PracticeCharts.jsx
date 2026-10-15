@@ -5,17 +5,8 @@ import { Area, AreaChart, CartesianGrid, Pie, PieChart, ResponsiveContainer, Too
 import { dashboardPreview, previewProgress } from '../../features/sessions/dashboardPreview'
 import { chartDimensions, chartPalette } from '../../theme/designSystem'
 import Caption from '../Caption'
+import PanelHeading from './PanelHeading'
 
-export function PanelHeading({ title, description, action }) {
-  const { token } = theme.useToken()
-  return <Flex justify="space-between" align="flex-start" gap="small" wrap className="dashboard-panel-heading">
-    <Flex vertical gap={token.marginXXS} className="dashboard-row-copy">
-      <Typography.Title level={4} className="page-title" style={{ fontSize: token.fontSizeLG }}>{title}</Typography.Title>
-      {description && <Caption>{description}</Caption>}
-    </Flex>
-    {action}
-  </Flex>
-}
 
 function ChartTooltip({ active, payload, label }) {
   const { token } = theme.useToken()

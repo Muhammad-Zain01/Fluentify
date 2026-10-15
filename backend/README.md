@@ -101,7 +101,7 @@ not in each websocket or phrase request.
 | Value      | Engine                                    | Notes                                                            |
 | ---------- | ----------------------------------------- | ---------------------------------------------------------------- |
 | `local`    | faster-whisper (default, CPU int8)        | Runs anywhere; about 5–8 s per turn on an M-series Mac.          |
-| `parakeet` | Parakeet TDT 0.6B v2 on MLX (Apple GPU)   | Apple Silicon only; expected to be much faster.                  |
+| `parakeet` | Parakeet TDT 0.6B v2 on MLX (Apple GPU)   | Apple Silicon only; about 0.1 s per short clip (see below).      |
 | `deepgram` | Deepgram (paid API)                       | Needs `DEEPGRAM_API_KEY`; the only provider with live streaming. |
 
 ### Parakeet on MLX (Apple Silicon)
@@ -131,7 +131,8 @@ restart. Nothing else changes; Whisper settings (`WHISPER_*`) are ignored by
 Parakeet. Parakeet has no initial prompt or language option: it is an English
 model.
 
-Compare both on your own voice before committing to one. Put a few WAV clips in
+On five short synthetic clips (3–7 s) on an M3 Pro, Whisper took about 5.1 s per
+clip and Parakeet about 0.11 s. Compare both on your own voice before committing to one. Put a few WAV clips in
 a folder (include some with deliberate grammar mistakes), then run:
 
 ```sh
@@ -388,6 +389,39 @@ conversation keeps what was learned.
   `PATCH /personal/{id}` (`label`, `value`, `status`, `event_date`),
   `DELETE /personal/{id}`, `GET /mistakes` (`category`, `sort=frequent|recent`)
   and `DELETE /mistakes/{id}`. Lists use the shared page schema and `no-store`.
+
+## Weekly progress report
+
+The Personal page's **Refresh report** button calls `POST /api/progress/reports`.
+`ProgressReportService` (`app/services/progress/`) then runs in the background:
+
+1. Collect messages from the last 7 days (by message time) and measure exact
+   metrics: words, fillers per 100 words, vocabulary variety, practice words
+   used, corrections and repeat mistakes. Fewer than 20 learner messages or 300
+   words gives an `insufficient` report without LLM calls.
+2. Split sessions into segments of about `PROGRESS_REPORT_SEGMENT_TOKENS`.
+3. Analyse each segment with one structured call (`prompts/progress_segment.md`,
+   `PROGRESS_REPORT_MODEL`, `PROGRESS_REPORT_CONCURRENCY` at a time, one retry).
+   Quotes the learner did not say and unknown mistake patterns are dropped.
+   Verified analyses are cached in `progress_segment_analyses` by segment,
+   prompt version and model, so later refreshes only analyse new messages.
+4. Aggregate in code (`app/domain/progress.py`): each skill score and the CEFR
+   decimal (1.00 = A1 … 6.99 = C2) are means weighted by learner words and
+   evidence. The shown level changes only when two reports at least 3 days
+   apart measure the new level.
+5. Write the summary, level note, strengths, focus areas and next steps with
+   one call (`prompts/progress_report.md`) from the numbers and findings, never
+   the raw transcript.
+6. Save to `progress_reports` (migration `b7e3c9d1f4a2`).
+
+A refresh with no new learner message since the latest report returns that
+report. One report runs at a time (`409` otherwise). If segments holding more
+than 30% of the learner's words fail, the report fails rather than mislead.
+Reports left running by a restart are marked failed at startup.
+
+Endpoints: `GET /api/progress/reports/latest` (`latest`, `running`, `failed`),
+`POST /api/progress/reports` (`202` started, `200` unchanged) and
+`GET /api/progress/reports?limit=` (completed history for the chart).
 
 ## Vocabulary and seed data
 

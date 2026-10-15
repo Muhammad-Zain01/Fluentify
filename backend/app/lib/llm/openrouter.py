@@ -94,14 +94,18 @@ class OpenRouterLlm:
         *,
         schema_name: str,
         timeout: float | None = None,
+        model: str | None = None,
+        max_tokens: int | None = None,
     ) -> dict[str, Any]:
+        options = {"max_tokens": max_tokens} if max_tokens is not None else {}
         try:
             client = self._get_client()
             response = await asyncio.wait_for(
                 client.chat.completions.create(
-                    model=settings.LLM_MODEL,
+                    model=model or settings.LLM_MODEL,
                     messages=[{"role": "system", "content": system_prompt}, *messages],
                     temperature=0,
+                    **options,
                     response_format={
                         "type": "json_schema",
                         "json_schema": {
@@ -119,6 +123,9 @@ class OpenRouterLlm:
         choices = getattr(response, "choices", None) or []
         message = getattr(choices[0], "message", None) if choices else None
         content = getattr(message, "content", None)
+        if choices and getattr(choices[0], "finish_reason", None) == "length":
+            # A cut-off answer may still parse; never treat it as complete.
+            raise LlmJsonError("The language model answer was cut off before it finished.")
         if getattr(message, "refusal", None) or not content:
             raise LlmJsonError("The language model returned no structured content.")
         try:

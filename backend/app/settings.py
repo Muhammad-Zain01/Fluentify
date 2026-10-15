@@ -63,6 +63,13 @@ PERFORMANCE_WINDOW = int(os.getenv("PERFORMANCE_WINDOW", "10"))
 PERFORMANCE_EVERY_LEARNER_MESSAGES = int(os.getenv("PERFORMANCE_EVERY_LEARNER_MESSAGES", "5"))
 PERFORMANCE_TIMEOUT_SECONDS = float(os.getenv("PERFORMANCE_TIMEOUT_SECONDS", "30"))
 VOCABULARY_TIMEOUT_SECONDS = float(os.getenv("VOCABULARY_TIMEOUT_SECONDS", "30"))
+
+# Weekly progress report: one call per conversation segment, then one call for the text.
+PROGRESS_REPORT_MODEL = os.getenv("PROGRESS_REPORT_MODEL", "openai/gpt-6-luna").strip()
+PROGRESS_REPORT_CONCURRENCY = _env_int("PROGRESS_REPORT_CONCURRENCY", 3)
+# Approximate tokens of transcript per segment call (estimated as characters / 4).
+PROGRESS_REPORT_SEGMENT_TOKENS = _env_int("PROGRESS_REPORT_SEGMENT_TOKENS", 6000)
+PROGRESS_REPORT_TIMEOUT_SECONDS = float(os.getenv("PROGRESS_REPORT_TIMEOUT_SECONDS", "60"))
 # Most recently changed active vocabulary items included in each tutor reply.
 VOCABULARY_TUTOR_LIMIT = _env_int("VOCABULARY_TUTOR_LIMIT", 12)
 
@@ -129,6 +136,14 @@ def config_problems() -> list[str]:
         problems.append("PERFORMANCE_EVERY_LEARNER_MESSAGES must be at least 1.")
     if PERFORMANCE_TIMEOUT_SECONDS <= 0:
         problems.append("PERFORMANCE_TIMEOUT_SECONDS must be greater than 0.")
+    if not PROGRESS_REPORT_MODEL:
+        problems.append("PROGRESS_REPORT_MODEL must name an OpenRouter model.")
+    if not 1 <= PROGRESS_REPORT_CONCURRENCY <= 10:
+        problems.append("PROGRESS_REPORT_CONCURRENCY must be between 1 and 10.")
+    if PROGRESS_REPORT_SEGMENT_TOKENS < 1000:
+        problems.append("PROGRESS_REPORT_SEGMENT_TOKENS must be at least 1000.")
+    if PROGRESS_REPORT_TIMEOUT_SECONDS <= 0:
+        problems.append("PROGRESS_REPORT_TIMEOUT_SECONDS must be greater than 0.")
     return problems
 
 

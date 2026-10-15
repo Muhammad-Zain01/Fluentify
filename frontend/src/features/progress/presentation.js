@@ -1,0 +1,94 @@
+// How weekly progress reports are described on the Personal page. The backend
+// decides every number (level, progress, scores); this only formats them.
+
+export const CEFR_SCALE = [
+  { code: 'A1', name: 'Beginner' },
+  { code: 'A2', name: 'Elementary' },
+  { code: 'B1', name: 'Intermediate' },
+  { code: 'B2', name: 'Upper intermediate' },
+  { code: 'C1', name: 'Advanced' },
+  { code: 'C2', name: 'Proficient' },
+]
+
+// Matches backend MIN_LEARNER_MESSAGES / MIN_LEARNER_WORDS in app/domain/progress.py.
+export const MIN_REPORT_MESSAGES = 20
+export const MIN_REPORT_WORDS = 300
+
+const dayFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
+
+function validDate(value) {
+  const date = value ? new Date(value) : null
+  return date && !Number.isNaN(date.getTime()) ? date : null
+}
+
+/** "Oct 8 – Oct 15", the 7 days a report covers. */
+export function reportPeriod(report) {
+  const start = validDate(report?.period_start)
+  const end = validDate(report?.period_end)
+  return start && end ? `${dayFormat.format(start)} – ${dayFormat.format(end)}` : ''
+}
+
+/** "just now", "5 min ago", "3 h ago", "2 days ago". */
+export function timeAgo(value, now = new Date()) {
+  const date = validDate(value)
+  if (!date) return ''
+  const minutes = Math.max(0, Math.round((now - date) / 60000))
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours} h ago`
+  const days = Math.round(hours / 24)
+  return `${days} ${days === 1 ? 'day' : 'days'} ago`
+}
+
+/** One line under the page title describing the shown report. */
+export function reportCoverage(report, now = new Date()) {
+  if (!report) return ''
+  const sessions = `${report.session_count} ${report.session_count === 1 ? 'session' : 'sessions'}`
+  return `${reportPeriod(report)} · ${sessions} · updated ${timeAgo(report.completed_at, now)}`
+}
+
+/** Why an insufficient report has no scores, with what is still needed. */
+export function insufficientReason(report) {
+  const messages = Math.max(0, MIN_REPORT_MESSAGES - (report?.learner_messages ?? 0))
+  const words = Math.max(0, MIN_REPORT_WORDS - (report?.learner_words ?? 0))
+  const needs = [messages && `${messages} more ${messages === 1 ? 'message' : 'messages'}`, words && `${words} more words`].filter(Boolean)
+  return `Not enough practice in the last 7 days for a reliable report${needs.length ? ` — about ${needs.join(' and ')} needed` : ''}.`
+}
+
+/** Chart points from completed reports (newest first from the API), oldest first. */
+export function historyPoints(reports) {
+  return [...reports]
+    .filter(report => report.level)
+    .reverse()
+    .map(report => ({
+      label: dayFormat.format(new Date(report.completed_at)),
+      value: report.level.value,
+      level: report.level.code,
+    }))
+}
+
+/** The first report at each new shown level, newest first. */
+export function levelMilestones(reports) {
+  const reached = []
+  for (const report of [...reports].reverse()) {
+    if (report.level && reached.at(-1)?.code !== report.level.code) {
+      reached.push({ code: report.level.code, name: report.level.name, date: report.completed_at })
+    }
+  }
+  return reached.reverse()
+}
+
+/** What is left in the current level: "84% to B2" (with `named`, "84% to B2 Upper intermediate"). */
+export function levelRemaining(level, { named = false } = {}) {
+  if (!level) return ''
+  if (!level.next_code) return 'Top level reached'
+  return `${100 - level.progress}% to ${level.next_code}${named ? ` ${level.next_name}` : ''}`
+}
+
+/** Signed change label for a skill: "+3", "−2", "±0", or "" without a previous report. */
+export function changeLabel(change) {
+  if (change == null) return ''
+  if (change === 0) return '±0'
+  return change > 0 ? `+${change}` : `−${Math.abs(change)}`
+}

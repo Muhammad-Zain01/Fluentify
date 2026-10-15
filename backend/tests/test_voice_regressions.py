@@ -282,6 +282,7 @@ class ProviderLifecycleTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("app.bootstrap.VoiceProviderRuntime", return_value=runtime),
             patch("app.bootstrap.SettingsService.load", new_callable=AsyncMock),
+            patch("app.bootstrap.ProgressReportService.recover", new_callable=AsyncMock),
             patch("app.bootstrap.app_logger.configure"),
         ):
             app = create_app()

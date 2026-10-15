@@ -5,7 +5,8 @@ import { Link, useLocation } from 'react-router'
 import { paths } from '../../app/paths'
 import { dashboardPreview } from '../../features/sessions/dashboardPreview'
 import { dashboardDimensions, semanticTone } from '../../theme/designSystem'
-import { DistributionChart, PanelHeading } from './PracticeCharts'
+import PanelHeading from './PanelHeading'
+import { DistributionChart } from './PracticeCharts'
 import Caption from '../Caption'
 
 const icons = { conversation: <CommentOutlined />, business: <ProjectOutlined />, travel: <TeamOutlined />, hobbies: <SettingOutlined /> }

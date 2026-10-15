@@ -62,6 +62,12 @@ class LlmClient(Protocol):
         *,
         schema_name: str,
         timeout: float | None = None,
+        model: str | None = None,
+        max_tokens: int | None = None,
     ) -> dict[str, Any]:
-        """Return one JSON object conforming to `schema`, or raise LlmJsonError."""
+        """Return one JSON object conforming to `schema`, or raise LlmJsonError.
+
+        `model` overrides the configured model; `max_tokens` bounds the answer, and
+        an answer cut off at that bound raises LlmJsonError instead of returning.
+        """
         ...

@@ -83,6 +83,7 @@ class TaskLifecycleTests(unittest.IsolatedAsyncioTestCase):
             patch("app.bootstrap.VoiceProviderRuntime", return_value=runtime),
             patch("app.bootstrap.SessionRegistry", return_value=registry),
             patch("app.bootstrap.SettingsService.load", new_callable=AsyncMock),
+            patch("app.bootstrap.ProgressReportService.recover", new_callable=AsyncMock),
             patch("app.bootstrap.app_logger.configure"),
             patch("app.bootstrap.engine", database),
             patch.object(registry.tasks, "close", side_effect=immediate_shutdown),

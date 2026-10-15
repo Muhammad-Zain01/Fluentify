@@ -21,11 +21,17 @@ from app.lib.llm.openrouter import OpenRouterLlm
 from app.lib.llm.openrouter_usage import OpenRouterUsageClient
 from app.lib.logger import app_logger
 from app.lib.stt import providers as stt_adapters
+from app.lib.tasks import TaskSupervisor
 from app.lib.tts.kokoro_fastapi import KokoroFastApiTts, fetch_voice_ids
 from app.repositories.memory import MemoryRepository
+from app.repositories.progress import ProgressRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.settings import SettingsRepository
 from app.repositories.vocabulary import VocabularyRepository
+from app.services.progress.analyser import SegmentAnalyser
+from app.services.progress.pipeline import PROMPT_VERSION as PROGRESS_PROMPT_VERSION
+from app.services.progress.pipeline import ProgressReportService
+from app.services.progress.writer import ReportWriter
 from app.services.settings import SettingsService
 from app.services.vocabulary.definer import VocabularyDefiner
 from app.services.vocabulary.service import VocabularyService
@@ -155,6 +161,30 @@ class VoiceProviderRuntime:
                 await client.aclose()
 
 
+def create_progress_service(
+    llm: llm_service.LlmClient, vocabulary: VocabularyRepository, tasks: TaskSupervisor
+) -> ProgressReportService:
+    store = ProgressRepository(session_factory)
+    model, timeout = settings.PROGRESS_REPORT_MODEL, settings.PROGRESS_REPORT_TIMEOUT_SECONDS
+    analyser = SegmentAnalyser(
+        llm,
+        store,
+        model=model,
+        prompt_version=PROGRESS_PROMPT_VERSION,
+        concurrency=settings.PROGRESS_REPORT_CONCURRENCY,
+        timeout=timeout,
+    )
+    return ProgressReportService(
+        store,
+        vocabulary,
+        analyser,
+        ReportWriter(llm, model=model, timeout=timeout),
+        tasks,
+        model=model,
+        segment_tokens=settings.PROGRESS_REPORT_SEGMENT_TOKENS,
+    )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app_logger.configure()
@@ -190,6 +220,16 @@ async def lifespan(app: FastAPI):
         app.state.session_repository = SessionRepository(session_factory)
         app.state.vocabulary_repository = VocabularyRepository(session_factory)
         app.state.memory_repository = MemoryRepository(session_factory)
+        # Report tasks stop before the providers and the database they use (LIFO).
+        progress_tasks = TaskSupervisor()
+        resources.push_async_callback(progress_tasks.close)
+        app.state.progress_service = create_progress_service(
+            runtime.create_llm(), app.state.vocabulary_repository, progress_tasks
+        )
+        try:
+            await app.state.progress_service.recover()
+        except Exception as error:
+            app_logger.error("progress.recover.failed", exception=error)
         app.state.vocabulary_service = VocabularyService(app.state.vocabulary_repository)
         app.state.vocabulary_definer = VocabularyDefiner(runtime.create_llm())
         app.state.speech_service = SpeechService(app.state.voice_providers)

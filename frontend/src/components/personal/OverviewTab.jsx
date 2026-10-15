@@ -1,9 +1,10 @@
-import { Button, Card, Col, Empty, Flex, Progress, Row, Tag, Typography, theme } from 'antd'
+import { CheckOutlined } from '@ant-design/icons'
+import { Button, Card, Col, Empty, Flex, Row, Tag, Typography, theme } from 'antd'
 import { categoryInfo, formatMemoryDate, isPast, timesLabel } from '../../features/memory/presentation'
 import { semanticTone } from '../../theme/designSystem'
 import Caption from '../Caption'
-import { PanelHeading } from '../overview/PracticeCharts'
-import PreviewTag from './PreviewTag'
+import PanelHeading from '../overview/PanelHeading'
+import MistakeExample from '../MistakeExample'
 
 const TOP_MISTAKES = 3
 
@@ -56,31 +57,55 @@ function GoalsAndPlans({ memories }) {
   </Card>
 }
 
-function SkillBreakdown({ subskills }) {
+function WeeklyReport({ report, placeholder }) {
   const { token } = theme.useToken()
-  const tones = { grammar: 'success', vocabulary: 'purple', fluency: 'primary' }
+  if (!report?.summary) {
+    return <Card><PanelHeading title="This week" description="Your weekly report from your conversations." />{placeholder}</Card>
+  }
   return <Card>
-    <PanelHeading title="Skill breakdown" description="Finer skills inside grammar, vocabulary and fluency." action={<PreviewTag />} />
-    <Row gutter={[token.marginLG, token.marginSM]} role="list">
-      {subskills.map(item => <Col xs={24} md={12} xl={8} key={item.name} role="listitem">
-        <Flex vertical gap={token.marginXXS}>
-          <Flex justify="space-between" gap="small">
-            <Typography.Text>{item.name}</Typography.Text>
-            <Typography.Text strong style={{ fontVariantNumeric: 'tabular-nums' }}>{item.score}</Typography.Text>
+    <PanelHeading title="This week" description={report.level_note || 'Your weekly report from your conversations.'} />
+    <Flex vertical gap={token.margin}>
+      <Typography.Paragraph style={{ margin: 0 }}>{report.summary}</Typography.Paragraph>
+      <Row gutter={[token.marginLG, token.margin]}>
+        <Col xs={24} lg={8}>
+          <Flex vertical gap={token.marginSM}>
+            <Typography.Text strong>What went well</Typography.Text>
+            {report.strengths.length ? report.strengths.map(item => <Flex vertical key={item.title} gap={token.marginXXS}>
+              <Typography.Text>{item.title}</Typography.Text>
+              {item.example && <Caption className="memory-row-copy">“{item.example}”</Caption>}
+            </Flex>) : <Caption>Nothing stood out this week.</Caption>}
           </Flex>
-          <Progress percent={item.score} showInfo={false} size={{ height: 6 }} strokeColor={semanticTone(token, tones[item.skill]).color}
-            railColor={token.colorFillSecondary} style={{ margin: 0 }} aria-label={`${item.name}: ${item.score} out of 100`} />
-        </Flex>
-      </Col>)}
-    </Row>
+        </Col>
+        <Col xs={24} lg={8}>
+          <Flex vertical gap={token.marginSM}>
+            <Typography.Text strong>Focus on</Typography.Text>
+            {report.focus_areas.length ? report.focus_areas.map(item => <Flex vertical key={item.title} gap={token.marginXXS}>
+              <Typography.Text>{item.title}</Typography.Text>
+              {item.example && <MistakeExample said={item.example} better={item.better} />}
+            </Flex>) : <Caption>No clear focus area this week.</Caption>}
+          </Flex>
+        </Col>
+        <Col xs={24} lg={8}>
+          <Flex vertical gap={token.marginSM}>
+            <Typography.Text strong>Next steps</Typography.Text>
+            {report.next_steps.length
+              ? <Flex vertical gap={token.marginXS} role="list">{report.next_steps.map(step => <Flex key={step} gap={token.marginXS} role="listitem">
+                <CheckOutlined style={{ color: token.colorPrimary, marginTop: 4, flexShrink: 0 }} aria-hidden="true" />
+                <Typography.Text>{step}</Typography.Text>
+              </Flex>)}</Flex>
+              : <Caption>Keep practising as usual.</Caption>}
+          </Flex>
+        </Col>
+      </Row>
+    </Flex>
   </Card>
 }
 
-export default function OverviewTab({ memories, groups, subskills, onShowMistakes }) {
+export default function OverviewTab({ report, reportPlaceholder, memories, groups, onShowMistakes }) {
   const { token } = theme.useToken()
   return <Row gutter={[token.margin, token.margin]}>
+    <Col span={24}><WeeklyReport report={report} placeholder={reportPlaceholder} /></Col>
     <Col xs={24} xl={12}><TopMistakes groups={groups} onShowAll={onShowMistakes} /></Col>
     <Col xs={24} xl={12}><GoalsAndPlans memories={memories} /></Col>
-    <Col span={24}><SkillBreakdown subskills={subskills} /></Col>
   </Row>
 }

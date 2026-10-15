@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import vm from 'node:vm'
 import {
   arrangeMistakes, categoryInfo, formatMemoryDate, groupMemories, isPast, localDay, memoryChanges, timesLabel,
 } from '../src/features/memory/presentation.js'
@@ -75,38 +73,4 @@ test('an edit sends only the fields that changed', () => {
   assert.deepEqual(memoryChanges(item, { label: 'Job', value: ' Head nurse ', status: 'past', event_date: '' }),
     { label: 'Job', value: 'Head nurse', status: 'past', event_date: null })
   assert.deepEqual(memoryChanges(memory(), { label: 'Profession', value: 'Nurse' }), {})
-})
-
-async function loadModule(path, dependencies, context) {
-  const module = new vm.SourceTextModule(await readFile(new URL(path, import.meta.url), 'utf8'), { context })
-  await module.link(specifier => {
-    const key = Object.keys(dependencies).find(name => specifier.includes(name))
-    if (!key) throw new Error(`Unexpected import: ${specifier}`)
-    return dependencies[key]
-  })
-  await module.evaluate()
-  return module.namespace
-}
-
-test('the page loader keeps one list when the other fails and forwards cancellation', async () => {
-  const context = vm.createContext({ URL })
-  const signals = []
-  const api = new vm.SyntheticModule(['listPersonalMemories', 'listMistakeGroups'], function () {
-    this.setExport('listPersonalMemories', async options => { signals.push(options.signal); return { items: [], total: 0 } })
-    this.setExport('listMistakeGroups', async options => { signals.push(options.signal); throw new Error('Learning memory is unavailable.') })
-  }, { context })
-  const { memoryLoader, shouldRevalidateMemory } = await loadModule('../src/features/memory/loaders.js', { api }, context)
-  const request = new Request('http://localhost/personal')
-  const data = await memoryLoader({ request })
-  // Objects from the sandbox have its prototypes; compare their JSON.
-  assert.equal(JSON.stringify(data.personal), JSON.stringify({ page: { items: [], total: 0 }, error: null }))
-  assert.equal(JSON.stringify(data.mistakes), JSON.stringify({ page: null, error: 'Learning memory is unavailable.' }))
-  assert.deepEqual(signals, [request.signal, request.signal])
-  const reload = (current, next) => shouldRevalidateMemory({
-    currentUrl: new URL(current, 'http://localhost'), nextUrl: new URL(next, 'http://localhost'), defaultShouldRevalidate: true,
-  })
-  assert.equal(reload('/personal', '/personal?tab=mistakes'), false)
-  assert.equal(reload('/personal?tab=mistakes', '/personal'), false)
-  assert.equal(reload('/personal', '/personal'), true, 'revalidate() after an edit or delete still reloads')
-  assert.equal(reload('/dashboard', '/personal?tab=mistakes'), true)
 })

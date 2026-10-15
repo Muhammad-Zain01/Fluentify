@@ -10,6 +10,7 @@ from app.lib.llm.openrouter_usage import OpenRouterUsageClient
 from app.repositories.memory import MemoryRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.vocabulary import VocabularyRepository
+from app.services.progress.pipeline import ProgressReportService
 from app.services.settings import SettingsService
 from app.services.vocabulary.definer import VocabularyDefiner
 from app.services.vocabulary.service import VocabularyService
@@ -57,6 +58,12 @@ def get_vocabulary_definer(connection: HTTPConnection) -> VocabularyDefiner:
     return cast(
         VocabularyDefiner,
         _require(connection, "vocabulary_definer", "Vocabulary definitions are unavailable."),
+    )
+
+
+def get_progress_service(connection: HTTPConnection) -> ProgressReportService:
+    return cast(
+        ProgressReportService, _require(connection, "progress_service", "Progress reports are unavailable.")
     )
 
 
