@@ -11,12 +11,18 @@ from collections.abc import AsyncIterator
 import httpx
 
 from app import settings
+from app.contracts.tts import (
+    TtsAudio,
+    TtsClearTimeout,
+    TtsClosed,
+    TtsConfigError,
+    TtsConnectionError,
+    TtsError,
+    TtsEvent,
+    TtsFlushed,
+)
 from app.lib.audio import Pcm16Assembler
 from app.lib.logger import AppLogger, app_logger
-from app.services.tts import (
-    StreamingTts, TtsAudio, TtsClosed, TtsConfigError, TtsConnectionError,
-    TtsClearTimeout, TtsError, TtsEvent, TtsFlushed,
-)
 
 
 async def fetch_voice_ids(client: httpx.AsyncClient, base_url: str) -> list[str]:
@@ -29,19 +35,29 @@ async def fetch_voice_ids(client: httpx.AsyncClient, base_url: str) -> list[str]
             available = payload.get("voices") if isinstance(payload, dict) else None
             if not isinstance(available, list):
                 raise ValueError("Invalid voice catalogue.")
-            ids = [item if isinstance(item, str) else item.get("id")
-                   for item in available if isinstance(item, (str, dict))]
+            ids = [
+                item if isinstance(item, str) else item.get("id")
+                for item in available
+                if isinstance(item, (str, dict))
+            ]
             return [voice for voice in ids if isinstance(voice, str)]
     except (httpx.HTTPError, ValueError, TimeoutError) as error:
         raise TtsConnectionError("The speech voice catalogue is unavailable.") from error
 
 
-class KokoroFastApiTts(StreamingTts):
+class KokoroFastApiTts:
     sample_rate = 24000
 
-    def __init__(self, *, base_url: str, model: str, voice: str, speed: float,
-                 client: httpx.AsyncClient | None = None,
-                 logger: AppLogger = app_logger) -> None:
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        model: str,
+        voice: str,
+        speed: float,
+        client: httpx.AsyncClient | None = None,
+        logger: AppLogger = app_logger,
+    ) -> None:
         self._base_url = base_url.rstrip("/")
         self._model, self._voice, self._speed = model, voice, speed
         self._client = client
@@ -61,7 +77,9 @@ class KokoroFastApiTts(StreamingTts):
 
     async def connect(self) -> None:
         if self._retired:
-            raise TtsConnectionError("This Kokoro speech session was retired after a cancellation timeout. Create a new session.")
+            raise TtsConnectionError(
+                "This Kokoro speech session was retired after a cancellation timeout. Create a new session."
+            )
         if self._client is None:
             self._client = httpx.AsyncClient(timeout=httpx.Timeout(90, connect=3))
         try:
@@ -82,8 +100,13 @@ class KokoroFastApiTts(StreamingTts):
             ) from error
         self._closed = False
         self._worker = asyncio.create_task(self._run())
-        self._logger.event("tts.connection.ready", provider="kokoro_fastapi", voice=self._voice,
-                           sample_rate=self.sample_rate, model_host="long_lived_local_service")
+        self._logger.event(
+            "tts.connection.ready",
+            provider="kokoro_fastapi",
+            voice=self._voice,
+            sample_rate=self.sample_rate,
+            model_host="long_lived_local_service",
+        )
 
     async def send_text(self, text: str) -> None:
         if self._closed:
@@ -100,8 +123,8 @@ class KokoroFastApiTts(StreamingTts):
             boundary = text.rfind(" ")
             if boundary < 0:
                 return None
-            text = text[:boundary + 1]
-        self._buffer = self._buffer[len(text):]
+            text = text[: boundary + 1]
+        self._buffer = self._buffer[len(text) :]
         flush_id = self._flush_id
         self._flush_id += 1
         await self._jobs.put((flush_id, text))
@@ -125,17 +148,30 @@ class KokoroFastApiTts(StreamingTts):
                 await self._events.put(TtsFlushed(flush_id))
         except asyncio.CancelledError:
             raise
+        except TtsConnectionError as error:
+            # These errors are constructed by this adapter with safe status/readiness details.
+            if not self._closed:
+                await self._events.put(TtsError(str(error)))
         except Exception as error:
             if not self._closed:
-                await self._events.put(TtsError(str(error) or "Kokoro could not synthesize speech."))
+                self._logger.error("tts.provider.failed", exception=error)
+                await self._events.put(
+                    TtsError("Kokoro could not synthesize speech. Check that the speech service is running.")
+                )
 
     async def _stream_phrase(self, segment_id: int, text: str) -> None:
         started = time.monotonic()
         first_pcm = True
         total_bytes = 0
         assembler = Pcm16Assembler()
-        payload = {"model": self._model, "input": text, "voice": self._voice,
-                   "response_format": "pcm", "stream": True, "speed": self._speed}
+        payload = {
+            "model": self._model,
+            "input": text,
+            "voice": self._voice,
+            "response_format": "pcm",
+            "stream": True,
+            "speed": self._speed,
+        }
         assert self._client is not None
         async with self._client.stream("POST", f"{self._base_url}/audio/speech", json=payload) as response:
             if response.status_code != 200:
@@ -150,17 +186,26 @@ class KokoroFastApiTts(StreamingTts):
                 if pcm:
                     if first_pcm:
                         first_pcm = False
-                        self._logger.event("tts.first_pcm", provider="kokoro_fastapi", segment_id=segment_id,
-                                           first_pcm_ms=round((time.monotonic() - started) * 1000, 2))
+                        self._logger.event(
+                            "tts.first_pcm",
+                            provider="kokoro_fastapi",
+                            segment_id=segment_id,
+                            first_pcm_ms=round((time.monotonic() - started) * 1000, 2),
+                        )
                     total_bytes += len(pcm)
                     await self._events.put(TtsAudio(pcm))
         if assembler.finish():
             raise TtsConnectionError("Kokoro returned an incomplete PCM sample.")
         if total_bytes == 0:
             raise TtsConnectionError("Kokoro returned no speech audio.")
-        self._logger.event("tts.segment.completed", provider="kokoro_fastapi", segment_id=segment_id,
-                           chars=len(text), audio_bytes=total_bytes,
-                           elapsed_ms=round((time.monotonic() - started) * 1000, 2))
+        self._logger.event(
+            "tts.segment.completed",
+            provider="kokoro_fastapi",
+            segment_id=segment_id,
+            chars=len(text),
+            audio_bytes=total_bytes,
+            elapsed_ms=round((time.monotonic() - started) * 1000, 2),
+        )
 
     async def clear(self, timeout: float | None = None) -> None:
         timeout = settings.VOICE_TTS_CLEAR_TIMEOUT_SECONDS if timeout is None else timeout
@@ -175,7 +220,9 @@ class KokoroFastApiTts(StreamingTts):
                 self._retired = True
                 self._worker = None
                 worker.add_done_callback(self._consume_worker_result)
-                raise TtsClearTimeout("Kokoro speech cancellation exceeded its deadline; reconnect the speech session.")
+                raise TtsClearTimeout(
+                    "Kokoro speech cancellation exceeded its deadline; reconnect the speech session."
+                )
             self._worker = None
             self._consume_worker_result(worker)
         self._buffer = ""

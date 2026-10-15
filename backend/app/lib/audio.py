@@ -9,8 +9,8 @@ from complete samples and never from concatenated WAV headers.
 from __future__ import annotations
 
 import io
-import wave
 import math
+import wave
 
 import numpy as np
 

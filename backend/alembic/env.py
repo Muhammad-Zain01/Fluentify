@@ -3,9 +3,9 @@
 import asyncio
 
 from alembic import context
-
-from app.lib.database import Base, database_url, engine
 from app import models  # noqa: F401 -- register mapped tables in Base.metadata
+from app.lib.database import database_url, engine
+from app.lib.orm import Base
 
 # Export future models in app/models/__init__.py to register their metadata here.
 target_metadata = Base.metadata

@@ -6,8 +6,8 @@ from unittest.mock import Mock
 import httpx
 from fastapi.testclient import TestClient
 
+from app.lib.llm.openrouter_usage import OpenRouterUsageClient, OpenRouterUsageError
 from app.main import create_app
-from app.services.openrouter_usage import OpenRouterUsageError, OpenRouterUsageService
 
 
 class DashboardCreditsTests(unittest.IsolatedAsyncioTestCase):
@@ -19,7 +19,7 @@ class DashboardCreditsTests(unittest.IsolatedAsyncioTestCase):
 
         client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         try:
-            credits = await OpenRouterUsageService(
+            credits = await OpenRouterUsageClient(
                 client, api_key="test-key", base_url="https://openrouter.ai/api/v1"
             ).get_credits()
         finally:
@@ -34,27 +34,31 @@ class DashboardCreditsTests(unittest.IsolatedAsyncioTestCase):
             {"invalid": True},
         ]:
             client = httpx.AsyncClient(
-                transport=httpx.MockTransport(lambda request, payload=payload: httpx.Response(200, json=payload))
+                transport=httpx.MockTransport(
+                    lambda request, payload=payload: httpx.Response(200, json=payload)
+                )
             )
             try:
                 with self.assertRaisesRegex(OpenRouterUsageError, "OpenRouter credits are unavailable"):
-                    await OpenRouterUsageService(client, api_key="test-key").get_credits()
+                    await OpenRouterUsageClient(client, api_key="test-key").get_credits()
             finally:
                 await client.aclose()
 
     async def test_provider_failure_is_safe(self):
         client = httpx.AsyncClient(
-            transport=httpx.MockTransport(lambda request: httpx.Response(503, text="private provider details"))
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(503, text="private provider details")
+            )
         )
         try:
             with self.assertRaisesRegex(OpenRouterUsageError, "OpenRouter credits are unavailable"):
-                await OpenRouterUsageService(client, api_key="test-key").get_credits()
+                await OpenRouterUsageClient(client, api_key="test-key").get_credits()
         finally:
             await client.aclose()
 
     async def test_missing_api_key_is_safe(self):
         with self.assertRaisesRegex(OpenRouterUsageError, "OpenRouter credits are unavailable"):
-            await OpenRouterUsageService(api_key="").get_credits()
+            await OpenRouterUsageClient(api_key="").get_credits()
 
 
 class DashboardCreditsApiTests(unittest.TestCase):
@@ -62,7 +66,7 @@ class DashboardCreditsApiTests(unittest.TestCase):
         app = create_app()
         service = Mock()
         service.get_credits = _async_result(74.57, 25.50)
-        app.state.openrouter_usage_service = service
+        app.state.usage_reader = service
         response = TestClient(app).get("/api/dashboard/openrouter-credits")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"creditsRemaining": 74.57, "creditsUsed": 25.5})
@@ -75,7 +79,7 @@ class DashboardCreditsApiTests(unittest.TestCase):
 
 def _async_result(remaining: float, used: float):
     async def result():
-        from app.services.openrouter_usage import OpenRouterCredits
+        from app.lib.llm.openrouter_usage import OpenRouterCredits
 
         return OpenRouterCredits(remaining, used)
 

@@ -3,17 +3,22 @@
 ``send_control`` and ``send_audio`` enqueue protocol payloads; ``_run`` is the
 only method that writes frames to the WebSocket.
 """
+
 from __future__ import annotations
+
 import asyncio
 import contextlib
 import logging
 import time
 from collections import deque
-from app.observability import log_event
-from app.domain.voice_events import VoiceTransportError
+from collections.abc import Awaitable, Callable
+
+from app.contracts.voice import VoiceTransportError
+from app.lib.logger import app_logger
 
 CONTROL_SEND_TIMEOUT_SECONDS = 5.0
 WRITER_SEND_TIMEOUT_SECONDS = 15.0
+
 
 class BackpressureError(VoiceTransportError):
     """The client is not consuming audio fast enough."""
@@ -22,8 +27,14 @@ class BackpressureError(VoiceTransportError):
 class SocketWriter:
     """One ordered queue: audio.end may never overtake its PCM frames."""
 
-    def __init__(self, websocket, *, control_queue_size=256, audio_queue_size=256,
-                 send_timeout=WRITER_SEND_TIMEOUT_SECONDS):
+    def __init__(
+        self,
+        websocket,
+        *,
+        control_queue_size=256,
+        audio_queue_size=256,
+        send_timeout=WRITER_SEND_TIMEOUT_SECONDS,
+    ):
         self._websocket = websocket
         self._queue = asyncio.Queue(maxsize=control_queue_size + audio_queue_size)
         self._cancelled_turns = set()
@@ -34,7 +45,7 @@ class SocketWriter:
         self._closing = False
         self.closed = False
         self.failure = None
-        self.on_failure = None
+        self.on_failure: Callable[[str], Awaitable[None]] | None = None
         self._task = asyncio.create_task(self._run())
 
     async def send_control(self, payload, *, droppable=False):
@@ -45,9 +56,7 @@ class SocketWriter:
         except asyncio.QueueFull:
             if droppable:
                 return
-            await asyncio.wait_for(
-                self._queue.put(("control", payload)), CONTROL_SEND_TIMEOUT_SECONDS
-            )
+            await asyncio.wait_for(self._queue.put(("control", payload)), CONTROL_SEND_TIMEOUT_SECONDS)
 
     async def send_audio(self, turn_id, frame):
         if self.closed or self._closing or turn_id in self._cancelled_turns:
@@ -72,7 +81,7 @@ class SocketWriter:
             try:
                 await asyncio.wait_for(self._queue.put(None), timeout)
                 await asyncio.wait_for(asyncio.shield(self._task), timeout)
-            except (asyncio.TimeoutError, asyncio.CancelledError):
+            except (TimeoutError, asyncio.CancelledError):
                 self._task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await self._task
@@ -97,12 +106,20 @@ class SocketWriter:
                                     expired = self._audio_delivered_order.popleft()
                                     self._audio_delivered.discard(expired)
                                 queued_at = self._audio_enqueued_at.pop(turn_id, time.monotonic())
-                                log_event("audio.first_delivery", turn_id=turn_id,
-                                          writer_queue_ms=round((time.monotonic() - queued_at) * 1000, 2))
+                                app_logger.event(
+                                    "audio.first_delivery",
+                                    turn_id=turn_id,
+                                    writer_queue_ms=round((time.monotonic() - queued_at) * 1000, 2),
+                                )
                     else:
                         turn_id = value.get("turn_id")
-                        if (turn_id in self._cancelled_turns and value.get("type") in
-                            ("assistant.text.delta", "assistant.text.done", "audio.start", "audio.end", "turn.completed")):
+                        if turn_id in self._cancelled_turns and value.get("type") in (
+                            "assistant.text.delta",
+                            "assistant.text.done",
+                            "audio.start",
+                            "audio.end",
+                            "turn.completed",
+                        ):
                             continue
                         await asyncio.wait_for(self._websocket.send_json(value), self._send_timeout)
                 finally:
@@ -111,8 +128,8 @@ class SocketWriter:
             raise
         except Exception as error:
             self.failure = str(error) or error.__class__.__name__
-            log_event("socket.writer.failed", error=self.failure, level=logging.WARNING)
+            app_logger.event("socket.writer.failed", error=self.failure, level=logging.WARNING)
             if self.on_failure is not None:
-                self.on_failure(self.failure)
+                await self.on_failure(self.failure)
         finally:
             self.closed = True

@@ -1,25 +1,31 @@
 """Regression coverage for the session routes used by the frontend."""
 
 import unittest
-from datetime import datetime, timezone
-from uuid import uuid4
+from datetime import UTC, datetime
 from unittest.mock import Mock
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
+from app.contracts.persistence import PersistenceError
 from app.main import create_app
-from app.services.session_persistence import PersistenceError, SessionPersistence
+from app.repositories.sessions import SessionRepository
 
 
 class SessionsApiTests(unittest.TestCase):
     def make_client(self):
         app = create_app()
-        persistence = Mock(spec=SessionPersistence)
-        app.state.session_persistence = persistence
+        persistence = Mock(spec=SessionRepository)
+        app.state.session_repository = persistence
         record = {
-            "id": uuid4(), "title": None, "status": "active",
-            "created_at": datetime.now(timezone.utc), "started_at": datetime.now(timezone.utc),
-            "ended_at": None, "duration_seconds": 0, "message_count": 0,
+            "id": uuid4(),
+            "title": None,
+            "status": "active",
+            "created_at": datetime.now(UTC),
+            "started_at": datetime.now(UTC),
+            "ended_at": None,
+            "duration_seconds": 0,
+            "message_count": 0,
         }
         persistence.create_session.return_value = record
         persistence.list_sessions.return_value = [record]

@@ -1,7 +1,7 @@
 """Score the learner's recent English with the evaluator prompt.
 
 Owns the evaluator request and output validation only. Scheduling, sockets and
-storage belong to PerformanceTracker and SessionPersistence.
+storage belong to PerformanceTracker and SessionRepository.
 """
 
 from __future__ import annotations
@@ -12,11 +12,16 @@ from datetime import UTC, datetime
 
 from pydantic import ValidationError
 
+from app import settings
+from app.contracts.llm import LlmClient
 from app.domain.performance import (
-    EvaluatorOutput, Mistake, PerformanceSnapshot, WindowMessage, evaluator_json_schema,
+    EvaluatorOutput,
+    Mistake,
+    PerformanceSnapshot,
+    WindowMessage,
+    evaluator_json_schema,
 )
-from app.services.llm import LlmClient
-from app.services.prompt import PromptRepository
+from app.lib.prompts import PromptLoader
 
 SCHEMA_NAME = "session_performance"
 _SPEAKERS = {"user": "learner", "assistant": "tutor"}
@@ -27,12 +32,20 @@ class EvaluationError(RuntimeError):
 
 
 class PerformanceEvaluator:
-    def __init__(self, llm: LlmClient, *, prompt: PromptRepository | None = None) -> None:
+    def __init__(
+        self,
+        llm: LlmClient,
+        *,
+        prompt: PromptLoader | None = None,
+        timeout: float = settings.PERFORMANCE_TIMEOUT_SECONDS,
+    ) -> None:
+        self._timeout = timeout
         self._llm = llm
-        self._prompt = prompt or PromptRepository("evaluator")
+        self._prompt = prompt or PromptLoader("evaluator")
 
-    async def evaluate(self, window: list[WindowMessage],
-                       previous: PerformanceSnapshot | None) -> PerformanceSnapshot:
+    async def evaluate(
+        self, window: list[WindowMessage], previous: PerformanceSnapshot | None
+    ) -> PerformanceSnapshot:
         learner_lines = [message.content for message in window if message.role == "user"]
         if not learner_lines:
             raise EvaluationError("The evaluation window has no learner messages.")
@@ -41,11 +54,14 @@ class PerformanceEvaluator:
             [{"role": "user", "content": build_request(window, previous)}],
             evaluator_json_schema(),
             schema_name=SCHEMA_NAME,
+            timeout=self._timeout,
         )
         try:
             output = EvaluatorOutput.model_validate(raw)
         except ValidationError as error:
-            raise EvaluationError(f"The evaluator output did not match the schema: {error.error_count()} errors") from error
+            raise EvaluationError(
+                f"The evaluator output did not match the schema: {error.error_count()} errors"
+            ) from error
         return PerformanceSnapshot(
             mistakes=verified_mistakes(output.mistakes, learner_lines),
             scores=output.scores,
@@ -60,7 +76,8 @@ def build_request(window: list[WindowMessage], previous: PerformanceSnapshot | N
         previous_text = "none"
     else:
         previous_text = json.dumps(
-            {"scores": previous.scores.model_dump(), "summary": previous.summary}, ensure_ascii=False)
+            {"scores": previous.scores.model_dump(), "summary": previous.summary}, ensure_ascii=False
+        )
     conversation = "\n".join(
         f"{_SPEAKERS.get(message.role, message.role)}: {' '.join(message.content.split())}"
         for message in window
@@ -71,8 +88,11 @@ def build_request(window: list[WindowMessage], previous: PerformanceSnapshot | N
 def verified_mistakes(mistakes: list[Mistake], learner_lines: list[str]) -> list[Mistake]:
     """Keep only mistakes whose quote actually appears in a learner message."""
     sources = [_normalise(line) for line in learner_lines]
-    return [mistake for mistake in mistakes
-            if (quote := _normalise(mistake.said)) and any(quote in source for source in sources)]
+    return [
+        mistake
+        for mistake in mistakes
+        if (quote := _normalise(mistake.said)) and any(quote in source for source in sources)
+    ]
 
 
 def _normalise(text: str) -> str:

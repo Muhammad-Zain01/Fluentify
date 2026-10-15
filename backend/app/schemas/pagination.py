@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 from math import ceil
-from typing import Generic, Literal, TypeVar
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
-
-T = TypeVar("T")
 
 MAX_PAGE_SIZE = 100
 
@@ -27,7 +25,7 @@ class PageQuery(BaseModel):
         return (self.page - 1) * self.page_size
 
 
-class Page(BaseModel, Generic[T]):
+class Page[T](BaseModel):
     """One page of results plus what a table needs to render its pagination."""
 
     items: list[T]
@@ -38,5 +36,10 @@ class Page(BaseModel, Generic[T]):
 
     @classmethod
     def build(cls, items: list[T], total: int, query: PageQuery) -> Page[T]:
-        return cls(items=items, total=total, page=query.page, page_size=query.page_size,
-                   total_pages=ceil(total / query.page_size))
+        return cls(
+            items=items,
+            total=total,
+            page=query.page,
+            page_size=query.page_size,
+            total_pages=ceil(total / query.page_size),
+        )

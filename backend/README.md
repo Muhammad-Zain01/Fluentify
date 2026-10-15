@@ -1,5 +1,10 @@
 # Backend setup
 
+Backend responsibility definitions and folder boundaries are documented
+in [ARCHITECTURE.md](ARCHITECTURE.md). See [BACKEND_REVIEW.md](BACKEND_REVIEW.md)
+for the original architecture review and implementation resolution, and [AGENTS.md](AGENTS.md)
+for contributor rules.
+
 The backend uses OpenRouter for streamed LLM replies and a separate local
 Kokoro-FastAPI service for speech. The backend does not download Kokoro weights
 or fall back to a paid TTS provider. Existing files in `models/kokoro/` belong
@@ -86,7 +91,8 @@ Install the backend requirements and configure `DATABASE_URL` in the ignored
 `backend/.env` file using the format documented in `.env.example`. The local
 database is `english_learning_app`. Never put the real URL in `alembic.ini`.
 
-`app.lib.database` owns one async SQLAlchemy engine and session factory.
+`app.lib.database` owns one async SQLAlchemy engine and session factory;
+`app.lib.orm` owns model metadata independently of connection configuration.
 HTTP endpoints can use `Depends(get_db)` for a session that closes after the
 request; commit changes explicitly. WebSocket handlers should instead open a
 `session_factory()` context for each database operation. The FastAPI lifespan
@@ -113,8 +119,8 @@ creates `sessions` and `messages`; schema changes use migrations rather than
 Session and message models live in `app/models/session.py` and
 `app/models/message.py`. Export future models in `app/models/__init__.py` so
 Alembic discovers their metadata; existing imports from `app.models` remain
-available. Each successful WebSocket
-handshake creates an active session. Typed and transcribed user messages and
+available. `POST /api/voice/sessions` creates a durable conversation before the
+voice socket opens; `session.start` ensures or recovers its active database record. Typed and transcribed user messages and
 tutor replies are committed before they enter the bounded LLM history; the
 database retains all messages even when older LLM context is trimmed. Interrupted
 replies save their partial text while the LLM history keeps its existing marker.
@@ -123,9 +129,9 @@ sequence numbers unique under concurrent writers. Database failures are reported
 without exposing SQL, message content, or credentials.
 
 The existing one-time, in-memory reconnect token retains the database session ID
-without duplicating prior messages. Reconnects still require a valid resume
-snapshot; this change does not add retrieval endpoints or restart-proof resume
-tokens. Explicit reset/stop marks the previous session completed and preserves
+without duplicating prior messages. Resume tokens require a valid in-memory snapshot and are not restart-proof.
+A client can also supply a durable database session ID to recover bounded
+history from PostgreSQL; `GET /api/voice/sessions` lists saved conversations. Explicit reset/stop marks the previous session completed and preserves
 its stored messages. Transport disconnects leave it active for reconnects.
 `started_at` defaults to the creation timestamp. Explicit completion sets
 `ended_at`; `duration_seconds` stores cumulative active practice time (see below).
@@ -152,7 +158,7 @@ Downgrade removes the settings table and its saved preferences.
 
 The HTTP controller in `app/api/settings.py` uses schemas in
 `app/schemas/settings.py`, the application-owned `SettingsService`, and the
-short-transaction `SettingsStore`. SQLAlchemy metadata is exported through
+short-transaction `SettingsRepository`. SQLAlchemy metadata is exported through
 `app/models/__init__.py`. Environment/provider configuration remains in
 `app/settings.py`; learner preferences live separately.
 
@@ -247,7 +253,7 @@ they do not change the application's saved preferences.
 - Cards are prompted only when the client sends
   `capabilities: {"ui_cards": true}` in `session.start`; `session.ready`
   echoes `capabilities.ui_cards`.
-- `VisualBlockParser` (`app/services/visual_blocks.py`) runs inside
+- `VisualBlockParser` (`app/services/voice/visual_blocks.py`) runs inside
   `ReplyStreamService` before the segmenter, so block contents never reach chat
   text or TTS, whatever the chunking. Invalid, oversized or unfinished blocks
   are dropped and logged as `reply.card.dropped` (reason only, no content); a
@@ -321,8 +327,8 @@ were chosen:
 ## Latency logging
 
 Voice events use the shared `AppLogger` through `app.lib.logger`; the
-`observability.log_event` function remains a compatibility helper backed by that
-same instance. Structured events include STT duration, LLM first-text and
+`app_logger.event()` and opt-in `app_logger.content()` methods provide the
+canonical logging API. Structured events include STT duration, LLM first-text and
 generation timing, Kokoro first PCM and segment duration, and total turn timing.
 `audio_bytes` and the writer enqueue boundary are logged without logging audio
 content or provider response bodies.
@@ -333,16 +339,19 @@ not duplicate output. Speech cancellation is bounded by
 `VOICE_TTS_CLEAR_TIMEOUT_SECONDS`; an adapter that exceeds the deadline is
 retired before another turn can use it.
 
-`VoiceProviderRuntime` owns the shared LLM and HTTP clients for one application
-lifespan and injects bound factories into sessions. Startup failures and shutdown
+`VoiceProviderRuntime` (`app/bootstrap.py`) owns the warmed local transcription model and shared LLM/HTTP clients for one
+application lifespan and injects bound factories into sessions. Startup failures and shutdown
 close those clients; separate application instances do not share module-global
 provider clients. Explicit `LLM_MODEL` settings remain in effect; the fallback
 default remains `google/gemini-2.5-flash-lite`.
 
-Run backend tests from this directory with:
+Install test/lint tools with `.venv/bin/python -m pip install -r requirements-dev.txt`.
+Run backend checks from this directory with:
 
 ```sh
-.venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python -m pytest
+.venv/bin/python -m ruff check .
+.venv/bin/python -m ruff format --check .
 ```
 
 ## Active practice time (protocol v1)

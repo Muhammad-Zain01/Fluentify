@@ -25,9 +25,7 @@ def _env_int(name: str, default: int) -> int:
 
 FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
 FRONTEND_ORIGINS = [
-    origin.strip()
-    for origin in os.getenv("FRONTEND_ORIGINS", FRONTEND_ORIGIN).split(",")
-    if origin.strip()
+    origin.strip() for origin in os.getenv("FRONTEND_ORIGINS", FRONTEND_ORIGIN).split(",") if origin.strip()
 ]
 
 MODELS_DIR = Path(__file__).resolve().parents[2] / "models"
@@ -45,8 +43,6 @@ WHISPER_INITIAL_PROMPT = os.getenv(
 KOKORO_VOICE = os.getenv("KOKORO_VOICE", "af_heart")
 KOKORO_SPEED = float(os.getenv("KOKORO_SPEED", "1.0"))
 # Range a learner may choose for the tutor's speaking speed.
-SPEECH_SPEED_MIN = 0.5
-SPEECH_SPEED_MAX = 1.5
 KOKORO_MODEL = os.getenv("KOKORO_MODEL", "kokoro")
 KOKORO_BASE_URL = os.getenv("KOKORO_BASE_URL", "http://127.0.0.1:8880/v1").rstrip("/")
 
@@ -61,6 +57,7 @@ LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
 PERFORMANCE_WINDOW = int(os.getenv("PERFORMANCE_WINDOW", "10"))
 PERFORMANCE_EVERY_LEARNER_MESSAGES = int(os.getenv("PERFORMANCE_EVERY_LEARNER_MESSAGES", "5"))
 PERFORMANCE_TIMEOUT_SECONDS = float(os.getenv("PERFORMANCE_TIMEOUT_SECONDS", "30"))
+VOCABULARY_TIMEOUT_SECONDS = float(os.getenv("VOCABULARY_TIMEOUT_SECONDS", "30"))
 # Most recently changed active vocabulary items included in each tutor reply.
 VOCABULARY_TUTOR_LIMIT = _env_int("VOCABULARY_TUTOR_LIMIT", 12)
 

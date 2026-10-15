@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any
+
+from app import settings
 
 LOG_DIR = Path(__file__).resolve().parents[2] / "logs"
 LOG_FILE = LOG_DIR / "voice.log"
@@ -41,9 +43,14 @@ class AppLogger:
     def event(self, event: str, *, level: int = logging.INFO, **fields: Any) -> None:
         self._logger.log(level, json.dumps(self._payload(event, fields), default=str))
 
+    def content(self, event: str, **fields: Any) -> None:
+        """Log transcript content only when explicitly enabled."""
+        if settings.VOICE_LOG_CONTENT:
+            self.event(event, **fields)
+
     def _payload(self, event: str, fields: dict[str, Any]) -> dict[str, Any]:
         payload: dict[str, Any] = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "event": event,
             "logger": self._logger.name,
         }

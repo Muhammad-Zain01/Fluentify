@@ -23,7 +23,7 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
 
-from app.services.seed_data import SeedError, load_vocabulary_seed  # noqa: E402
+from app.lib.seed_files import SeedError, load_vocabulary_seed  # noqa: E402
 
 
 async def seed_vocabulary(dry_run: bool) -> None:
@@ -36,10 +36,10 @@ async def seed_vocabulary(dry_run: bool) -> None:
         return
     # Imported here so --dry-run works without a database configuration.
     from app.lib.database import engine, session_factory
-    from app.services.vocabulary import VocabularyError, VocabularyStore
+    from app.repositories.vocabulary import VocabularyError, VocabularyRepository
 
     try:
-        added = await VocabularyStore(session_factory).import_missing(entries)
+        added = await VocabularyRepository(session_factory).import_missing(entries)
     except VocabularyError as error:
         raise SeedError(f"vocabulary: {error} Is PostgreSQL running and migrated?") from None
     finally:
@@ -60,8 +60,9 @@ async def main(names: list[str], dry_run: bool) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Load starter data from backend/seeds/.")
-    parser.add_argument("seeds", nargs="*", metavar="seed",
-                        help=f"seeds to load: {', '.join(SEEDERS)} (default: all)")
+    parser.add_argument(
+        "seeds", nargs="*", metavar="seed", help=f"seeds to load: {', '.join(SEEDERS)} (default: all)"
+    )
     parser.add_argument("--dry-run", action="store_true", help="validate the files without writing")
     args = parser.parse_args()
     if unknown := [name for name in args.seeds if name not in SEEDERS]:

@@ -97,9 +97,7 @@ def decode_audio_frame(data: bytes) -> AudioFrame:
         raise ProtocolError(f"unknown binary frame kind {kind!r}")
     payload = data[HEADER_SIZE:]
     if len(payload) != length:
-        raise ProtocolError(
-            f"declared payload length {length} does not match frame size {len(payload)}"
-        )
+        raise ProtocolError(f"declared payload length {length} does not match frame size {len(payload)}")
     if kind == KIND_CAPTURE_AUDIO and len(payload) % 2:
         raise ProtocolError("capture PCM payload must contain complete 16-bit samples")
     if sequence > _MAX_SEQUENCE:

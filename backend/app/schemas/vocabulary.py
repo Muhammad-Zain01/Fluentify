@@ -9,7 +9,16 @@ from uuid import UUID
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.domain.vocabulary import (
-    Category, CefrLevel, Definition, Example, ItemType, PartOfSpeech, Synonym, Term, VocabularyEntry,
+    Category,
+    CefrLevel,
+    Definition,
+    Example,
+    ItemType,
+    PartOfSpeech,
+    Synonym,
+    Term,
+    VocabularyCreateData,
+    VocabularyDraft,
     synonym_problem,
 )
 from app.schemas.pagination import PageQuery, SortOrder
@@ -19,7 +28,7 @@ VocabularySortField = Literal["created_at", "updated_at", "term", "cefr_level", 
 BULK_LIMIT = 100
 
 
-class VocabularyCreate(VocabularyEntry):
+class VocabularyCreate(VocabularyCreateData):
     model_config = ConfigDict(extra="ignore")
 
     is_active: bool = False
@@ -72,7 +81,8 @@ class VocabularyListQuery(PageQuery):
     category: Category | None = None
     cefr_level: CefrLevel | None = None
     search: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = Field(
-        None, description="Matches the term, definition or a synonym.",
+        None,
+        description="Matches the term, definition or a synonym.",
     )
     sort_by: VocabularySortField = "created_at"
     order: SortOrder = "desc"
@@ -121,3 +131,7 @@ class VocabularyStats(BaseModel):
     added_this_week: int = Field(ge=0, description="Items added in the last 7 days.")
     by_category: list[CategoryCount] = Field(description="Largest first; null means uncategorised.")
     by_level: list[LevelCount] = Field(description="A1 to C2, then items without a level.")
+
+
+class VocabularyDraftResponse(VocabularyDraft):
+    """Public representation of a generated vocabulary suggestion."""

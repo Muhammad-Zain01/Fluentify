@@ -1,0 +1,67 @@
+"""Provider-independent LLM streaming contracts and tool-call models."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+
+@dataclass(frozen=True)
+class TextDelta:
+    text: str
+
+
+@dataclass(frozen=True)
+class ToolCallDelta:
+    index: int
+    id: str | None = None
+    name: str | None = None
+    arguments: str | None = None
+
+
+@dataclass(frozen=True)
+class Completed:
+    finish_reason: str | None
+    usage: dict[str, Any] | None
+
+
+@dataclass(frozen=True)
+class StreamError:
+    message: str
+    stage: str
+
+
+LlmEvent = TextDelta | ToolCallDelta | Completed | StreamError
+
+
+class ToolArgumentsError(ValueError):
+    pass
+
+
+class LlmJsonError(RuntimeError):
+    """A structured completion failed: transport, timeout, refusal, or unparsable JSON."""
+
+
+class ToolCall(Protocol):
+    name: str | None
+
+    def arguments(self, max_chars: int = 100_000) -> dict[str, Any]: ...
+
+
+class LlmClient(Protocol):
+    """Interface: streamed tutor replies and one-shot structured completions."""
+
+    def stream_chat(self, messages: list[dict[str, str]]) -> AsyncIterator[LlmEvent]: ...
+
+    async def complete_json(
+        self,
+        system_prompt: str,
+        messages: list[dict[str, str]],
+        schema: dict[str, Any],
+        *,
+        schema_name: str,
+        timeout: float | None = None,
+    ) -> dict[str, Any]:
+        """Return one JSON object conforming to `schema`, or raise LlmJsonError."""
+        ...

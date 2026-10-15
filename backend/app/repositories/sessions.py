@@ -1,0 +1,271 @@
+"""Short transactions for the existing voice conversation lifecycle."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import cast
+from uuid import UUID, uuid4
+
+from asyncpg import PostgresError
+from pydantic import ValidationError
+from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.contracts.conversation import HistoryMessage, SessionRecord
+from app.contracts.persistence import DurationError, PersistenceError
+from app.domain.learning_ui import validate_parts
+from app.domain.performance import PerformanceSnapshot, SessionPerformance, WindowMessage
+from app.domain.sessions import InvalidDuration, validate_duration
+from app.lib.logger import app_logger
+from app.models import Message, Session
+
+
+def _validated_duration(value: object) -> int:
+    try:
+        return validate_duration(value)
+    except InvalidDuration as error:
+        raise DurationError(str(error)) from error
+
+
+class SessionRepository:
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._session_factory = session_factory
+
+    @asynccontextmanager
+    async def _transaction(self, session_id: UUID, operation: str) -> AsyncIterator[AsyncSession]:
+        try:
+            async with self._session_factory.begin() as session:
+                yield session
+        except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
+            app_logger.error(
+                "database.persistence.failed",
+                exception=error,
+                session_id=str(session_id),
+                operation=operation,
+            )
+            raise PersistenceError("The conversation could not be saved. Please try again.") from None
+
+    async def _ensure_session(self, session: AsyncSession, session_id: UUID) -> None:
+        await session.execute(
+            insert(Session).values(id=session_id).on_conflict_do_nothing(index_elements=[Session.id])
+        )
+
+    async def create_session(self, title: str | None = None) -> SessionRecord:
+        """Create a durable session before the client opens its voice socket."""
+        session_id = uuid4()
+        try:
+            async with self._session_factory.begin() as session:
+                conversation = Session(id=session_id, title=title)
+                session.add(conversation)
+                await session.flush()
+                await session.refresh(conversation)
+                return self._session_record(conversation, message_count=0)
+        except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
+            app_logger.error(
+                "database.persistence.failed",
+                exception=error,
+                session_id=str(session_id),
+                operation="create_session",
+            )
+            raise PersistenceError("The conversation could not be created. Please try again.") from None
+
+    async def list_sessions(self, limit: int = 50) -> list[SessionRecord]:
+        """Return recent sessions and message counts for the session picker."""
+        message_count = (
+            select(func.count(Message.id))
+            .where(Message.session_id == Session.id)
+            .scalar_subquery()
+            .label("message_count")
+        )
+        statement = (
+            select(
+                Session.id,
+                Session.title,
+                Session.status,
+                Session.created_at,
+                Session.started_at,
+                Session.ended_at,
+                Session.duration_seconds,
+                message_count,
+            )
+            .order_by(Session.created_at.desc())
+            .limit(limit)
+        )
+        try:
+            async with self._session_factory() as session:
+                rows = (await session.execute(statement)).mappings().all()
+                return [cast(SessionRecord, dict(row)) for row in rows]
+        except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
+            app_logger.error("database.persistence.failed", exception=error, operation="list_sessions")
+            raise PersistenceError("The conversations could not be loaded. Please try again.") from None
+
+    @staticmethod
+    def _session_record(conversation: Session, *, message_count: int) -> SessionRecord:
+        return {
+            "id": conversation.id,
+            "title": conversation.title,
+            "status": conversation.status,
+            "created_at": conversation.created_at,
+            "started_at": conversation.started_at,
+            "ended_at": conversation.ended_at,
+            "duration_seconds": conversation.duration_seconds,
+            "message_count": message_count,
+        }
+
+    async def start(self, session_id: UUID, *, history_limit: int = 20) -> list[HistoryMessage]:
+        """Ensure an active session and recover bounded context from PostgreSQL."""
+        async with self._transaction(session_id, "start") as session:
+            await self._ensure_session(session, session_id)
+            conversation = await session.get(Session, session_id)
+            if conversation.status != "active":
+                raise PersistenceError("This conversation has already been completed. Start a new session.")
+            messages = (
+                await session.scalars(
+                    select(Message)
+                    .where(Message.session_id == session_id)
+                    .order_by(Message.sequence_number.desc())
+                    .limit(history_limit)
+                )
+            ).all()
+            return [_history_message(message, session_id) for message in reversed(messages)]
+
+    async def append_message(
+        self, session_id: UUID, role: str, content: str, parts: list[dict] | None = None
+    ) -> None:
+        async with self._transaction(session_id, "append_message") as session:
+            await self._ensure_session(session, session_id)
+            # Every writer locks the parent before allocating a sequence number.
+            # This serializes concurrent writes without holding a socket-long session.
+            conversation = await session.scalar(
+                select(Session).where(Session.id == session_id).with_for_update()
+            )
+            if conversation.status != "active":
+                raise PersistenceError("This conversation has already been completed.")
+            sequence = await session.scalar(
+                select(func.coalesce(func.max(Message.sequence_number), 0) + 1).where(
+                    Message.session_id == session_id
+                )
+            )
+            session.add(
+                Message(
+                    session_id=session_id,
+                    sequence_number=sequence,
+                    role=role,
+                    content=content,
+                    parts=parts or None,
+                )
+            )
+
+    async def recent_messages(self, session_id: UUID, limit: int) -> list[WindowMessage]:
+        """Return the latest persisted messages, oldest first, for evaluation."""
+        async with self._transaction(session_id, "recent_messages") as session:
+            messages = (
+                await session.scalars(
+                    select(Message)
+                    .where(Message.session_id == session_id)
+                    .order_by(Message.sequence_number.desc())
+                    .limit(limit)
+                )
+            ).all()
+            return [
+                WindowMessage(
+                    role=message.role, content=message.content, sequence_number=message.sequence_number
+                )
+                for message in reversed(messages)
+            ]
+
+    async def performance_state(self, session_id: UUID) -> tuple[SessionPerformance | None, int]:
+        """Return stored performance and learner messages not yet evaluated."""
+        async with self._transaction(session_id, "performance_state") as session:
+            stored = await session.scalar(select(Session.performance).where(Session.id == session_id))
+            performance = _load_performance(stored, session_id)
+            evaluated_through = performance.current.evaluated_through if performance else 0
+            pending = await session.scalar(
+                select(func.count(Message.id)).where(
+                    Message.session_id == session_id,
+                    Message.role == "user",
+                    Message.sequence_number > evaluated_through,
+                )
+            )
+            return performance, pending or 0
+
+    async def save_performance(
+        self, session_id: UUID, snapshot: PerformanceSnapshot
+    ) -> SessionPerformance | None:
+        """Rotate current into previous. Returns None when the snapshot is stale."""
+        async with self._transaction(session_id, "save_performance") as session:
+            conversation = await session.scalar(
+                select(Session).where(Session.id == session_id).with_for_update()
+            )
+            if conversation is None:
+                return None
+            stored = _load_performance(conversation.performance, session_id)
+            if stored is not None and stored.current.evaluated_through >= snapshot.evaluated_through:
+                return None
+            performance = SessionPerformance(current=snapshot, previous=stored.current if stored else None)
+            conversation.performance = performance.to_json()
+            return performance
+
+    async def duration(self, session_id: UUID) -> int:
+        async with self._transaction(session_id, "duration") as session:
+            value = await session.scalar(
+                select(Session.duration_seconds).where(Session.id == session_id, Session.status == "active")
+            )
+            if value is None:
+                raise DurationError("This practice session is missing or already completed.")
+            return value
+
+    async def update_duration(self, session_id: UUID, reported_total: int) -> int:
+        _validated_duration(reported_total)
+        async with self._transaction(session_id, "update_duration") as session:
+            value = await session.scalar(
+                update(Session)
+                .where(Session.id == session_id, Session.status == "active")
+                .values(duration_seconds=func.greatest(Session.duration_seconds, reported_total))
+                .returning(Session.duration_seconds)
+            )
+            if value is None:
+                raise DurationError("This practice session is missing or already completed.")
+        # Leave the transaction context (commit) before the caller acknowledges.
+        return value
+
+    async def complete(self, session_id: UUID, duration_seconds: int | None = None) -> int:
+        if duration_seconds is not None:
+            _validated_duration(duration_seconds)
+        values = {"status": "completed", "ended_at": func.now()}
+        if duration_seconds is not None:
+            values["duration_seconds"] = func.greatest(Session.duration_seconds, duration_seconds)
+        async with self._transaction(session_id, "complete") as session:
+            value = await session.scalar(
+                update(Session)
+                .where(Session.id == session_id, Session.status == "active")
+                .values(**values)
+                .returning(Session.duration_seconds)
+            )
+            if value is None:
+                raise DurationError("This practice session is missing or already completed.")
+        return value
+
+
+def _history_message(message: Message, session_id: UUID) -> HistoryMessage:
+    """Stored parts are validated again; incompatible ones fall back to plain text."""
+    item: HistoryMessage = {"role": message.role, "content": message.content}
+    if message.parts is not None:
+        parts = validate_parts(message.parts)
+        if parts is None:
+            app_logger.warning("database.parts.invalid", session_id=str(session_id))
+        else:
+            item["parts"] = parts
+    return item
+
+
+def _load_performance(raw: dict | None, session_id: UUID) -> SessionPerformance | None:
+    """Unreadable stored performance is treated as absent, never as a session failure."""
+    if not raw:
+        return None
+    try:
+        return SessionPerformance.model_validate(raw)
+    except ValidationError:
+        app_logger.warning("database.performance.invalid", session_id=str(session_id))
+        return None

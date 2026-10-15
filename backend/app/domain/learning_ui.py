@@ -12,8 +12,6 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter, ValidationError
 
-OPEN_TAG = "<json>"
-CLOSE_TAG = "</json>"
 MAX_BLOCK_BYTES = 8 * 1024
 MAX_CARDS_PER_REPLY = 2
 # One correction card may list several fixes from the learner's last message.
@@ -128,7 +126,11 @@ _LEGACY_CORRECTION_KEYS = {"original", "corrected", "reason"}
 
 def _upgrade_legacy(value: Any) -> Any:
     """Stored replies may hold the older single-fix correction; read it as a one-item list."""
-    if not isinstance(value, dict) or value.get("type") != "correction" or not isinstance(value.get("data"), dict):
+    if (
+        not isinstance(value, dict)
+        or value.get("type") != "correction"
+        or not isinstance(value.get("data"), dict)
+    ):
         return value
     data = value["data"]
     if "items" in data or not data or not set(data) <= _LEGACY_CORRECTION_KEYS:
@@ -174,8 +176,12 @@ def validate_parts(value: Any) -> list[dict[str, Any]] | None:
             return None
         if item["type"] == "text":
             data = item["data"]
-            if (not isinstance(data, dict) or set(data) != {"text"} or not isinstance(data["text"], str)
-                    or len(data["text"]) > MAX_TEXT_PART_CHARS):
+            if (
+                not isinstance(data, dict)
+                or set(data) != {"text"}
+                or not isinstance(data["text"], str)
+                or len(data["text"]) > MAX_TEXT_PART_CHARS
+            ):
                 return None
             parts.append(text_part(data["text"]))
             continue
@@ -200,8 +206,11 @@ def card_context(card: dict[str, Any]) -> str:
     """A bounded plain-text note so the tutor remembers what a card showed."""
     data = card["data"]
     if card["type"] == "correction":
-        fields = "; ".join(f"{item['original']} -> {item['corrected']}" + (f" ({item['reason']})" if "reason" in item else "")
-                           for item in data["items"])
+        fields = "; ".join(
+            f"{item['original']} -> {item['corrected']}"
+            + (f" ({item['reason']})" if "reason" in item else "")
+            for item in data["items"]
+        )
         return f"[Shown correction card — {fields}]"
     fields = "; ".join(f"{name}: {data[name]}" for name in _CONTEXT_FIELDS[card["type"]] if name in data)
     return f"[Shown {card['type']} card — {fields}]"

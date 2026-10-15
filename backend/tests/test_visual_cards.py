@@ -9,38 +9,71 @@ from uuid import uuid4
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from support.providers import voice_providers
+from support.speech import FakeSpeech, RecordingSink
 
+from app.contracts.llm import Completed, TextDelta
+from app.contracts.voice import (
+    AssistantTextDelta,
+    AssistantTextDone,
+    AssistantUi,
+    ReplyCard,
+    ReplyCardDropped,
+    ReplyText,
+    SpeechPhrase,
+    TurnCompleted,
+    TurnFailed,
+)
 from app.controllers.voice_event_dispatcher import VoiceEventDispatcher
 from app.domain.learning_ui import (
-    CLOSE_TAG, MAX_BLOCK_BYTES, OPEN_TAG, CardError, card_json_schema, context_content, validate_card,
+    MAX_BLOCK_BYTES,
+    CardError,
+    card_json_schema,
+    context_content,
+    validate_card,
     validate_parts,
 )
-from app.domain.voice_events import (
-    AssistantTextDelta, AssistantTextDone, AssistantUi, ReplyCard, ReplyCardDropped, ReplyText, SpeechPhrase,
-    TurnCompleted, TurnFailed,
-)
-from app.domain.voice_turn import INTERRUPTED_MARKER
-from app.services.conversation_store import ConversationStore, llm_messages
-from app.services.dependencies import VoiceDeps
-from app.services.llm import Completed, TextDelta
-from app.services.prompt import visual_card_instructions
-from app.services.reply_stream import ReplyStreamService
-from app.services.visual_blocks import BlockCard, BlockDropped, BlockText, VisualBlockParser
-from app.services.voice_turn import VoiceTurnService
-from test_voice_regressions import FakeSpeech, RecordingSink
+from app.services.voice.context import visual_card_instructions
+from app.services.voice.conversation import ConversationBuffer, llm_messages
+from app.services.voice.reply_stream import ReplyStreamService
+from app.services.voice.state import INTERRUPTED_MARKER
+from app.services.voice.turn import VoiceTurnService
+from app.services.voice.visual_blocks import CLOSE_TAG, OPEN_TAG, BlockCard, BlockText, VisualBlockParser
 
 EXAMPLES = {
-    "correction": {"items": [{"original": "Yesterday I go to work.", "corrected": "Yesterday I went to work.",
-                              "reason": "Use the past tense for a completed action."}]},
-    "alternative": {"original": "I want some help.", "alternative": "Could you help me, please?",
-                    "explanation": "Both are acceptable. The second is a more polite request."},
-    "vocabulary": {"expression": "figure out", "meaning": "Understand something or find a solution.",
-                   "example": "I need to figure out why the microphone stopped working."},
-    "grammar": {"rule": "Use a plural noun after 'one of'.", "pattern": "one of + plural noun",
-                "example": "This is one of the most important tasks."},
-    "pronunciation": {"word": "important", "pronunciation": "im-POR-tuhnt", "tip": "Stress the second syllable."},
-    "practice": {"instruction": "Describe one thing you did yesterday using the past tense.",
-                 "hint": "You can start with: Yesterday I..."},
+    "correction": {
+        "items": [
+            {
+                "original": "Yesterday I go to work.",
+                "corrected": "Yesterday I went to work.",
+                "reason": "Use the past tense for a completed action.",
+            }
+        ]
+    },
+    "alternative": {
+        "original": "I want some help.",
+        "alternative": "Could you help me, please?",
+        "explanation": "Both are acceptable. The second is a more polite request.",
+    },
+    "vocabulary": {
+        "expression": "figure out",
+        "meaning": "Understand something or find a solution.",
+        "example": "I need to figure out why the microphone stopped working.",
+    },
+    "grammar": {
+        "rule": "Use a plural noun after 'one of'.",
+        "pattern": "one of + plural noun",
+        "example": "This is one of the most important tasks.",
+    },
+    "pronunciation": {
+        "word": "important",
+        "pronunciation": "im-POR-tuhnt",
+        "tip": "Stress the second syllable.",
+    },
+    "practice": {
+        "instruction": "Describe one thing you did yesterday using the past tense.",
+        "hint": "You can start with: Yesterday I...",
+    },
 }
 CORRECTION = {"type": "correction", "data": EXAMPLES["correction"]}
 PRACTICE = {"type": "practice", "data": {"instruction": "Say one more sentence about yesterday."}}
@@ -50,8 +83,10 @@ def block(card) -> str:
     return f"{OPEN_TAG}\n{json.dumps(card, ensure_ascii=False)}\n{CLOSE_TAG}"
 
 
-REPLY = (f"You're describing yesterday, so use the past tense.\n\n{block(CORRECTION)}\n\n"
-         "Can you try another sentence about yesterday?")
+REPLY = (
+    f"You're describing yesterday, so use the past tense.\n\n{block(CORRECTION)}\n\n"
+    "Can you try another sentence about yesterday?"
+)
 
 
 def run_parser(chunks):
@@ -83,7 +118,9 @@ class CardSchemaTests(unittest.TestCase):
     def test_each_example_validates(self):
         for card_type, data in EXAMPLES.items():
             with self.subTest(card_type):
-                self.assertEqual(validate_card({"type": card_type, "data": data}), {"type": card_type, "data": data})
+                self.assertEqual(
+                    validate_card({"type": card_type, "data": data}), {"type": card_type, "data": data}
+                )
 
     def test_practice_hint_is_optional_but_never_null(self):
         self.assertEqual(validate_card(PRACTICE), PRACTICE)
@@ -95,15 +132,22 @@ class CardSchemaTests(unittest.TestCase):
         self.assertEqual(card["data"]["instruction"], "Try it.")
 
     def test_corrections_list_several_fixes_with_optional_reasons(self):
-        items = [{"original": "I go yesterday", "corrected": "I went yesterday", "reason": "Past tense"},
-                 {"original": "friction to join that meeting", "corrected": "trouble joining the meeting"}]
+        items = [
+            {"original": "I go yesterday", "corrected": "I went yesterday", "reason": "Past tense"},
+            {"original": "friction to join that meeting", "corrected": "trouble joining the meeting"},
+        ]
         card = validate_card({"type": "correction", "data": {"items": items}})
         self.assertEqual(card["data"]["items"], items)
-        self.assertEqual(validate_card({"type": "vocabulary", "data": {"expression": "x", "meaning": "y"}})["data"],
-                         {"expression": "x", "meaning": "y"})
+        self.assertEqual(
+            validate_card({"type": "vocabulary", "data": {"expression": "x", "meaning": "y"}})["data"],
+            {"expression": "x", "meaning": "y"},
+        )
 
     def test_stored_single_fix_corrections_are_read_as_one_item(self):
-        legacy = {"type": "correction", "data": {"original": "I go", "corrected": "I went", "reason": "Past."}}
+        legacy = {
+            "type": "correction",
+            "data": {"original": "I go", "corrected": "I went", "reason": "Past."},
+        }
         self.assertEqual(validate_card(legacy), {"type": "correction", "data": {"items": [legacy["data"]]}})
         self.assertEqual(validate_parts([legacy])[0]["data"]["items"][0]["corrected"], "I went")
 
@@ -115,14 +159,23 @@ class CardSchemaTests(unittest.TestCase):
             "text is not a card": {"type": "text", "data": {"text": "Hello"}},
             "missing field": {"type": "grammar", "data": {"rule": "A rule.", "example": "An example."}},
             "no corrections": {"type": "correction", "data": {"items": []}},
-            "too many corrections": {"type": "correction", "data": {"items": [
-                {"original": f"I go {n}", "corrected": f"I went {n}"} for n in range(5)]}},
-            "correction item extra key": {"type": "correction", "data": {"items": [
-                {"original": "I go", "corrected": "I went", "html": "<b>x</b>"}]}},
-            "legacy correction extra key": {"type": "correction", "data": {
-                "original": "I go", "corrected": "I went", "reason": "Past.", "html": "<b>x</b>"}},
+            "too many corrections": {
+                "type": "correction",
+                "data": {"items": [{"original": f"I go {n}", "corrected": f"I went {n}"} for n in range(5)]},
+            },
+            "correction item extra key": {
+                "type": "correction",
+                "data": {"items": [{"original": "I go", "corrected": "I went", "html": "<b>x</b>"}]},
+            },
+            "legacy correction extra key": {
+                "type": "correction",
+                "data": {"original": "I go", "corrected": "I went", "reason": "Past.", "html": "<b>x</b>"},
+            },
             "empty field": {"type": "vocabulary", "data": {**EXAMPLES["vocabulary"], "meaning": "   "}},
-            "number is not coerced": {"type": "pronunciation", "data": {**EXAMPLES["pronunciation"], "word": 7}},
+            "number is not coerced": {
+                "type": "pronunciation",
+                "data": {**EXAMPLES["pronunciation"], "word": 7},
+            },
             "list is not coerced": {"type": "practice", "data": {"instruction": ["Try", "it"]}},
             "too long": {"type": "vocabulary", "data": {**EXAMPLES["vocabulary"], "expression": "x" * 101}},
             "missing data": {"type": "practice"},
@@ -134,8 +187,10 @@ class CardSchemaTests(unittest.TestCase):
 
     def test_generated_schema_drives_the_prompt(self):
         schema = card_json_schema()
-        self.assertEqual(set(schema["discriminator"]["mapping"]),
-                         {"correction", "alternative", "vocabulary", "grammar", "pronunciation", "practice"})
+        self.assertEqual(
+            set(schema["discriminator"]["mapping"]),
+            {"correction", "alternative", "vocabulary", "grammar", "pronunciation", "practice"},
+        )
         self.assertNotIn("version", json.dumps(schema))
         prompt = visual_card_instructions()
         self.assertIn(json.dumps(schema, separators=(",", ":")), prompt)
@@ -144,13 +199,20 @@ class CardSchemaTests(unittest.TestCase):
     def test_stored_parts_are_validated(self):
         parts = [{"type": "text", "data": {"text": "Hi."}}, CORRECTION]
         self.assertEqual(validate_parts(parts), parts)
-        self.assertIsNone(validate_parts([{"type": "text", "data": {"text": "Hi."}}, {"type": "quiz", "data": {}}]))
+        self.assertIsNone(
+            validate_parts([{"type": "text", "data": {"text": "Hi."}}, {"type": "quiz", "data": {}}])
+        )
         self.assertIsNone(validate_parts([CORRECTION, CORRECTION, PRACTICE]))
         self.assertIsNone(validate_parts("not a list"))
 
     def test_context_serialization_is_plain_and_ordered(self):
-        text = context_content([{"type": "text", "data": {"text": "Use the past tense. "}}, CORRECTION,
-                                {"type": "text", "data": {"text": "Try again?"}}])
+        text = context_content(
+            [
+                {"type": "text", "data": {"text": "Use the past tense. "}},
+                CORRECTION,
+                {"type": "text", "data": {"text": "Try again?"}},
+            ]
+        )
         self.assertTrue(text.startswith("Use the past tense.\n\n[Shown correction card"))
         self.assertIn("Yesterday I go to work. -> Yesterday I went to work. (Use the past tense", text)
         self.assertTrue(text.endswith("Try again?"))
@@ -158,8 +220,11 @@ class CardSchemaTests(unittest.TestCase):
 
 
 class VisualBlockParserTests(unittest.TestCase):
-    expected = [("text", "You're describing yesterday, so use the past tense."), ("card", CORRECTION),
-                ("text", "Can you try another sentence about yesterday?")]
+    expected = [
+        ("text", "You're describing yesterday, so use the past tense."),
+        ("card", CORRECTION),
+        ("text", "Can you try another sentence about yesterday?"),
+    ]
 
     def test_every_single_split_point_gives_the_same_result(self):
         for split in range(len(REPLY) + 1):
@@ -171,33 +236,46 @@ class VisualBlockParserTests(unittest.TestCase):
 
     def test_text_never_contains_tags_or_json_at_any_split(self):
         for split in range(len(REPLY) + 1):
-            text = "".join(item.text for item in run_parser([REPLY[:split], REPLY[split:]])
-                           if isinstance(item, BlockText))
+            text = "".join(
+                item.text
+                for item in run_parser([REPLY[:split], REPLY[split:]])
+                if isinstance(item, BlockText)
+            )
             self.assertNotIn("<", text)
             self.assertNotIn("{", text)
 
     def test_escaped_quotes_unicode_and_marker_like_text_inside_strings(self):
-        card = {"type": "vocabulary", "data": {
-            "expression": "café ☕ “quote”", "meaning": 'He said "</json>" then \\ left.',
-            "example": "Use <json> tags carefully: \"{[}]\"."}}
+        card = {
+            "type": "vocabulary",
+            "data": {
+                "expression": "café ☕ “quote”",
+                "meaning": 'He said "</json>" then \\ left.',
+                "example": 'Use <json> tags carefully: "{[}]".',
+            },
+        }
         reply = f"Here is a word. {block(card)} Nice!"
         for size in (1, 2, 3, 7):
-            chunks = [reply[index:index + size] for index in range(0, len(reply), size)]
+            chunks = [reply[index : index + size] for index in range(0, len(reply), size)]
             with self.subTest(size=size):
-                self.assertEqual(summarize(run_parser(chunks)),
-                                 [("text", "Here is a word."), ("card", card), ("text", "Nice!")])
+                self.assertEqual(
+                    summarize(run_parser(chunks)),
+                    [("text", "Here is a word."), ("card", card), ("text", "Nice!")],
+                )
 
     def test_more_than_two_cards_are_dropped_silently(self):
         reply = f"One. {block(CORRECTION)} Two. {block(PRACTICE)} Three. {block(PRACTICE)} Done."
         result = summarize(run_parser([reply]))
-        self.assertEqual([kind for kind, _ in result],
-                         ["text", "card", "text", "card", "text", "dropped", "text"])
+        self.assertEqual(
+            [kind for kind, _ in result], ["text", "card", "text", "card", "text", "dropped", "text"]
+        )
         self.assertEqual(result[5], ("dropped", "card limit reached"))
 
     def test_invalid_card_is_dropped_and_text_continues(self):
         bad = {"type": "correction", "version": 2, "data": EXAMPLES["correction"]}
-        self.assertEqual(summarize(run_parser([f"Before. {block(bad)} After."])),
-                         [("text", "Before."), ("dropped", "invalid card: 1 schema error(s)"), ("text", "After.")])
+        self.assertEqual(
+            summarize(run_parser([f"Before. {block(bad)} After."])),
+            [("text", "Before."), ("dropped", "invalid card: 1 schema error(s)"), ("text", "After.")],
+        )
 
     def test_malformed_json_skips_to_the_closing_tag(self):
         result = summarize(run_parser(['Before. <json>{"type": "correction", "data": }}</json> After.']))
@@ -207,21 +285,29 @@ class VisualBlockParserTests(unittest.TestCase):
 
     def test_content_after_json_before_close_is_dropped(self):
         result = summarize(run_parser([f"A. <json>{json.dumps(PRACTICE)} trailing</json> B."]))
-        self.assertEqual(result, [("text", "A."), ("dropped", "unexpected content after JSON"), ("text", "B.")])
+        self.assertEqual(
+            result, [("text", "A."), ("dropped", "unexpected content after JSON"), ("text", "B.")]
+        )
 
     def test_missing_closing_tag_suppresses_the_rest(self):
-        result = summarize(run_parser([f"Before. <json>{json.dumps(PRACTICE)} Spoken text that must not leak."]))
+        result = summarize(
+            run_parser([f"Before. <json>{json.dumps(PRACTICE)} Spoken text that must not leak."])
+        )
         self.assertEqual(result[0], ("text", "Before."))
         self.assertTrue(all(kind == "dropped" for kind, _ in result[1:]))
 
     def test_unfinished_block_and_partial_marker_are_discarded_at_end(self):
-        self.assertEqual(summarize(run_parser(['Hello. <json>{"type": "pra'])),
-                         [("text", "Hello."), ("dropped", "unfinished block")])
+        self.assertEqual(
+            summarize(run_parser(['Hello. <json>{"type": "pra'])),
+            [("text", "Hello."), ("dropped", "unfinished block")],
+        )
         self.assertEqual(summarize(run_parser(["Hello. <js"])), [("text", "Hello.")])
 
     def test_angle_brackets_in_ordinary_text_are_kept(self):
-        self.assertEqual(summarize(run_parser(["3 < 5 and <b> is ", "not a <jsonx> tag."])),
-                         [("text", "3 < 5 and <b> is not a <jsonx> tag.")])
+        self.assertEqual(
+            summarize(run_parser(["3 < 5 and <b> is ", "not a <jsonx> tag."])),
+            [("text", "3 < 5 and <b> is not a <jsonx> tag.")],
+        )
 
     def test_oversized_block_is_dropped_while_buffering(self):
         parser = VisualBlockParser()
@@ -232,8 +318,10 @@ class VisualBlockParserTests(unittest.TestCase):
         self.assertEqual(summarize(items), [("text", "Later.")])
 
     def test_empty_block_and_non_object_are_dropped(self):
-        self.assertEqual(summarize(run_parser(["A. <json></json> B."])),
-                         [("text", "A."), ("dropped", "block does not contain a JSON object"), ("text", "B.")])
+        self.assertEqual(
+            summarize(run_parser(["A. <json></json> B."])),
+            [("text", "A."), ("dropped", "block does not contain a JSON object"), ("text", "B.")],
+        )
         self.assertEqual(summarize(run_parser(['A. <json>["practice"]</json> B.']))[1][0], "dropped")
 
 
@@ -257,13 +345,18 @@ class ReplyStreamCardTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_speech_never_receives_tags_or_json(self):
         for size in (1, 4, 9, 50):
-            chunks = [REPLY[index:index + size] for index in range(0, len(REPLY), size)]
+            chunks = [REPLY[index : index + size] for index in range(0, len(REPLY), size)]
             events = await self.collect(ScriptedLlm(chunks))
             speech = " ".join(event.text for event in events if isinstance(event, SpeechPhrase))
             with self.subTest(size=size):
-                self.assertEqual(" ".join(speech.split()), "You're describing yesterday, so use the past tense. "
-                                                           "Can you try another sentence about yesterday?")
-                self.assertEqual([event.card for event in events if isinstance(event, ReplyCard)], [CORRECTION])
+                self.assertEqual(
+                    " ".join(speech.split()),
+                    "You're describing yesterday, so use the past tense. "
+                    "Can you try another sentence about yesterday?",
+                )
+                self.assertEqual(
+                    [event.card for event in events if isinstance(event, ReplyCard)], [CORRECTION]
+                )
 
     async def test_paragraph_before_a_card_is_flushed_as_its_own_phrase(self):
         events = await self.collect(ScriptedLlm([f"No full stop here {block(PRACTICE)} Next part."]))
@@ -274,9 +367,16 @@ class ReplyStreamCardTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_timeout_flush_during_a_paused_block_speaks_nothing_from_it(self):
         long_text = "This is a long sentence that keeps going without any punctuation at all for a while "
-        card = json.dumps({"type": "vocabulary", "data": {
-            "expression": "keep going", "meaning": "Continue without stopping even when it is hard to",
-            "example": "We kept going until the end of the long road home"}})
+        card = json.dumps(
+            {
+                "type": "vocabulary",
+                "data": {
+                    "expression": "keep going",
+                    "meaning": "Continue without stopping even when it is hard to",
+                    "example": "We kept going until the end of the long road home",
+                },
+            }
+        )
         chunks = [long_text, OPEN_TAG, card[:40], card[40:], CLOSE_TAG, " Done."]
         events = await self.collect(ScriptedLlm(chunks, pause_after={0, 1, 2}, pause=0.03), flush_wait_ms=5)
         speech = "".join(event.text for event in events if isinstance(event, SpeechPhrase))
@@ -284,7 +384,7 @@ class ReplyStreamCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sum(isinstance(event, ReplyCard) for event in events), 1)
 
     async def test_dropped_card_is_reported_without_content(self):
-        events = await self.collect(ScriptedLlm(["Hi. <json>{\"type\":\"secret quiz\",\"data\":{}}</json> Bye."]))
+        events = await self.collect(ScriptedLlm(['Hi. <json>{"type":"secret quiz","data":{}}</json> Bye.']))
         dropped = [event for event in events if isinstance(event, ReplyCardDropped)]
         self.assertEqual(len(dropped), 1)
         self.assertNotIn("secret", dropped[0].reason)
@@ -293,7 +393,7 @@ class ReplyStreamCardTests(unittest.IsolatedAsyncioTestCase):
 class TurnCardTests(unittest.IsolatedAsyncioTestCase):
     def make_service(self, llm, *, persist=None):
         sink = RecordingSink()
-        history = ConversationStore(persist_message=persist)
+        history = ConversationBuffer(persist_message=persist)
         history.append("user", "Yesterday I go to work.")
         speech = FakeSpeech()
 
@@ -301,8 +401,12 @@ class TurnCardTests(unittest.IsolatedAsyncioTestCase):
             pass
 
         service = VoiceTurnService(
-            session_id="cards", deps=VoiceDeps(create_llm=lambda: llm, create_streaming_tts=lambda: speech),
-            sink=sink, conversations=history, is_listening=lambda: False, request_close=close_socket,
+            session_id="cards",
+            deps=voice_providers(create_llm=lambda: llm, create_streaming_tts=lambda: speech),
+            sink=sink,
+            conversations=history,
+            is_listening=lambda: False,
+            request_close=close_socket,
         )
         self.addAsyncCleanup(service.drop_tts)
         return service, sink, history, speech
@@ -326,11 +430,14 @@ class TurnCardTests(unittest.IsolatedAsyncioTestCase):
         done = next(event for event in sink.events if isinstance(event, AssistantTextDone))
         expected_text = "You're describing yesterday, so use the past tense.\n\nCan you try another sentence about yesterday?"
         self.assertEqual(done.text, expected_text)
-        self.assertEqual(done.parts, [
-            {"type": "text", "data": {"text": "You're describing yesterday, so use the past tense."}},
-            CORRECTION,
-            {"type": "text", "data": {"text": "Can you try another sentence about yesterday?"}},
-        ])
+        self.assertEqual(
+            done.parts,
+            [
+                {"type": "text", "data": {"text": "You're describing yesterday, so use the past tense."}},
+                CORRECTION,
+                {"type": "text", "data": {"text": "Can you try another sentence about yesterday?"}},
+            ],
+        )
         self.assertTrue(any(isinstance(event, TurnCompleted) for event in sink.events))
         self.assertNotIn("json", "".join(speech.phrases))
         self.assertNotIn("{", "".join(speech.phrases))
@@ -346,7 +453,9 @@ class TurnCardTests(unittest.IsolatedAsyncioTestCase):
         llm = ScriptedLlm(["Plain reply."])
         service, _, _, _ = self.make_service(llm)
         await self.run_turn(service)
-        self.assertFalse(any("{{" in m["content"] or "visual teaching cards" in m["content"] for m in llm.messages))
+        self.assertFalse(
+            any("{{" in m["content"] or "visual teaching cards" in m["content"] for m in llm.messages)
+        )
         service.ui_cards = True
         await self.run_turn(service)
         system = [m["content"] for m in llm.messages if m["role"] == "system"]
@@ -357,7 +466,9 @@ class TurnCardTests(unittest.IsolatedAsyncioTestCase):
         service, _, _, _ = self.make_service(ScriptedLlm([REPLY]))
         await self.run_turn(service)
         follow_up = ScriptedLlm(["Great sentence!"])
-        service._deps = VoiceDeps(create_llm=lambda: follow_up, create_streaming_tts=service._deps.create_streaming_tts)
+        service._deps = voice_providers(
+            create_llm=lambda: follow_up, create_streaming_tts=service._deps.create_streaming_tts
+        )
         await self.run_turn(service)
         previous = follow_up.messages[-1]
         self.assertEqual(previous["role"], "assistant")
@@ -396,8 +507,11 @@ class TurnCardTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(holding.wait(), 1)
         await asyncio.sleep(0.01)
         await service.cancel("learner_speaking")
-        parts = [{"type": "text", "data": {"text": "Use the past tense."}}, CORRECTION,
-                 {"type": "text", "data": {"text": "Now try this."}}]
+        parts = [
+            {"type": "text", "data": {"text": "Use the past tense."}},
+            CORRECTION,
+            {"type": "text", "data": {"text": "Now try this."}},
+        ]
         persist.assert_awaited_once_with("assistant", "Use the past tense.\n\nNow try this.", parts=parts)
         self.assertEqual(history.snapshot()[-1]["content"], INTERRUPTED_MARKER)
         self.assertEqual(llm_messages(history.snapshot())[-1]["content"], INTERRUPTED_MARKER)
@@ -411,23 +525,29 @@ class DispatcherCardTests(unittest.IsolatedAsyncioTestCase):
         dispatcher = VoiceEventDispatcher("socket", writer)
         await dispatcher.dispatch(AssistantTextDelta("turn", 0, "Hi.", 0))
         await dispatcher.dispatch(AssistantUi("turn", 1, CORRECTION))
-        await dispatcher.dispatch(AssistantTextDone("turn", "Hi.", [{"type": "text", "data": {"text": "Hi."}}, CORRECTION]))
+        await dispatcher.dispatch(
+            AssistantTextDone("turn", "Hi.", [{"type": "text", "data": {"text": "Hi."}}, CORRECTION])
+        )
         delta, ui, done = [call.args[0] for call in writer.send_control.await_args_list]
         self.assertEqual((delta["type"], delta["part_index"], delta["seq"]), ("assistant.text.delta", 0, 0))
-        self.assertEqual((ui["type"], ui["turn_id"], ui["part_index"], ui["ui"]), ("assistant.ui", "turn", 1, CORRECTION))
+        self.assertEqual(
+            (ui["type"], ui["turn_id"], ui["part_index"], ui["ui"]), ("assistant.ui", "turn", 1, CORRECTION)
+        )
         self.assertEqual((done["type"], done["parts"][1]), ("assistant.text.done", CORRECTION))
 
 
 class SessionCardTests(unittest.IsolatedAsyncioTestCase):
     async def test_capability_negotiation_and_restored_parts(self):
-        from app.controllers.session_registry import SessionRegistry
         from app.controllers.voice_session import VoiceSession
-        from app.services.session_persistence import SessionPersistence
+        from app.repositories.sessions import SessionRepository
+        from app.services.voice.registry import SessionRegistry
 
         parts = [{"type": "text", "data": {"text": "Use the past tense."}}, CORRECTION]
-        persistence = Mock(spec=SessionPersistence)
-        persistence.start.return_value = [{"role": "user", "content": "Yesterday I go."},
-                                          {"role": "assistant", "content": "Use the past tense.", "parts": parts}]
+        persistence = Mock(spec=SessionRepository)
+        persistence.start.return_value = [
+            {"role": "user", "content": "Yesterday I go."},
+            {"role": "assistant", "content": "Use the past tense.", "parts": parts},
+        ]
         persistence.duration.return_value = 0
         persistence.performance_state.return_value = (None, 0)
         writer = Mock()
@@ -435,19 +555,31 @@ class SessionCardTests(unittest.IsolatedAsyncioTestCase):
 
         async def ready_for(capabilities):
             writer.send_control.reset_mock()
-            session = VoiceSession(session_id=str(uuid4()), writer=writer, deps=Mock(), close_socket=AsyncMock(),
-                                   registry=SessionRegistry(), persistence=persistence)
+            session = VoiceSession(
+                session_id=str(uuid4()),
+                writer=writer,
+                deps=voice_providers(create_llm=Mock),
+                close_socket=AsyncMock(),
+                registry=SessionRegistry(),
+                persistence=persistence,
+                vocabulary=None,
+            )
             session._turns.ensure_tts = AsyncMock(return_value=Mock(sample_rate=24000))
             self.addAsyncCleanup(session.on_disconnect)
             await session.handle_event({"type": "session.start", "protocol_version": 1, **capabilities})
-            event = next(call.args[0] for call in writer.send_control.await_args_list
-                         if call.args[0]["type"] == "session.ready")
+            event = next(
+                call.args[0]
+                for call in writer.send_control.await_args_list
+                if call.args[0]["type"] == "session.ready"
+            )
             return session, event
 
         session, ready = await ready_for({"capabilities": {"ui_cards": True}})
         self.assertTrue(session._turns.ui_cards)
         self.assertTrue(ready["capabilities"]["ui_cards"])
-        self.assertEqual(ready["history"][1], {"role": "assistant", "text": "Use the past tense.", "parts": parts})
+        self.assertEqual(
+            ready["history"][1], {"role": "assistant", "text": "Use the past tense.", "parts": parts}
+        )
         self.assertEqual(ready["history"][0], {"role": "user", "text": "Yesterday I go."})
         session, ready = await ready_for({})
         self.assertFalse(session._turns.ui_cards)
@@ -458,13 +590,15 @@ class SessionCardTests(unittest.IsolatedAsyncioTestCase):
 class PostgresPartsTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         from app.lib.database import engine
-        from app.services.session_persistence import SessionPersistence
+        from app.repositories.sessions import SessionRepository
+
         self.engine = engine
         self.connection = await engine.connect()
         self.transaction = await self.connection.begin()
-        self.factory = async_sessionmaker(bind=self.connection, expire_on_commit=False,
-                                          join_transaction_mode="create_savepoint")
-        self.persistence = SessionPersistence(self.factory)
+        self.factory = async_sessionmaker(
+            bind=self.connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
+        )
+        self.persistence = SessionRepository(self.factory)
         self.identity = uuid4()
 
     async def asyncTearDown(self):
@@ -476,6 +610,7 @@ class PostgresPartsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_parts_round_trip_and_invalid_parts_fall_back_to_text(self):
         from app.models import Message
+
         parts = [{"type": "text", "data": {"text": "Use the past tense."}}, CORRECTION]
         await self.persistence.start(self.identity)
         await self.persistence.append_message(self.identity, "user", "Yesterday I go to work.")
@@ -487,22 +622,32 @@ class PostgresPartsTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("parts", history[0])
 
         async with self.factory.begin() as session:
-            await session.execute(update(Message).where(
-                Message.session_id == self.identity, Message.sequence_number == 2
-            ).values(parts=[{"type": "quiz", "data": {}}]))
+            await session.execute(
+                update(Message)
+                .where(Message.session_id == self.identity, Message.sequence_number == 2)
+                .values(parts=[{"type": "quiz", "data": {}}])
+            )
         history = await self.persistence.start(self.identity)
         self.assertEqual(history[1], {"role": "assistant", "content": "Use the past tense."})
         async with self.factory() as session:
-            stored = (await session.scalars(select(Message.parts).where(
-                Message.session_id == self.identity).order_by(Message.sequence_number))).all()
+            stored = (
+                await session.scalars(
+                    select(Message.parts)
+                    .where(Message.session_id == self.identity)
+                    .order_by(Message.sequence_number)
+                )
+            ).all()
         self.assertEqual(stored, [None, [{"type": "quiz", "data": {}}], None])
 
 
 class ResponseTurnTextTests(unittest.TestCase):
     def test_text_ends_cleanly_when_a_card_is_last(self):
-        from app.domain.voice_turn import ResponseTurn
+        from app.services.voice.state import ResponseTurn
+
         turn = ResponseTurn(turn_id="t")
         turn.add_text("It means to solve something.\n\n")
         turn.add_card(PRACTICE)
         self.assertEqual(turn.text, "It means to solve something.")
-        self.assertEqual(turn.snapshot_parts()[0], {"type": "text", "data": {"text": "It means to solve something."}})
+        self.assertEqual(
+            turn.snapshot_parts()[0], {"type": "text", "data": {"text": "It means to solve something."}}
+        )

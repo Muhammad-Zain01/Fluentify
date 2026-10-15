@@ -7,7 +7,7 @@ from sqlalchemy import CheckConstraint, DateTime, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.lib.database import Base
+from app.lib.orm import Base
 
 
 class Session(Base):

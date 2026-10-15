@@ -8,7 +8,8 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
 
-from app import settings
+from app import settings  # noqa: E402 -- direct CLI execution adds the backend package root
+
 
 def _whisper_files_present() -> bool:
     required = ("config.json", "model.bin", "tokenizer.json")

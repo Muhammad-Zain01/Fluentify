@@ -2,22 +2,18 @@
 
 import asyncio
 from dataclasses import replace
-from typing import Protocol
 
-from app.domain.settings import InvalidVoice, LearnerPreferences, SettingsError, selectable_voice
+from app.contracts.settings import InvalidVoice, SettingsChanges, SettingsError, SettingsVoiceProvider
+from app.contracts.tts import TtsConfigError, TtsConnectionError
+from app.domain.settings import LearnerPreferences, selectable_voice
 from app.lib.audio import pcm16_to_wav
-from app.schemas.settings import SettingsUpdate, VoicePreviewRequest
-from app.services.settings_store import SettingsStore
-from app.services.tts import StreamingTts, TtsConfigError, TtsConnectionError
-
-
-class SettingsVoiceProvider(Protocol):
-    async def available_voice_ids(self) -> list[str]: ...
-    def create_tts_for_voice(self, voice: str) -> StreamingTts: ...
+from app.repositories.settings import SettingsRepository
 
 
 class SettingsService:
-    def __init__(self, store: SettingsStore, provider: SettingsVoiceProvider, *, default_voice: str) -> None:
+    def __init__(
+        self, store: SettingsRepository, provider: SettingsVoiceProvider, *, default_voice: str
+    ) -> None:
         self._store, self._provider = store, provider
         self._default_voice = default_voice
         self._current: LearnerPreferences | None = None
@@ -42,25 +38,33 @@ class SettingsService:
         try:
             available = await self._provider.available_voice_ids()
         except (TtsConnectionError, TtsConfigError, TimeoutError) as error:
-            raise SettingsError("Tutor voices are unavailable. Check that the speech service is running.") from error
+            raise SettingsError(
+                "Tutor voices are unavailable. Check that the speech service is running."
+            ) from error
         ids = sorted({voice for voice in available if selectable_voice(voice)})
-        return [{"id": voice, "name": voice[3:].capitalize(),
-                 "accent": "american" if voice.startswith("af_") else "british"} for voice in ids]
+        return [
+            {
+                "id": voice,
+                "name": voice[3:].capitalize(),
+                "accent": "american" if voice.startswith("af_") else "british",
+            }
+            for voice in ids
+        ]
 
     async def _require_voice(self, voice: str) -> None:
         if not selectable_voice(voice) or voice not in {item["id"] for item in await self.voices()}:
             raise InvalidVoice("Select an available female American or British English voice.")
 
-    async def update(self, payload: SettingsUpdate) -> LearnerPreferences:
+    async def update(self, fields: SettingsChanges) -> LearnerPreferences:
         # Once accepted, complete the commit/cache publication even if the HTTP caller disconnects.
-        saving = asyncio.create_task(self._save(payload.model_dump(exclude_unset=True)))
+        saving = asyncio.create_task(self._save(fields.copy()))
         try:
             return await asyncio.shield(saving)
         except asyncio.CancelledError:
             await saving
             raise
 
-    async def _save(self, fields: dict) -> LearnerPreferences:
+    async def _save(self, fields: SettingsChanges) -> LearnerPreferences:
         async with self._save_lock:
             self.snapshot()
             if "voice_id" in fields:
@@ -69,13 +73,13 @@ class SettingsService:
             self._current = self._effective(saved)
             return self._current
 
-    async def preview(self, payload: VoicePreviewRequest) -> bytes:
-        await self._require_voice(payload.voice)
+    async def preview(self, *, voice: str, text: str) -> bytes:
+        await self._require_voice(voice)
         adapter = None
         try:
-            adapter = self._provider.create_tts_for_voice(payload.voice)
+            adapter = self._provider.create_tts_for_voice(voice)
             async with asyncio.timeout(90):
-                pcm, rate = await adapter.synthesize(payload.text)
+                pcm, rate = await adapter.synthesize(text)
             if not pcm or len(pcm) % 2 or rate <= 0:
                 raise TtsConnectionError("Invalid preview audio.")
             return pcm16_to_wav(pcm, rate)

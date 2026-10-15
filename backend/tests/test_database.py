@@ -28,9 +28,11 @@ class DatabaseSessionTests(unittest.IsolatedAsyncioTestCase):
         runtime.close = AsyncMock()
         engine = Mock()
         engine.dispose = AsyncMock()
-        with (patch("app.main.dependencies.VoiceProviderRuntime", return_value=runtime),
-              patch("app.main.app_logger.configure"),
-              patch("app.main.engine", engine)):
+        with (
+            patch("app.bootstrap.VoiceProviderRuntime", return_value=runtime),
+            patch("app.bootstrap.app_logger.configure"),
+            patch("app.bootstrap.engine", engine),
+        ):
             app = create_app()
             with self.assertRaisesRegex(RuntimeError, "startup failed"):
                 async with app.router.lifespan_context(app):
@@ -56,6 +58,6 @@ class DatabaseHealthTests(unittest.TestCase):
                 session.execute.assert_awaited_once()
                 self.assertEqual(str(session.execute.call_args.args[0]), "SELECT 1")
                 self.assertEqual(response.status_code, 503 if failure else 200)
-                self.assertEqual(response.json(),
-                                 {"detail": "Database unavailable."} if failure
-                                 else {"status": "ok"})
+                self.assertEqual(
+                    response.json(), {"detail": "Database unavailable."} if failure else {"status": "ok"}
+                )

@@ -5,14 +5,8 @@ from collections.abc import AsyncIterator
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase
 
 from app import settings
-
-
-class Base(DeclarativeBase):
-    pass
-
 
 try:
     database_url = make_url(settings.DATABASE_URL)

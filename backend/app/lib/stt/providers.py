@@ -1,24 +1,38 @@
 """Local Whisper and optional Deepgram STT provider adapters."""
+
 from __future__ import annotations
+
 import asyncio
 import json
-import threading
 from collections.abc import AsyncIterator
 from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlencode
+
 import httpx
 from faster_whisper import WhisperModel
 from websockets.asyncio.client import connect
+
 from app import settings
-from app.observability import log_event
+from app.contracts.stt import (
+    LiveSttEvent,
+    Segment,
+    SttClosed,
+    SttConfigError,
+    SttConnectionError,
+    SttErrorEvent,
+    SttInterim,
+    SttSegmentFinal,
+    SttSpeechStarted,
+    SttUtteranceEnd,
+    Transcription,
+)
 from app.lib.logger import app_logger
-from app.services.stt import (BatchStt, LiveStt, LiveSttEvent, Segment, SttClosed,
-    SttConfigError, SttConnectionError, SttErrorEvent, SttInterim, SttSegmentFinal,
-    SttSpeechStarted, SttUtteranceEnd, Transcription)
+
 logger = app_logger
 
-class LocalWhisperStt(BatchStt):
+
+class LocalWhisperStt:
     def __init__(self) -> None:
         if Path(settings.WHISPER_MODEL).is_dir():
             model_path = settings.WHISPER_MODEL
@@ -45,8 +59,7 @@ class LocalWhisperStt(BatchStt):
             initial_prompt=settings.WHISPER_INITIAL_PROMPT,
         )
         items = [
-            Segment(start=segment.start, end=segment.end, text=segment.text.strip())
-            for segment in segments
+            Segment(start=segment.start, end=segment.end, text=segment.text.strip()) for segment in segments
         ]
         text = " ".join(item.text for item in items).strip()
         return Transcription(text=text, segments=items)
@@ -56,7 +69,7 @@ def local_whisper_available() -> bool:
     return Path(settings.WHISPER_MODEL).is_dir() or (settings.WHISPER_DIR / "model.bin").is_file()
 
 
-class DeepgramBatchStt(BatchStt):
+class DeepgramBatchStt:
     def __init__(
         self,
         *,
@@ -90,7 +103,7 @@ class DeepgramBatchStt(BatchStt):
                 timeout=self._timeout,
             )
         except httpx.HTTPError as error:
-            raise SttConnectionError(f"Could not reach Deepgram: {error}") from error
+            raise SttConnectionError("Could not reach Deepgram speech-to-text. Please try again.") from error
         _raise_for_status(response)
         body = response.json()
         try:
@@ -115,12 +128,10 @@ def _raise_for_status(response: httpx.Response) -> None:
         raise SttConfigError("The Deepgram account has insufficient credit for speech-to-text.")
     if status == 429:
         raise SttConnectionError("Deepgram rate limit reached. Wait a moment and try again.")
-    detail = response.text[:200].replace("\n", " ")
-    raise SttConnectionError(f"Deepgram speech-to-text failed (HTTP {status}): {detail}")
+    raise SttConnectionError(f"Deepgram speech-to-text failed (HTTP {status}). Please try again.")
 
 
-
-class DeepgramLiveStt(LiveStt):
+class DeepgramLiveStt:
     def __init__(
         self,
         *,
@@ -177,7 +188,7 @@ class DeepgramLiveStt(LiveStt):
             raise SttConnectionError(_connection_message(error)) from error
         self._closing = False
         self._receiver = asyncio.create_task(self._receive_loop())
-        log_event(
+        app_logger.event(
             "stt.live.connected",
             model=self._model,
             sample_rate=self.sample_rate,
@@ -223,7 +234,7 @@ class DeepgramLiveStt(LiveStt):
                 await asyncio.wait_for(ws.close(), timeout=2)
             except Exception:
                 pass
-        log_event("stt.live.closed")
+        app_logger.event("stt.live.closed")
 
     async def _receive_loop(self) -> None:
         reason = "connection closed"
@@ -263,12 +274,14 @@ class DeepgramLiveStt(LiveStt):
                 self._put(SttInterim(transcript))
         elif kind == "UtteranceEnd":
             last_word_end = payload.get("last_word_end")
-            self._put(SttUtteranceEnd(last_word_end=float(last_word_end) if last_word_end is not None else None))
+            self._put(
+                SttUtteranceEnd(last_word_end=float(last_word_end) if last_word_end is not None else None)
+            )
         elif kind == "SpeechStarted":
             timestamp = payload.get("timestamp")
             self._put(SttSpeechStarted(timestamp=float(timestamp) if timestamp is not None else 0.0))
         elif kind == "Metadata":
-            log_event("stt.live.metadata", request_id=payload.get("request_id"))
+            app_logger.event("stt.live.metadata", request_id=payload.get("request_id"))
         elif kind == "Error":
             self._put(
                 SttErrorEvent(
@@ -306,22 +319,4 @@ def _connection_message(error: Exception) -> str:
         )
     if "402" in lowered:
         return "The Deepgram account has insufficient credit for live speech-to-text."
-    return f"Could not connect to Deepgram live speech-to-text: {text[:200]}"
-
-
-
-# --------------------------------------------------------------------------
-# Local (offline) singletons
-# --------------------------------------------------------------------------
-
-_whisper: LocalWhisperStt | None = None
-_whisper_lock = threading.Lock()
-
-
-def get_local_whisper() -> LocalWhisperStt:
-    global _whisper
-    if _whisper is None:
-        with _whisper_lock:
-            if _whisper is None:
-                _whisper = LocalWhisperStt()
-    return _whisper
+    return "Could not connect to Deepgram live speech-to-text. Please try again."

@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.domain.settings import DAILY_GOALS, Difficulty, PREVIEW_TEXT_MAX, VOICE_PATTERN
+from app.domain.settings import DAILY_GOALS, PREVIEW_TEXT_MAX, VOICE_PATTERN, Difficulty
 
 
 class SettingsResponse(BaseModel):

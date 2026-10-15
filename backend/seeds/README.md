@@ -15,7 +15,7 @@ Seeded vocabulary is not practised by default; switch items on from the
 Vocabulary page.
 
 To add a new kind of seed data, create a folder here, add a loader in
-`app/services/seed_data.py`, and register it in `SEEDERS` in `scripts/seed.py`.
+`app/lib/seed_files.py`, and register it in `SEEDERS` in `scripts/seed.py`.
 
 ## Vocabulary (`vocabulary/`)
 

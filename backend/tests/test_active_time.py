@@ -1,4 +1,5 @@
 """Timing protocol contracts and isolated PostgreSQL migration/storage checks."""
+
 import asyncio
 import os
 import unittest
@@ -9,41 +10,62 @@ from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.script import ScriptDirectory
-from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from support.providers import voice_providers
 
-from app.controllers.session_registry import SessionRegistry
+from app.contracts.persistence import DurationError, PersistenceError
 from app.controllers.voice_session import VoiceSession
 from app.lib.database import database_url, engine
 from app.models import Session
-from app.services.session_persistence import DurationError, PersistenceError, SessionPersistence
+from app.repositories.sessions import SessionRepository
+from app.services.voice.registry import SessionRegistry
 
 
 class TimingProtocolTests(unittest.IsolatedAsyncioTestCase):
     def make_session(self, registry=None, persistence=None):
-        persistence = persistence or Mock(spec=SessionPersistence)
+        persistence = persistence or Mock(spec=SessionRepository)
         persistence.start.return_value = []
         persistence.duration.return_value = 60
         persistence.performance_state.return_value = (None, 0)
         persistence.update_duration.return_value = 65
         persistence.complete.return_value = 70
         writer = Mock(send_control=AsyncMock(), drain=AsyncMock())
-        session = VoiceSession(session_id=str(uuid4()), writer=writer, deps=Mock(),
-                               close_socket=AsyncMock(), registry=registry or SessionRegistry(),
-                               persistence=persistence)
-        session._turns = Mock(ensure_tts=AsyncMock(return_value=Mock(sample_rate=24000)),
-                              cancel=AsyncMock(), drop_tts=AsyncMock())
+        session = VoiceSession(
+            session_id=str(uuid4()),
+            writer=writer,
+            deps=voice_providers(create_llm=Mock),
+            close_socket=AsyncMock(),
+            registry=registry or SessionRegistry(),
+            persistence=persistence,
+            vocabulary=None,
+        )
+        session._turns = Mock(
+            ensure_tts=AsyncMock(return_value=Mock(sample_rate=24000)),
+            cancel=AsyncMock(),
+            drop_tts=AsyncMock(),
+        )
         self.addAsyncCleanup(session.on_disconnect)
         return session, writer, persistence
 
     async def start(self, session, database_id=None):
-        await session.handle_event({"type": "session.start", "protocol_version": 1,
-                                   **({"database_session_id": database_id} if database_id else {})})
+        await session.handle_event(
+            {
+                "type": "session.start",
+                "protocol_version": 1,
+                **({"database_session_id": database_id} if database_id else {}),
+            }
+        )
 
     def checkpoint(self, session, total=65, kind="session.duration.update"):
-        return {"type": kind, "protocol_version": 1, "session_id": session.session_id,
-                "database_session_id": session.database_session_id, "duration_seconds": total}
+        return {
+            "type": kind,
+            "protocol_version": 1,
+            "session_id": session.session_id,
+            "database_session_id": session.database_session_id,
+            "duration_seconds": total,
+        }
 
     def events(self, writer, kind):
         return [call.args[0] for call in writer.send_control.call_args_list if call.args[0]["type"] == kind]
@@ -77,8 +99,11 @@ class TimingProtocolTests(unittest.IsolatedAsyncioTestCase):
         await self.start(session)
         for total in [True, False, -1, 2_147_483_648, 1.1, "65", None]:
             await session.handle_event(self.checkpoint(session, total))
-        for field, value in [("session_id", str(uuid4())), ("database_session_id", str(uuid4())),
-                             ("protocol_version", 2)]:
+        for field, value in [
+            ("session_id", str(uuid4())),
+            ("database_session_id", str(uuid4())),
+            ("protocol_version", 2),
+        ]:
             await session.handle_event({**self.checkpoint(session), field: value})
         persistence.update_duration.assert_not_awaited()
         self.assertEqual(len(self.events(writer, "session.duration.error")), 11)
@@ -179,7 +204,7 @@ class TimingProtocolTests(unittest.IsolatedAsyncioTestCase):
         transaction.__aexit__.side_effect = SQLAlchemyError("Commit failed")
         factory = Mock()
         factory.begin.return_value = transaction
-        persistence = SessionPersistence(factory)
+        persistence = SessionRepository(factory)
         for operation in [persistence.update_duration, persistence.complete]:
             with self.assertRaises(PersistenceError):
                 await operation(uuid4(), 65)
@@ -197,17 +222,19 @@ class PostgresActiveTimeTests(unittest.IsolatedAsyncioTestCase):
         revisions = list(reversed(list(ScriptDirectory.from_config(config).walk_revisions())))
         # Test this revision itself; later revisions are applied when a test needs the current schema.
         index = next(i for i, revision in enumerate(revisions) if revision.revision == "c6a91f3b8d20")
-        self.active_time, self.later = revisions[index], revisions[index + 1:]
+        self.active_time, self.later = revisions[index], revisions[index + 1 :]
         await self.migrate(revisions[:index])
-        self.factory = async_sessionmaker(bind=self.connection, expire_on_commit=False,
-                                         join_transaction_mode="create_savepoint")
-        self.persistence = SessionPersistence(self.factory)
+        self.factory = async_sessionmaker(
+            bind=self.connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
+        )
+        self.persistence = SessionRepository(self.factory)
 
     async def migrate(self, revisions, downgrade=False):
         def run(connection):
             with Operations.context(MigrationContext.configure(connection)):
                 for revision in revisions:
                     (revision.module.downgrade if downgrade else revision.module.upgrade)()
+
         await self.connection.run_sync(run)
 
     async def asyncTearDown(self):
@@ -216,10 +243,20 @@ class PostgresActiveTimeTests(unittest.IsolatedAsyncioTestCase):
         await engine.dispose()
 
     async def test_migration_backfills_nulls_preserves_values_and_downgrades(self):
-        await self.connection.execute(text("INSERT INTO sessions (id, duration_seconds) VALUES (:id, NULL), (:other, 42)"),
-                                      {"id": uuid4(), "other": uuid4()})
+        await self.connection.execute(
+            text("INSERT INTO sessions (id, duration_seconds) VALUES (:id, NULL), (:other, 42)"),
+            {"id": uuid4(), "other": uuid4()},
+        )
         await self.migrate([self.active_time])
-        rows = (await self.connection.execute(text("SELECT duration_seconds FROM sessions ORDER BY duration_seconds"))).scalars().all()
+        rows = (
+            (
+                await self.connection.execute(
+                    text("SELECT duration_seconds FROM sessions ORDER BY duration_seconds")
+                )
+            )
+            .scalars()
+            .all()
+        )
         self.assertEqual(rows, [0, 42])
         identity = uuid4()
         await self.connection.execute(text("INSERT INTO sessions (id) VALUES (:id)"), {"id": identity})
@@ -227,11 +264,23 @@ class PostgresActiveTimeTests(unittest.IsolatedAsyncioTestCase):
         for value in [None, -1]:
             with self.assertRaises(IntegrityError):
                 async with self.factory.begin() as session:
-                    await session.execute(text("INSERT INTO sessions (id, duration_seconds) VALUES (:id, :value)"),
-                                          {"id": uuid4(), "value": value})
+                    await session.execute(
+                        text("INSERT INTO sessions (id, duration_seconds) VALUES (:id, :value)"),
+                        {"id": uuid4(), "value": value},
+                    )
         await self.migrate([self.active_time], downgrade=True)
-        nullable = await self.connection.scalar(text("SELECT is_nullable FROM information_schema.columns WHERE table_schema = :schema AND table_name = 'sessions' AND column_name = 'duration_seconds'"), {"schema": self.schema})
-        default = await self.connection.scalar(text("SELECT column_default FROM information_schema.columns WHERE table_schema = :schema AND table_name = 'sessions' AND column_name = 'duration_seconds'"), {"schema": self.schema})
+        nullable = await self.connection.scalar(
+            text(
+                "SELECT is_nullable FROM information_schema.columns WHERE table_schema = :schema AND table_name = 'sessions' AND column_name = 'duration_seconds'"
+            ),
+            {"schema": self.schema},
+        )
+        default = await self.connection.scalar(
+            text(
+                "SELECT column_default FROM information_schema.columns WHERE table_schema = :schema AND table_name = 'sessions' AND column_name = 'duration_seconds'"
+            ),
+            {"schema": self.schema},
+        )
         self.assertEqual(nullable, "YES")
         self.assertIsNone(default)
         self.assertEqual(await self.connection.scalar(text("SELECT MAX(duration_seconds) FROM sessions")), 42)
@@ -264,13 +313,18 @@ class PostgresActiveTimeTests(unittest.IsolatedAsyncioTestCase):
         # is committed, and it is removed in finally; no application rows change.
         await self.transaction.commit()
         self.transaction = await self.connection.begin()
-        isolated = create_async_engine(database_url, connect_args={
-            "server_settings": {"search_path": self.schema}, "command_timeout": 10,
-        })
+        isolated = create_async_engine(
+            database_url,
+            connect_args={
+                "server_settings": {"search_path": self.schema},
+                "command_timeout": 10,
+            },
+        )
         try:
-            persistence = SessionPersistence(async_sessionmaker(isolated, expire_on_commit=False))
-            results = await asyncio.gather(*(persistence.update_duration(identity, total)
-                                            for total in [60, 65, 62, 65, 61, 70, 68]))
+            persistence = SessionRepository(async_sessionmaker(isolated, expire_on_commit=False))
+            results = await asyncio.gather(
+                *(persistence.update_duration(identity, total) for total in [60, 65, 62, 65, 61, 70, 68])
+            )
             self.assertTrue(all(60 <= total <= 70 for total in results))
             self.assertEqual(await persistence.duration(identity), 70)
             self.assertEqual(await persistence.complete(identity, 68), 70)

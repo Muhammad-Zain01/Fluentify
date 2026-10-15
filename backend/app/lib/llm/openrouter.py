@@ -10,16 +10,20 @@ from typing import Any
 from openai import AsyncOpenAI
 
 from app import settings
-from app.services.llm import (
-    Completed, LlmClient, LlmEvent, LlmJsonError, StreamError, TextDelta, ToolCallDelta,
+from app.contracts.llm import (
+    Completed,
+    LlmEvent,
+    LlmJsonError,
+    StreamError,
+    TextDelta,
+    ToolCallDelta,
 )
-from app.services.prompt import PromptRepository
+from app.lib.logger import app_logger
 
 
-class OpenRouterLlm(LlmClient):
-    def __init__(self, client: AsyncOpenAI | None = None, *, prompt: PromptRepository | None = None) -> None:
+class OpenRouterLlm:
+    def __init__(self, client: AsyncOpenAI | None = None) -> None:
         self._client = client
-        self._prompt = prompt or PromptRepository("tutor")
 
     def _get_client(self) -> AsyncOpenAI:
         if self._client is None:
@@ -29,8 +33,11 @@ class OpenRouterLlm(LlmClient):
                     "LLM_API_KEY is not set. Add your OpenRouter key to backend/.env "
                     "or point LLM_BASE_URL at a local OpenAI-compatible server."
                 )
-            self._client = AsyncOpenAI(base_url=settings.LLM_BASE_URL, api_key=api_key or "local",
-                                       timeout=settings.LLM_TIMEOUT_SECONDS)
+            self._client = AsyncOpenAI(
+                base_url=settings.LLM_BASE_URL,
+                api_key=api_key or "local",
+                timeout=settings.LLM_TIMEOUT_SECONDS,
+            )
         return self._client
 
     async def aclose(self) -> None:
@@ -41,25 +48,28 @@ class OpenRouterLlm(LlmClient):
     async def stream_chat(self, messages: list[dict[str, str]]) -> AsyncIterator[LlmEvent]:
         try:
             client = self._get_client()
-            system_prompt = self._prompt.load()
         except Exception as error:
-            yield StreamError(_describe(error), "connect")
+            app_logger.error("llm.provider.failed", exception=error)
+            yield StreamError("The language model is unavailable. Please try again.", "connect")
             return
         try:
             stream = await client.chat.completions.create(
                 model=settings.LLM_MODEL,
-                messages=[{"role": "system", "content": system_prompt}, *messages],
+                messages=messages,
                 stream=True,
             )
         except Exception as error:
-            yield StreamError(_describe(error), "connect")
+            app_logger.error("llm.provider.failed", exception=error)
+            yield StreamError("The language model is unavailable. Please try again.", "connect")
             return
         finish_reason: str | None = None
         usage: dict[str, Any] | None = None
         try:
             async for chunk in stream:
                 if getattr(chunk, "error", None):
-                    yield StreamError("The language model could not complete the reply. Please try again.", "stream")
+                    yield StreamError(
+                        "The language model could not complete the reply. Please try again.", "stream"
+                    )
                     return
                 for event in _chunk_events(chunk):
                     yield event
@@ -69,26 +79,43 @@ class OpenRouterLlm(LlmClient):
                 if getattr(chunk, "usage", None) is not None:
                     usage = _usage_to_dict(chunk.usage)
         except Exception as error:
-            yield StreamError(_describe(error), "stream")
+            app_logger.error("llm.provider.failed", exception=error)
+            yield StreamError("The language model is unavailable. Please try again.", "stream")
             return
         finally:
             await stream.close()
         yield Completed(finish_reason=finish_reason, usage=usage)
 
-    async def complete_json(self, system_prompt: str, messages: list[dict[str, str]],
-                            schema: dict[str, Any], *, schema_name: str) -> dict[str, Any]:
+    async def complete_json(
+        self,
+        system_prompt: str,
+        messages: list[dict[str, str]],
+        schema: dict[str, Any],
+        *,
+        schema_name: str,
+        timeout: float | None = None,
+    ) -> dict[str, Any]:
         try:
             client = self._get_client()
-            response = await asyncio.wait_for(client.chat.completions.create(
-                model=settings.LLM_MODEL,
-                messages=[{"role": "system", "content": system_prompt}, *messages],
-                temperature=0,
-                response_format={"type": "json_schema", "json_schema": {
-                    "name": schema_name, "strict": True, "schema": schema,
-                }},
-            ), settings.PERFORMANCE_TIMEOUT_SECONDS)
+            response = await asyncio.wait_for(
+                client.chat.completions.create(
+                    model=settings.LLM_MODEL,
+                    messages=[{"role": "system", "content": system_prompt}, *messages],
+                    temperature=0,
+                    response_format={
+                        "type": "json_schema",
+                        "json_schema": {
+                            "name": schema_name,
+                            "strict": True,
+                            "schema": schema,
+                        },
+                    },
+                ),
+                timeout if timeout is not None else settings.LLM_TIMEOUT_SECONDS,
+            )
         except Exception as error:
-            raise LlmJsonError(_describe(error)) from error
+            app_logger.error("llm.provider.failed", exception=error)
+            raise LlmJsonError("The language model is unavailable. Please try again.") from error
         choices = getattr(response, "choices", None) or []
         message = getattr(choices[0], "message", None) if choices else None
         content = getattr(message, "content", None)
@@ -114,11 +141,14 @@ def _chunk_events(chunk: Any) -> list[LlmEvent]:
             events.append(TextDelta(content))
         for call in getattr(delta, "tool_calls", None) or []:
             function = getattr(call, "function", None)
-            events.append(ToolCallDelta(
-                index=int(getattr(call, "index", 0) or 0), id=getattr(call, "id", None),
-                name=getattr(function, "name", None) if function is not None else None,
-                arguments=getattr(function, "arguments", None) if function is not None else None,
-            ))
+            events.append(
+                ToolCallDelta(
+                    index=int(getattr(call, "index", 0) or 0),
+                    id=getattr(call, "id", None),
+                    name=getattr(function, "name", None) if function is not None else None,
+                    arguments=getattr(function, "arguments", None) if function is not None else None,
+                )
+            )
     return events
 
 
@@ -127,10 +157,8 @@ def _usage_to_dict(usage: Any) -> dict[str, Any]:
         method = getattr(usage, attribute, None)
         if callable(method):
             return method()
-    return {key: getattr(usage, key) for key in ("prompt_tokens", "completion_tokens", "total_tokens")
-            if getattr(usage, key, None) is not None}
-
-
-def _describe(error: Exception, limit: int = 300) -> str:
-    text = str(error).strip() or error.__class__.__name__
-    return text[:limit]
+    return {
+        key: getattr(usage, key)
+        for key in ("prompt_tokens", "completion_tokens", "total_tokens")
+        if getattr(usage, key, None) is not None
+    }

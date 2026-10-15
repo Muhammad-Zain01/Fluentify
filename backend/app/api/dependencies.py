@@ -1,0 +1,71 @@
+"""Typed transport dependencies for resources constructed during application startup."""
+
+from typing import Any, cast
+
+from fastapi import HTTPException
+from starlette.requests import HTTPConnection
+
+from app.contracts.providers import VoiceProviders
+from app.lib.llm.openrouter_usage import OpenRouterUsageClient
+from app.repositories.sessions import SessionRepository
+from app.repositories.vocabulary import VocabularyRepository
+from app.services.settings import SettingsService
+from app.services.vocabulary.definer import VocabularyDefiner
+from app.services.vocabulary.service import VocabularyService
+from app.services.voice.registry import SessionRegistry
+from app.services.voice.speech import SpeechService
+
+
+def _require(connection: HTTPConnection, name: str, message: str) -> Any:
+    value = getattr(connection.app.state, name, None)
+    if value is None:
+        raise HTTPException(status_code=503, detail=message)
+    return value
+
+
+def get_settings_service(connection: HTTPConnection) -> SettingsService:
+    return cast(SettingsService, _require(connection, "settings_service", "Settings are unavailable."))
+
+
+def get_session_repository(connection: HTTPConnection) -> SessionRepository:
+    return cast(
+        SessionRepository, _require(connection, "session_repository", "Conversation storage is unavailable.")
+    )
+
+
+def get_vocabulary_repository(connection: HTTPConnection) -> VocabularyRepository:
+    return cast(
+        VocabularyRepository,
+        _require(connection, "vocabulary_repository", "Vocabulary storage is unavailable."),
+    )
+
+
+def get_vocabulary_service(connection: HTTPConnection) -> VocabularyService:
+    return cast(
+        VocabularyService, _require(connection, "vocabulary_service", "Vocabulary storage is unavailable.")
+    )
+
+
+def get_vocabulary_definer(connection: HTTPConnection) -> VocabularyDefiner:
+    return cast(
+        VocabularyDefiner,
+        _require(connection, "vocabulary_definer", "Vocabulary definitions are unavailable."),
+    )
+
+
+def get_usage_reader(connection: HTTPConnection) -> OpenRouterUsageClient:
+    return cast(
+        OpenRouterUsageClient, _require(connection, "usage_reader", "Dashboard credits are unavailable.")
+    )
+
+
+def get_voice_providers(connection: HTTPConnection) -> VoiceProviders:
+    return cast(VoiceProviders, _require(connection, "voice_providers", "Voice providers are unavailable."))
+
+
+def get_session_registry(connection: HTTPConnection) -> SessionRegistry:
+    return cast(SessionRegistry, _require(connection, "session_registry", "Voice sessions are unavailable."))
+
+
+def get_speech_service(connection: HTTPConnection) -> SpeechService:
+    return cast(SpeechService, _require(connection, "speech_service", "Speech is unavailable."))

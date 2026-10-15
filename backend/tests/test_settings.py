@@ -1,38 +1,40 @@
 """Settings contracts, commit/cache consistency, TTS integration, and real migrations."""
 
 import asyncio
-from dataclasses import replace
 import io
 import json
 import os
 import unittest
+import wave
+from dataclasses import replace
 from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
-import wave
 
+import httpx
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.script import ScriptDirectory
-import httpx
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from support.providers import voice_providers
+from support.speech import FakeSpeech, RecordingSink
 
-from app.domain.settings import InvalidVoice, LearnerPreferences, SettingsError
+from app.bootstrap import VoiceProviderRuntime
+from app.contracts.llm import Completed, TextDelta
+from app.contracts.settings import InvalidVoice, SettingsError
+from app.contracts.tts import TtsConnectionError
+from app.domain.settings import LearnerPreferences
 from app.lib.database import engine
 from app.main import create_app
+from app.repositories.settings import SettingsRepository
 from app.schemas.settings import SettingsUpdate, VoicePreviewRequest
-from app.services.conversation_store import ConversationStore
-from app.services.dependencies import VoiceDeps, VoiceProviderRuntime
-from app.services.llm import Completed, TextDelta
 from app.services.settings import SettingsService
-from app.services.settings_store import SettingsStore
-from app.services.tts import TtsConnectionError
-from app.services.voice_turn import VoiceTurnService
-from test_voice_regressions import FakeSpeech, RecordingSink
+from app.services.voice.conversation import ConversationBuffer
+from app.services.voice.turn import VoiceTurnService
 
 
 class MemoryStore:
@@ -51,29 +53,55 @@ class MemoryStore:
 
 def fake_provider():
     provider = Mock()
-    provider.available_voice_ids = AsyncMock(return_value=[
-        "af_heart", "af_bella", "bf_emma", "am_adam", "af_v0bella", "zf_xiaoxiao", "af_heart",
-    ])
+    provider.available_voice_ids = AsyncMock(
+        return_value=[
+            "af_heart",
+            "af_bella",
+            "bf_emma",
+            "am_adam",
+            "af_v0bella",
+            "zf_xiaoxiao",
+            "af_heart",
+        ]
+    )
     provider.create_tts_for_voice.return_value = Mock(
-        synthesize=AsyncMock(return_value=(b"\x00\x00" * 100, 24000)), close=AsyncMock(),
+        synthesize=AsyncMock(return_value=(b"\x00\x00" * 100, 24000)),
+        close=AsyncMock(),
     )
     return provider
 
 
 class SettingsSchemaTests(unittest.TestCase):
     def test_trim_name_clear_and_partial_aliases(self):
-        self.assertEqual(SettingsUpdate(fullName="  Zain  ").model_dump(exclude_unset=True), {"full_name": "Zain"})
+        self.assertEqual(
+            SettingsUpdate(fullName="  Zain  ").model_dump(exclude_unset=True), {"full_name": "Zain"}
+        )
         self.assertEqual(SettingsUpdate(fullName="").full_name, "")
-        self.assertEqual(SettingsUpdate(dailyGoal=20).model_dump(exclude_unset=True), {"daily_goal_minutes": 20})
+        self.assertEqual(
+            SettingsUpdate(dailyGoal=20).model_dump(exclude_unset=True), {"daily_goal_minutes": 20}
+        )
 
     def test_invalid_settings_rejected(self):
         for payload in [
-            {}, {"fullName": None}, {"fullName": "a" * 61}, {"fullName": 123},
-            {"dailyGoal": None}, {"dailyGoal": True}, {"dailyGoal": "20"}, {"dailyGoal": 20.0},
-            {"dailyGoal": 25}, {"difficulty": "expert"}, {"difficulty": None},
-            {"voice": "am_adam"}, {"voice": "af_v0bella"}, {"voice": None},
-            {"voice": "af_heart+bf_emma"}, {"voice_id": "af_heart"}, {"mute": True},
-            {"speechSpeed": 1.25}, {"fullName": "Zain", "extra": True},
+            {},
+            {"fullName": None},
+            {"fullName": "a" * 61},
+            {"fullName": 123},
+            {"dailyGoal": None},
+            {"dailyGoal": True},
+            {"dailyGoal": "20"},
+            {"dailyGoal": 20.0},
+            {"dailyGoal": 25},
+            {"difficulty": "expert"},
+            {"difficulty": None},
+            {"voice": "am_adam"},
+            {"voice": "af_v0bella"},
+            {"voice": None},
+            {"voice": "af_heart+bf_emma"},
+            {"voice_id": "af_heart"},
+            {"mute": True},
+            {"speechSpeed": 1.25},
+            {"fullName": "Zain", "extra": True},
         ]:
             with self.subTest(payload=payload), self.assertRaises(ValidationError):
                 SettingsUpdate(**payload)
@@ -101,8 +129,8 @@ class SettingsServiceTests(unittest.IsolatedAsyncioTestCase):
             self.service.snapshot().voice_id = "bf_emma"
 
     async def test_partial_save_and_restart_preserve_all_values(self):
-        await self.service.update(SettingsUpdate(fullName="Zain", dailyGoal=20, difficulty="advanced"))
-        await self.service.update(SettingsUpdate(voice="bf_emma"))
+        await self.service.update({"full_name": "Zain", "daily_goal_minutes": 20, "difficulty": "advanced"})
+        await self.service.update({"voice_id": "bf_emma"})
         self.assertEqual(self.service.snapshot(), LearnerPreferences("Zain", 20, "advanced", "bf_emma"))
         restarted = SettingsService(self.store, self.provider, default_voice="af_heart")
         await restarted.load()
@@ -113,7 +141,7 @@ class SettingsServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([voice["id"] for voice in voices], ["af_bella", "af_heart", "bf_emma"])
         self.assertEqual(voices[-1], {"id": "bf_emma", "name": "Emma", "accent": "british"})
         with self.assertRaises(InvalidVoice):
-            await self.service.update(SettingsUpdate(voice="af_missing"))
+            await self.service.update({"voice_id": "af_missing"})
         self.assertEqual(self.store.writes, [])
 
     async def test_settings_publish_only_after_save_finishes_and_saves_serialize(self):
@@ -126,9 +154,9 @@ class SettingsServiceTests(unittest.IsolatedAsyncioTestCase):
             return await original_patch(fields)
 
         self.store.patch = paused
-        first = asyncio.create_task(self.service.update(SettingsUpdate(fullName="Zain")))
+        first = asyncio.create_task(self.service.update({"full_name": "Zain"}))
         await entered.wait()
-        second = asyncio.create_task(self.service.update(SettingsUpdate(dailyGoal=20)))
+        second = asyncio.create_task(self.service.update({"daily_goal_minutes": 20}))
         await asyncio.sleep(0)
         self.assertEqual(self.service.snapshot().full_name, "")
         self.assertEqual(self.store.writes, [])
@@ -141,7 +169,7 @@ class SettingsServiceTests(unittest.IsolatedAsyncioTestCase):
         previous = self.service.snapshot()
         self.store.patch = AsyncMock(side_effect=SettingsError("Save failed"))
         with self.assertRaises(SettingsError):
-            await self.service.update(SettingsUpdate(voice="bf_emma"))
+            await self.service.update({"voice_id": "bf_emma"})
         self.assertIs(self.service.snapshot(), previous)
 
     async def test_cancelled_request_finishes_commit_and_cache_publication(self):
@@ -154,7 +182,7 @@ class SettingsServiceTests(unittest.IsolatedAsyncioTestCase):
             return await original_patch(fields)
 
         self.store.patch = paused
-        saving = asyncio.create_task(self.service.update(SettingsUpdate(difficulty="advanced")))
+        saving = asyncio.create_task(self.service.update({"difficulty": "advanced"}))
         await entered.wait()
         saving.cancel()
         finish.set()
@@ -165,14 +193,16 @@ class SettingsServiceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_preview_wav_uses_selected_voice_and_never_saves(self):
         before = self.service.snapshot()
-        audio = await self.service.preview(VoicePreviewRequest(voice="bf_emma", text="  Custom sentence.  "))
+        audio = await self.service.preview(voice="bf_emma", text="Custom sentence.")
         self.provider.create_tts_for_voice.assert_called_once_with("bf_emma")
         adapter = self.provider.create_tts_for_voice.return_value
         adapter.synthesize.assert_awaited_once_with("Custom sentence.")
         adapter.close.assert_awaited_once()
         with wave.open(io.BytesIO(audio)) as wav:
-            self.assertEqual((wav.getframerate(), wav.getnchannels(), wav.getsampwidth(), wav.getnframes()),
-                             (24000, 1, 2, 100))
+            self.assertEqual(
+                (wav.getframerate(), wav.getnchannels(), wav.getsampwidth(), wav.getnframes()),
+                (24000, 1, 2, 100),
+            )
         self.assertIs(self.service.snapshot(), before)
         self.assertEqual(self.store.writes, [])
 
@@ -181,7 +211,7 @@ class SettingsServiceTests(unittest.IsolatedAsyncioTestCase):
         for failure in [TtsConnectionError("private provider details"), TimeoutError()]:
             adapter.synthesize.side_effect = failure
             with self.assertRaisesRegex(SettingsError, "could not be created"):
-                await self.service.preview(VoicePreviewRequest(voice="af_heart", text="Hi!"))
+                await self.service.preview(voice="af_heart", text="Hi!")
         self.assertEqual(adapter.close.await_count, 2)
         self.assertEqual(self.service.snapshot().voice_id, "af_heart")
 
@@ -194,7 +224,7 @@ class SettingsServiceTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.Event().wait()
 
         adapter.synthesize.side_effect = synthesize
-        preview = asyncio.create_task(self.service.preview(VoicePreviewRequest(voice="af_heart", text="Hi!")))
+        preview = asyncio.create_task(self.service.preview(voice="af_heart", text="Hi!"))
         await entered.wait()
         preview.cancel()
         with self.assertRaises(asyncio.CancelledError):
@@ -205,7 +235,7 @@ class SettingsServiceTests(unittest.IsolatedAsyncioTestCase):
         self.provider.available_voice_ids.side_effect = TtsConnectionError("private details")
         with self.assertRaisesRegex(SettingsError, "voices are unavailable"):
             await self.service.voices()
-        await self.service.update(SettingsUpdate(fullName="Zain"))
+        await self.service.update({"full_name": "Zain"})
         self.assertEqual(self.service.snapshot().full_name, "Zain")
 
     async def test_invalid_saved_voice_fails_load_instead_of_silently_replacing_it(self):
@@ -231,19 +261,23 @@ class SettingsApiTests(unittest.TestCase):
     def test_get_patch_match_existing_frontend_contract(self):
         client, service = self.make_client()
         response = client.get("/api/settings")
-        self.assertEqual(response.json(), {"fullName": "Zain", "dailyGoal": 20,
-                                           "difficulty": "advanced", "voice": "af_heart"})
+        self.assertEqual(
+            response.json(),
+            {"fullName": "Zain", "dailyGoal": 20, "difficulty": "advanced", "voice": "af_heart"},
+        )
         self.assertEqual(response.headers["cache-control"], "no-store")
         response = client.patch("/api/settings", json={"voice": "bf_emma"})
         self.assertEqual(response.json()["voice"], "bf_emma")
-        self.assertEqual(service.update.await_args.args[0].model_dump(exclude_unset=True), {"voice_id": "bf_emma"})
+        self.assertEqual(service.update.await_args.args[0], {"voice_id": "bf_emma"})
 
     def test_voices_and_custom_preview_match_frontend(self):
         client, service = self.make_client()
         self.assertEqual(client.get("/api/settings/voices").json(), {"voices": service.voices.return_value})
         response = client.post("/api/settings/voice-preview", json={"voice": "bf_emma", "text": "Hello!"})
-        self.assertEqual((response.status_code, response.headers["content-type"], response.content),
-                         (200, "audio/wav", b"RIFFpreview"))
+        self.assertEqual(
+            (response.status_code, response.headers["content-type"], response.content),
+            (200, "audio/wav", b"RIFFpreview"),
+        )
         self.assertEqual(response.headers["cache-control"], "no-store")
 
     def test_validation_and_safe_errors(self):
@@ -255,9 +289,14 @@ class SettingsApiTests(unittest.TestCase):
         self.assertEqual(client.patch("/api/settings", json={"voice": "af_missing"}).status_code, 422)
         service.update.side_effect = SettingsError("Settings could not be saved.")
         response = client.patch("/api/settings", json={"fullName": "Zain"})
-        self.assertEqual((response.status_code, response.json()), (503, {"detail": "Settings could not be saved."}))
+        self.assertEqual(
+            (response.status_code, response.json()), (503, {"detail": "Settings could not be saved."})
+        )
         service.preview.side_effect = SettingsError("Preview unavailable")
-        self.assertEqual(client.post("/api/settings/voice-preview", json={"voice": "bf_emma", "text": "Hi"}).status_code, 503)
+        self.assertEqual(
+            client.post("/api/settings/voice-preview", json={"voice": "bf_emma", "text": "Hi"}).status_code,
+            503,
+        )
 
     def test_uninitialized_service_returns_503(self):
         client = TestClient(create_app())
@@ -265,7 +304,7 @@ class SettingsApiTests(unittest.TestCase):
         self.assertEqual(client.get("/api/settings/voices").status_code, 503)
 
 
-class SettingsStoreFailureTests(unittest.IsolatedAsyncioTestCase):
+class SettingsRepositoryFailureTests(unittest.IsolatedAsyncioTestCase):
     async def test_commit_failure_cannot_publish_success(self):
         row = Mock(full_name="Zain", daily_goal_minutes=20, difficulty="advanced", voice_id="bf_emma")
         session = Mock(scalars=AsyncMock(return_value=Mock(one=Mock(return_value=row))))
@@ -274,7 +313,7 @@ class SettingsStoreFailureTests(unittest.IsolatedAsyncioTestCase):
         transaction.__aexit__.side_effect = SQLAlchemyError("private SQL and credentials")
         factory = Mock()
         factory.begin.return_value = transaction
-        store = SettingsStore(factory)
+        store = SettingsRepository(factory)
         with self.assertRaisesRegex(SettingsError, "could not be saved") as caught:
             await store.patch({"voice_id": "bf_emma"})
         self.assertNotIn("private", str(caught.exception))
@@ -282,10 +321,16 @@ class SettingsStoreFailureTests(unittest.IsolatedAsyncioTestCase):
     async def test_settings_load_failure_closes_runtime_and_engine(self):
         runtime = Mock(start=AsyncMock(), close=AsyncMock())
         database_engine = Mock(dispose=AsyncMock())
-        with (patch("app.main.dependencies.VoiceProviderRuntime", return_value=runtime),
-              patch("app.main.SettingsStore.load", new_callable=AsyncMock, side_effect=SettingsError("Database unavailable")),
-              patch("app.main.engine", database_engine),
-              patch("app.main.app_logger.configure")):
+        with (
+            patch("app.bootstrap.VoiceProviderRuntime", return_value=runtime),
+            patch(
+                "app.bootstrap.SettingsRepository.load",
+                new_callable=AsyncMock,
+                side_effect=SettingsError("Database unavailable"),
+            ),
+            patch("app.bootstrap.engine", database_engine),
+            patch("app.bootstrap.app_logger.configure"),
+        ):
             app = create_app()
             with self.assertRaisesRegex(RuntimeError, "Learner settings could not load"):
                 async with app.router.lifespan_context(app):
@@ -309,7 +354,7 @@ class SettingsProviderTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(runtime.close)
         service = SettingsService(MemoryStore(), runtime, default_voice="af_heart")
         await service.load()
-        await service.preview(VoicePreviewRequest(voice="bf_emma", text="Custom sentence."))
+        await service.preview(voice="bf_emma", text="Custom sentence.")
         self.assertEqual((requests[0]["voice"], requests[0]["input"]), ("bf_emma", "Custom sentence."))
         self.assertFalse(runtime._tts_http.is_closed)
         self.assertEqual(service.snapshot().voice_id, "af_heart")
@@ -317,8 +362,9 @@ class SettingsProviderTests(unittest.IsolatedAsyncioTestCase):
     async def test_bad_catalogue_is_safe(self):
         for payload in [{"voices": None}, [], "invalid JSON"]:
             runtime = VoiceProviderRuntime()
-            runtime._tts_http = httpx.AsyncClient(transport=httpx.MockTransport(
-                lambda request: httpx.Response(200, json=payload)))
+            runtime._tts_http = httpx.AsyncClient(
+                transport=httpx.MockTransport(lambda request: httpx.Response(200, json=payload))
+            )
             try:
                 with self.assertRaisesRegex(TtsConnectionError, "catalogue is unavailable"):
                     await runtime.available_voice_ids()
@@ -331,7 +377,7 @@ class SettingsTurnTests(unittest.IsolatedAsyncioTestCase):
         store, provider = MemoryStore(), fake_provider()
         settings = SettingsService(store, provider, default_voice="af_heart")
         await settings.load()
-        await settings.update(SettingsUpdate(fullName="Zain", difficulty="beginner"))
+        await settings.update({"full_name": "Zain", "difficulty": "beginner"})
         ready, release = asyncio.Event(), asyncio.Event()
         seen, adapters = [], []
 
@@ -351,31 +397,40 @@ class SettingsTurnTests(unittest.IsolatedAsyncioTestCase):
             return adapter
 
         read = Mock(side_effect=settings.snapshot)
-        service = VoiceTurnService(session_id="settings-test", deps=VoiceDeps(
-            create_llm=Reply, settings_snapshot=read, create_tts_for_voice=create,
-        ), sink=RecordingSink(), conversations=ConversationStore(), is_listening=lambda: False,
-            request_close=AsyncMock(), context=AsyncMock(return_value=[{"role": "system", "content": "Vocabulary context"}]))
+        service = VoiceTurnService(
+            session_id="settings-test",
+            deps=voice_providers(
+                create_llm=Reply,
+                settings_snapshot=read,
+                create_tts_for_voice=create,
+            ),
+            sink=RecordingSink(),
+            conversations=ConversationBuffer(),
+            is_listening=lambda: False,
+            request_close=AsyncMock(),
+            context=AsyncMock(return_value=[{"role": "system", "content": "Vocabulary context"}]),
+        )
         self.addAsyncCleanup(service.drop_tts)
         service.speech_speed = 1.25
         await service.start()
         turn = service.active_turn
         await ready.wait()
-        await settings.update(SettingsUpdate(voice="bf_emma", difficulty="advanced"))
+        await settings.update({"voice_id": "bf_emma", "difficulty": "advanced"})
         self.assertFalse(adapters[0][1].closed)
         release.set()
         await asyncio.wait_for(turn.task, 2)
         self.assertEqual(read.call_count, 1)
         self.assertEqual(len(adapters), 1)
         self.assertEqual(adapters[0][0], "af_heart")
-        self.assertIn("Zain", seen[0][0]["content"])
-        self.assertIn("short sentences", seen[0][0]["content"])
-        self.assertEqual(seen[0][1]["content"], "Vocabulary context")
+        self.assertIn("Zain", seen[0][1]["content"])
+        self.assertIn("short sentences", seen[0][1]["content"])
+        self.assertEqual(seen[0][2]["content"], "Vocabulary context")
         for _ in range(2):
             await service.start()
             await asyncio.wait_for(service.active_turn.task, 2)
         self.assertTrue(adapters[0][1].closed)
         self.assertEqual([voice for voice, _ in adapters], ["af_heart", "bf_emma"])
-        self.assertIn("nuanced topics", seen[1][0]["content"])
+        self.assertIn("nuanced topics", seen[1][1]["content"])
         adapters[-1][1].set_speed.assert_called_with(1.25)
 
 
@@ -390,14 +445,16 @@ class PostgresSettingsTests(unittest.IsolatedAsyncioTestCase):
         scripts = ScriptDirectory.from_config(Config("alembic.ini"))
         self.revision = scripts.get_revision("e8a4c7b2d910")
         await self.migrate()
-        self.factory = async_sessionmaker(bind=self.connection, expire_on_commit=False,
-                                         join_transaction_mode="create_savepoint")
-        self.store = SettingsStore(self.factory)
+        self.factory = async_sessionmaker(
+            bind=self.connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
+        )
+        self.store = SettingsRepository(self.factory)
 
     async def migrate(self, downgrade=False):
         def run(connection):
             with Operations.context(MigrationContext.configure(connection)):
                 (self.revision.module.downgrade if downgrade else self.revision.module.upgrade)()
+
         await self.connection.run_sync(run)
 
     async def asyncTearDown(self):
@@ -410,24 +467,38 @@ class PostgresSettingsTests(unittest.IsolatedAsyncioTestCase):
     async def test_defaults_upserts_restart_and_timestamps(self):
         self.assertEqual(await self.store.load(), LearnerPreferences())
         await self.store.patch({"full_name": "Zain", "daily_goal_minutes": 20})
-        before = (await self.connection.execute(text("SELECT created_at, updated_at FROM learner_settings"))).one()
+        before = (
+            await self.connection.execute(text("SELECT created_at, updated_at FROM learner_settings"))
+        ).one()
         await self.store.patch({"voice_id": "bf_emma", "difficulty": "advanced"})
-        after = (await self.connection.execute(text("SELECT created_at, updated_at FROM learner_settings"))).one()
+        after = (
+            await self.connection.execute(text("SELECT created_at, updated_at FROM learner_settings"))
+        ).one()
         self.assertEqual(before.created_at, after.created_at)
         self.assertGreater(after.updated_at, before.updated_at)
-        restarted = SettingsService(SettingsStore(self.factory), fake_provider(), default_voice="af_heart")
+        restarted = SettingsService(
+            SettingsRepository(self.factory), fake_provider(), default_voice="af_heart"
+        )
         await restarted.load()
         self.assertEqual(restarted.snapshot(), LearnerPreferences("Zain", 20, "advanced", "bf_emma"))
         self.assertEqual(await self.connection.scalar(text("SELECT count(*) FROM learner_settings")), 1)
 
     async def test_database_constraints_and_migration_downgrade(self):
         await self.store.patch({"full_name": ""})
-        for field, value in [("id", 2), ("daily_goal_minutes", 25), ("difficulty", "expert"),
-                             ("voice_id", "af_v0bella"), ("full_name", " spaced "),
-                             ("full_name", "x" * 61), ("daily_goal_minutes", None)]:
+        for field, value in [
+            ("id", 2),
+            ("daily_goal_minutes", 25),
+            ("difficulty", "expert"),
+            ("voice_id", "af_v0bella"),
+            ("full_name", " spaced "),
+            ("full_name", "x" * 61),
+            ("daily_goal_minutes", None),
+        ]:
             with self.subTest(field=field, value=value), self.assertRaises(SQLAlchemyError):
                 async with self.factory.begin() as session:
-                    await session.execute(text(f"UPDATE learner_settings SET {field} = :value"), {"value": value})
+                    await session.execute(
+                        text(f"UPDATE learner_settings SET {field} = :value"), {"value": value}
+                    )
         self.assertEqual(await self.store.load(), LearnerPreferences())
         await self.migrate(downgrade=True)
         self.assertIsNone(await self.connection.scalar(text("SELECT to_regclass('learner_settings')")))
@@ -439,10 +510,17 @@ class PostgresSettingsTests(unittest.IsolatedAsyncioTestCase):
     async def test_fifteen_minute_goal_round_trips_without_changing_other_settings(self):
         service = SettingsService(self.store, fake_provider(), default_voice="af_heart")
         await service.load()
-        await service.update(SettingsUpdate(fullName="Zain", difficulty="advanced", voice="bf_emma"))
-        saved = await service.update(SettingsUpdate(dailyGoal=15))
+        await service.update({"full_name": "Zain", "difficulty": "advanced", "voice_id": "bf_emma"})
+        saved = await service.update({"daily_goal_minutes": 15})
         self.assertEqual(saved, LearnerPreferences("Zain", 15, "advanced", "bf_emma"))
-        self.assertEqual(await self.connection.scalar(text("SELECT daily_goal_minutes FROM learner_settings WHERE id = 1")), 15)
-        restarted = SettingsService(SettingsStore(self.factory), fake_provider(), default_voice="af_heart")
+        self.assertEqual(
+            await self.connection.scalar(
+                text("SELECT daily_goal_minutes FROM learner_settings WHERE id = 1")
+            ),
+            15,
+        )
+        restarted = SettingsService(
+            SettingsRepository(self.factory), fake_provider(), default_voice="af_heart"
+        )
         await restarted.load()
         self.assertEqual(restarted.snapshot(), saved)

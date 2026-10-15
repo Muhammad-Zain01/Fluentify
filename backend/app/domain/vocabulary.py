@@ -15,9 +15,24 @@ CEFR_LEVELS: tuple[str, ...] = ("A1", "A2", "B1", "B2", "C1", "C2")
 # Topic or purpose of an item. The frontend keeps the matching labels in
 # src/features/vocabulary/presentation.js.
 Category = Literal[
-    "daily_life", "people", "feelings", "opinions", "connectors", "alternatives", "collocations",
-    "ideas", "descriptive", "phrasal_verbs", "work", "money", "health", "technology", "society",
-    "travel", "education", "reading",
+    "daily_life",
+    "people",
+    "feelings",
+    "opinions",
+    "connectors",
+    "alternatives",
+    "collocations",
+    "ideas",
+    "descriptive",
+    "phrasal_verbs",
+    "work",
+    "money",
+    "health",
+    "technology",
+    "society",
+    "travel",
+    "education",
+    "reading",
 ]
 CATEGORIES: tuple[str, ...] = Category.__args__
 
@@ -95,3 +110,25 @@ class VocabularyEntry(BaseModel):
         if problem := synonym_problem(self.term, self.synonyms):
             raise ValueError(problem)
         return self
+
+
+class VocabularyDraft(BaseModel):
+    term: str
+    item_type: ItemType
+    part_of_speech: str | None
+    definition: str
+    example_sentence: str | None
+    category: Category | None
+    cefr_level: CefrLevel | None
+    synonyms: list[Synonym]
+    recognized: bool
+
+
+def renamed_synonyms(term: str, synonyms: list[dict]) -> list[dict]:
+    """Renaming must not leave the new term as its own synonym."""
+    key = normalize_term(term)
+    return [synonym for synonym in synonyms if normalize_term(synonym["term"]) != key]
+
+
+class VocabularyCreateData(VocabularyEntry):
+    is_active: bool = False
