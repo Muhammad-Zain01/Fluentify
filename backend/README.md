@@ -268,6 +268,11 @@ they do not change the application's saved preferences.
   are dropped and logged as `reply.card.dropped` (reason only, no content); a
   block without a closing tag silences the rest of the reply. A reply that is
   only a card fails like an empty reply.
+- Correction cards are also spoken, without the LLM: right after the card,
+  `card_speech` in `learning_ui.py` builds speech from the validated fields
+  ("Instead of "…", say "…". Reason.", with First/Second… for several items)
+  and feeds it through the segmenter. Raw JSON never reaches TTS, the spoken
+  correction is not added to the chat text, and other card types stay silent.
 - Wire events: `assistant.text.delta` carries `part_index`; `assistant.ui`
   carries `turn_id`, `part_index` and the validated `ui` card;
   `assistant.text.done` adds `parts` (ordered text and card parts) for replies

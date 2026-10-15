@@ -29,6 +29,7 @@ from app.domain.learning_ui import (
     MAX_BLOCK_BYTES,
     CardError,
     card_json_schema,
+    card_speech,
     context_content,
     validate_card,
     validate_parts,
@@ -219,6 +220,39 @@ class CardSchemaTests(unittest.TestCase):
         self.assertTrue(text.endswith("Try again?"))
         self.assertNotIn("{", text)
 
+    def test_correction_speech_reads_each_fix_like_a_teacher(self):
+        card = {
+            "type": "correction",
+            "data": {
+                "items": [
+                    {
+                        "original": "a lot of issues in the past",
+                        "corrected": "There have been a lot of issues in the past",
+                        "reason": "this needs a subject and a verb",
+                    },
+                    {"original": "I will be going to implement React.", "corrected": "Are you using React?"},
+                ]
+            },
+        }
+        self.assertEqual(
+            card_speech(validate_card(card)),
+            'First, instead of "a lot of issues in the past", say '
+            '"There have been a lot of issues in the past." This needs a subject and a verb. '
+            'Second, instead of "I will be going to implement React", say "Are you using React?"',
+        )
+        self.assertEqual(
+            card_speech(CORRECTION),
+            'Instead of "Yesterday I go to work", say "Yesterday I went to work." '
+            "Use the past tense for a completed action.",
+        )
+
+    def test_only_corrections_are_spoken(self):
+        for kind, data in EXAMPLES.items():
+            with self.subTest(kind=kind):
+                speech = card_speech({"type": kind, "data": data})
+                self.assertEqual(bool(speech), kind == "correction")
+                self.assertNotIn("{", speech)
+
 
 class VisualBlockParserTests(unittest.TestCase):
     expected = [
@@ -349,12 +383,16 @@ class ReplyStreamCardTests(unittest.IsolatedAsyncioTestCase):
             chunks = [REPLY[index : index + size] for index in range(0, len(REPLY), size)]
             events = await self.collect(ScriptedLlm(chunks))
             speech = " ".join(event.text for event in events if isinstance(event, SpeechPhrase))
+            text = "".join(event.text for event in events if isinstance(event, ReplyText))
             with self.subTest(size=size):
                 self.assertEqual(
                     " ".join(speech.split()),
                     "You're describing yesterday, so use the past tense. "
+                    'Instead of "Yesterday I go to work", say "Yesterday I went to work." '
+                    "Use the past tense for a completed action. "
                     "Can you try another sentence about yesterday?",
                 )
+                self.assertNotIn("Instead of", text)
                 self.assertEqual(
                     [event.card for event in events if isinstance(event, ReplyCard)], [CORRECTION]
                 )
@@ -365,6 +403,29 @@ class ReplyStreamCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(phrases, ["No full stop here", "Next part."])
         kinds = [type(event).__name__ for event in events if not isinstance(event, ReplyText)]
         self.assertLess(kinds.index("SpeechPhrase"), kinds.index("ReplyCard"))
+
+    async def test_correction_is_spoken_after_its_card_but_not_added_to_chat_text(self):
+        events = await self.collect(
+            ScriptedLlm([f"One fix below. {block(CORRECTION)} {block(PRACTICE)} Ready?"])
+        )
+        kinds = [type(event).__name__ for event in events if not isinstance(event, ReplyText)]
+        phrases = [event.text.strip() for event in events if isinstance(event, SpeechPhrase)]
+        self.assertEqual(
+            phrases,
+            [
+                "One fix below.",
+                'Instead of "Yesterday I go to work", say "Yesterday I went to work."',
+                "Use the past tense for a completed action.",
+                "Ready?",
+            ],
+        )
+        self.assertEqual(
+            kinds[:6],
+            ["SpeechPhrase", "ReplyCard", "SpeechPhrase", "SpeechPhrase", "ReplyCard", "SpeechPhrase"],
+        )
+        text = "".join(event.text for event in events if isinstance(event, ReplyText))
+        # Spacing around blocks belongs to the layout; the parts keep the text apart.
+        self.assertEqual(text, "One fix below.Ready?")
 
     async def test_timeout_flush_during_a_paused_block_speaks_nothing_from_it(self):
         long_text = "This is a long sentence that keeps going without any punctuation at all for a while "

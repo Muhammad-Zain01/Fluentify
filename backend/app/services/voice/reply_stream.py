@@ -1,6 +1,7 @@
 """Stream reply text and extract speech phrases on independent deadlines.
 
 Visual `<json>` blocks are separated before any text reaches chat or speech.
+Corrections are then spoken from the validated card's fields.
 """
 
 from __future__ import annotations
@@ -20,9 +21,10 @@ from app.contracts.voice import (
     ReplyTools,
     SpeechPhrase,
 )
+from app.domain.learning_ui import card_speech
 from app.services.voice.text_segmenter import TextSegmenter
 from app.services.voice.tools import ToolCallAssembler
-from app.services.voice.visual_blocks import BlockCard, BlockDropped, BlockText, VisualBlockParser
+from app.services.voice.visual_blocks import BlockDropped, BlockText, VisualBlockParser
 
 ReplyEvent = (
     ReplyText | SpeechPhrase | ReplyCard | ReplyCardDropped | ReplyTools | ReplyComplete | ReplyFailed
@@ -80,11 +82,16 @@ class ReplyStreamService:
                             deadline = None
                             if remainder:
                                 yield SpeechPhrase(remainder)
-                            yield (
-                                ReplyCard(item.card)
-                                if isinstance(item, BlockCard)
-                                else ReplyCardDropped(item.reason)
-                            )
+                            if isinstance(item, BlockDropped):
+                                yield ReplyCardDropped(item.reason)
+                                continue
+                            yield ReplyCard(item.card)
+                            # Spoken from the validated card, never from the raw JSON.
+                            for phrase in segmenter.feed(card_speech(item.card)):
+                                yield SpeechPhrase(phrase)
+                            remainder = segmenter.finish()
+                            if remainder:
+                                yield SpeechPhrase(remainder)
                         if deadline is not None and loop.time() >= deadline:
                             partial = segmenter.flush_safe_prefix(minimum_chars=48)
                             deadline = None

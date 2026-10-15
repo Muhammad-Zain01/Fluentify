@@ -197,6 +197,36 @@ def card_context(card: dict[str, Any]) -> str:
     return f"[Shown {card['type']} card — {fields}]"
 
 
+_ORDINALS = ("First", "Second", "Third", "Fourth")
+_END_PUNCTUATION = ".!?…"
+
+
+def _sentence(text: str) -> str:
+    text = text[:1].upper() + text[1:]
+    return text if text.endswith(tuple(_END_PUNCTUATION)) else f"{text}."
+
+
+def card_speech(card: dict[str, Any]) -> str:
+    """What the tutor says aloud for a card, built from its fields without the LLM.
+
+    Corrections are read like a teacher would: the learner's wording, the fix and
+    why. Other card types are only shown, so they have nothing to say.
+    """
+    if card["type"] != "correction":
+        return ""
+    items = card["data"]["items"]
+    lines = []
+    for index, item in enumerate(items):
+        original = item["original"].rstrip(".,;:")
+        line = f'Instead of "{original}", say "{_sentence(item["corrected"])}"'
+        if len(items) > 1:
+            line = f"{_ORDINALS[index]}, {line[0].lower()}{line[1:]}"
+        if "reason" in item:
+            line += f" {_sentence(item['reason'])}"
+        lines.append(line)
+    return " ".join(lines)
+
+
 def context_content(parts: list[dict[str, Any]]) -> str:
     """Combine text and card notes in reply order for text-only LLM history."""
     pieces = []
