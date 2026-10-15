@@ -39,7 +39,7 @@ from app.services.progress.collector import Week, build_week
 from app.services.progress.writer import ReportWriter, ReportWritingError
 
 # Bump when a prompt or schema changes meaning, so cached segment analyses are redone.
-PROMPT_VERSION = "2026-10-15.1"
+PROMPT_VERSION = "2026-10-16.1"
 SEGMENT_CACHE_DAYS = 30
 INTERRUPTED = "The report was interrupted. Refresh to try again."
 

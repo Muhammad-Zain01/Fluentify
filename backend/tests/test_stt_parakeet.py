@@ -104,50 +104,33 @@ class ParakeetModelDir(tempfile.TemporaryDirectory):
 
 
 class ParakeetConfigTests(unittest.TestCase):
-    def test_parakeet_is_a_valid_provider_and_defaults_to_the_local_model_directory(self):
-        self.assertIn("parakeet", settings.VALID_STT_PROVIDERS)
-        self.assertIn("local", settings.VALID_STT_PROVIDERS)
+    def test_parakeet_is_the_only_provider_and_defaults_to_the_local_model_directory(self):
+        self.assertFalse(hasattr(settings, "STT_PROVIDER"))
+        self.assertFalse(hasattr(settings, "DEEPGRAM_API_KEY"))
         self.assertEqual(settings.PARAKEET_DIR, settings.MODELS_DIR / "parakeet")
         self.assertTrue(settings.PARAKEET_MODEL)
-
-    def test_parakeet_needs_no_credentials_but_unknown_providers_are_rejected(self):
-        with patch.object(settings, "STT_PROVIDER", "parakeet"):
-            self.assertFalse([p for p in settings.config_problems() if "STT_PROVIDER" in p])
-        with patch.object(settings, "STT_PROVIDER", "vosk"):
-            problems = [p for p in settings.config_problems() if "STT_PROVIDER must be" in p]
-        self.assertEqual(len(problems), 1)
-        self.assertIn("parakeet", problems[0])
+        self.assertFalse([problem for problem in settings.config_problems() if "STT" in problem])
 
 
 class ParakeetSelectionTests(unittest.IsolatedAsyncioTestCase):
     def test_availability_requires_package_and_local_weights(self):
         with ParakeetModelDir() as complete, ParakeetModelDir(weights=False) as partial:
-            with patch.object(settings, "STT_PROVIDER", "parakeet"):
-                with patch.object(settings, "PARAKEET_MODEL", complete):
-                    with patch.object(providers, "find_spec", return_value=object()):
-                        self.assertTrue(batch_stt_available())
-                    with patch.object(providers, "find_spec", return_value=None):
-                        self.assertFalse(batch_stt_available())
-                with patch.object(settings, "PARAKEET_MODEL", partial):
-                    with patch.object(providers, "find_spec", return_value=object()):
-                        self.assertFalse(batch_stt_available())
-
-    def test_availability_does_not_fall_back_to_whisper_files(self):
-        with (
-            patch.object(settings, "STT_PROVIDER", "parakeet"),
-            patch.object(providers, "parakeet_mlx_available", return_value=False),
-            patch.object(providers, "local_whisper_available", return_value=True),
-        ):
-            self.assertFalse(batch_stt_available())
+            with patch.object(settings, "PARAKEET_MODEL", complete):
+                with patch.object(providers, "find_spec", return_value=object()):
+                    self.assertTrue(batch_stt_available())
+                with patch.object(providers, "find_spec", return_value=None):
+                    self.assertFalse(batch_stt_available())
+            with patch.object(settings, "PARAKEET_MODEL", partial):
+                with patch.object(providers, "find_spec", return_value=object()):
+                    self.assertFalse(batch_stt_available())
 
     async def test_factory_requires_started_model(self):
         runtime = VoiceProviderRuntime()
-        with patch("app.bootstrap.settings.STT_PROVIDER", "parakeet"):
-            with self.assertRaises(ProviderConfigError):
-                runtime.create_batch_stt()
+        with self.assertRaises(ProviderConfigError):
+            runtime.create_batch_stt()
         await runtime.close()
 
-    async def test_start_loads_only_the_selected_provider_and_serves_it(self):
+    async def test_start_loads_the_model_and_serves_it(self):
         model = object()
         client = httpx.AsyncClient(
             transport=httpx.MockTransport(
@@ -157,16 +140,13 @@ class ParakeetSelectionTests(unittest.IsolatedAsyncioTestCase):
         runtime = VoiceProviderRuntime()
         try:
             with (
-                patch("app.bootstrap.settings.STT_PROVIDER", "parakeet"),
                 patch("app.bootstrap.settings.validate_voice_config"),
                 patch("app.bootstrap.stt_adapters.ParakeetMlxStt", return_value=model) as parakeet,
-                patch("app.bootstrap.stt_adapters.LocalWhisperStt") as whisper,
                 patch("app.bootstrap.httpx.AsyncClient", return_value=client),
             ):
                 await runtime.start()
                 self.assertIs(runtime.create_batch_stt(), model)
             parakeet.assert_called_once_with()
-            whisper.assert_not_called()
         finally:
             await runtime.close()
 
@@ -174,7 +154,6 @@ class ParakeetSelectionTests(unittest.IsolatedAsyncioTestCase):
         runtime = VoiceProviderRuntime()
         with ParakeetModelDir(weights=False) as directory:
             with (
-                patch("app.bootstrap.settings.STT_PROVIDER", "parakeet"),
                 patch("app.bootstrap.settings.validate_voice_config"),
                 patch.object(settings, "PARAKEET_MODEL", directory),
             ):
@@ -269,7 +248,7 @@ class ParakeetAdapterTests(unittest.TestCase):
     def test_missing_package_is_a_config_error_naming_the_fallback(self):
         with ParakeetModelDir() as directory, patch.object(settings, "PARAKEET_MODEL", directory):
             with patch.dict(sys.modules, {"parakeet_mlx": None}):
-                with self.assertRaisesRegex(SttConfigError, "STT_PROVIDER=local"):
+                with self.assertRaisesRegex(SttConfigError, "pip install -r requirements.txt"):
                     providers.ParakeetMlxStt()
 
 

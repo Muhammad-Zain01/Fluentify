@@ -25,12 +25,14 @@ from app.domain.progress import (
     PastReport,
     ReportText,
     SegmentAnalysis,
+    SkillResult,
     aggregate,
     cefr_band,
     cefr_progress,
     clamp_cefr,
     displayed_cefr,
     filler_rate,
+    overall_cefr,
     practice_words_used,
     report_json_schema,
     segment_json_schema,
@@ -80,7 +82,6 @@ def analysis(**overrides):
     value = {
         "evidence": "high",
         "skills": {key: judgement() for key in SKILL_KEYS},
-        "overall_cefr": 4.3,
         "strengths": [{"skill": "vocabulary", "quote": "edge cases", "note": "Precise."}],
         "weaknesses": [
             {"skill": "naturalness", "quote": "front and part", "better": "frontend", "note": "Translated."}
@@ -209,7 +210,7 @@ class AggregateTests(unittest.TestCase):
         judgements = {key: judgement(score, cefr) for key in SKILL_KEYS} | skills
         return AnalysedSegment(
             words,
-            SegmentAnalysis.model_validate(analysis(evidence=evidence, skills=judgements, overall_cefr=cefr)),
+            SegmentAnalysis.model_validate(analysis(evidence=evidence, skills=judgements)),
         )
 
     def test_weighted_by_words_and_evidence_ignoring_missing_skills(self):
@@ -226,8 +227,19 @@ class AggregateTests(unittest.TestCase):
         # Grammar: (80×300 + 40×100 + 10×500) / 900
         self.assertEqual(by_key["grammar"].score, round((80 * 300 + 40 * 100 + 10 * 500) / 900))
         self.assertEqual(by_key["fluency"].score, 80, "only the first segment scored fluency")
-        self.assertEqual(scores.cefr, clamp_cefr((5.0 * 300 + 3.0 * 100 + 1.0 * 500) / 900))
+        self.assertEqual(by_key["grammar"].cefr, clamp_cefr((5.0 * 300 + 3.0 * 100 + 1.0 * 500) / 900))
+        self.assertEqual(by_key["fluency"].cefr, 5.0)
+        # The overall level is the mean of the five skill levels.
+        self.assertEqual(scores.cefr, clamp_cefr((by_key["grammar"].cefr * 4 + 5.0) / 5))
         self.assertEqual(scores.top_patterns, [{"pattern": "articles", "label": "Articles", "count": 3}])
+
+    def test_overall_level_needs_three_judged_skills(self):
+        def results(*levels):
+            return [SkillResult(f"s{index}", "S", None, level) for index, level in enumerate(levels)]
+
+        self.assertEqual(overall_cefr(results(3.0, 4.0, 5.0, None, None)), 4.0)
+        self.assertIsNone(overall_cefr(results(3.0, 4.0, None, None, None)))
+        self.assertIsNone(overall_cefr([]))
 
     def test_no_evidence_gives_none_and_changes_need_both_sides(self):
         empty = aggregate([self.segment(100, None, None, evidence="low")])
@@ -460,8 +472,8 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
         report_id, result = store.finish.await_args.args
         self.assertEqual(report_id, outcome.report["id"])
         self.assertEqual(result["status"], "completed")
-        self.assertEqual(result["cefr"], 4.3)
-        self.assertEqual(result["display_cefr"], 4.3)
+        self.assertEqual(result["cefr"], 4.2)
+        self.assertEqual(result["display_cefr"], 4.2)
         grammar = result["skills"][0]
         self.assertEqual((grammar["score"], grammar["change"], grammar["note"]), (60, 5, "grammar note"))
         self.assertEqual(result["summary"], "Solid B2 week.")

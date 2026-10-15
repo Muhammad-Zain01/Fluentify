@@ -58,7 +58,6 @@ def make_deps(calls, status=200):
             base_url="http://kokoro/v1", model="kokoro", voice="af_heart", speed=1.0, client=client
         ),
         create_batch_stt=lambda: FakeBatch(),
-        live_stt_available=lambda: False,
         batch_stt_available=lambda: True,
     ), client
 

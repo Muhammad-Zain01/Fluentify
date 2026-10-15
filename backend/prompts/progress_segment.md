@@ -34,8 +34,6 @@ Use `null` for `score` and `cefr` when the segment gives too little evidence for
 
 Per skill, at C1–C2 the learner shows: grammar with complex structures used accurately; vocabulary chosen precisely for the meaning; naturalness, meaning phrasing a native speaker would use, not translated; coherence through clear structure and varied, natural linking; fluency through complete, extended thoughts without frequent restarts or fillers.
 
-`overall_cefr` is your overall CEFR judgement for the segment on the same decimal scale. It is not a simple average: a level needs most skills at that level.
-
 ## Evidence
 
 `evidence` is how much this segment shows about the learner's English:

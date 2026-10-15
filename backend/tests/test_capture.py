@@ -1,64 +1,73 @@
-"""Capture finalization keeps ownership of its tasks and emits transport-independent events."""
+"""Recorded-utterance capture owns its transcription task and emits transport-independent events."""
 
 import asyncio
 import unittest
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 from support.providers import voice_providers
 from support.speech import RecordingSink
 
-from app.contracts.stt import SttInterim
-from app.contracts.voice import TranscriptFinal, TranscriptPartial
+from app.contracts.voice import TranscriptFinal
 from app.services.voice.capture import CaptureService
 
 
-class CaptureTests(unittest.IsolatedAsyncioTestCase):
-    async def test_finalize_timeout_commits_without_cancelling_itself(self):
-        partial, replied = asyncio.Event(), asyncio.Event()
-        events = asyncio.Queue()
-        sink = RecordingSink()
-        dispatch = sink.dispatch
+def build_capture(text, *, commit=None, replied=None):
+    sink = RecordingSink()
+    commit = commit or AsyncMock(return_value=True)
 
-        async def record(event):
-            await dispatch(event)
-            if isinstance(event, TranscriptPartial):
-                partial.set()
-
-        sink.dispatch = record
-
-        class LiveTranscriber:
-            connect = AsyncMock()
-            close = AsyncMock()
-            finalize = AsyncMock()
-
-            async def events(self):
-                while True:
-                    yield await events.get()
-
-        live = LiveTranscriber()
-        commit = AsyncMock(return_value=True)
-
-        async def reply(input_id):
+    async def reply(capture_id):
+        if replied is not None:
             replied.set()
 
-        capture = CaptureService(
-            session_id="capture-test",
-            sink=sink,
-            commit_user=commit,
-            start_reply=reply,
-            is_closed=lambda: False,
-            providers=voice_providers(create_live_stt=lambda rate: live, live_stt_available=lambda: True),
-        )
+    transcriber = SimpleNamespace(transcribe=lambda audio, content_type=None: SimpleNamespace(text=text))
+    capture = CaptureService(
+        session_id="capture-test",
+        sink=sink,
+        commit_user=commit,
+        start_reply=reply,
+        is_closed=lambda: False,
+        providers=voice_providers(create_batch_stt=lambda: transcriber),
+    )
+    return capture, sink, commit
+
+
+class CaptureTests(unittest.IsolatedAsyncioTestCase):
+    async def test_recording_is_transcribed_committed_and_answered(self):
+        replied = asyncio.Event()
+        capture, sink, commit = build_capture("I enjoyed the lesson.", replied=replied)
         self.addAsyncCleanup(capture.close)
-        await capture.start(capture_id=str(uuid4()), mode="live", mime_type=None)
-        await events.put(SttInterim("I enjoyed the lesson."))
-        await asyncio.wait_for(partial.wait(), 1)
-        with patch("app.services.voice.capture.settings.VOICE_STT_FINALIZE_TIMEOUT_SECONDS", 0.001):
-            await capture.commit()
-            await asyncio.wait_for(replied.wait(), 1)
+        capture_id = str(uuid4())
+        await capture.start(capture_id=capture_id, mime_type="audio/wav")
+        self.assertTrue(capture.busy)
+        await capture.recording(capture_id=capture_id, data=b"wav")
+        await asyncio.wait_for(replied.wait(), 1)
         commit.assert_awaited_once_with("I enjoyed the lesson.")
         final = next(event for event in sink.events if isinstance(event, TranscriptFinal))
-        self.assertEqual(final.reason, "commit_timeout")
+        self.assertEqual((final.capture_id, final.text), (capture_id, "I enjoyed the lesson."))
         await capture.close()
         self.assertFalse(capture.busy)
+
+    async def test_empty_transcript_asks_to_record_again_without_a_reply(self):
+        capture, sink, commit = build_capture("  ")
+        self.addAsyncCleanup(capture.close)
+        capture_id = str(uuid4())
+        await capture.start(capture_id=capture_id, mime_type="audio/wav")
+        await capture.recording(capture_id=capture_id, data=b"wav")
+        await asyncio.wait_for(capture.batch_task, 1)
+        commit.assert_not_awaited()
+        self.assertFalse(any(isinstance(event, TranscriptFinal) for event in sink.events))
+        self.assertIn("didn't catch that", sink.events[-1].message)
+
+    async def test_unmatched_recording_is_ignored(self):
+        capture, sink, commit = build_capture("never used")
+        self.addAsyncCleanup(capture.close)
+        await capture.start(capture_id=str(uuid4()), mime_type="audio/wav")
+        await capture.recording(capture_id=str(uuid4()), data=b"wav")
+        self.assertIsNone(capture.batch_task)
+        commit.assert_not_awaited()
+
+
+if __name__ == "__main__":
+    unittest.main()

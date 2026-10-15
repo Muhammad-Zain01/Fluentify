@@ -15,7 +15,7 @@ writes the summary.
 | --- | --- |
 | Period | Rolling last 7 days, by **message** time (resumed old sessions count only for this week's messages). |
 | Skills | 5 necessary skills: Grammar, Vocabulary, Naturalness, Coherence, Fluency. Pronunciation and interaction are not scored. |
-| CEFR | A decimal 1.00–6.99: A1 = 1.x … C2 = 6.x. The whole number is the level; the decimal part is progress through it. |
+| CEFR | A decimal 1.00–6.99: A1 = 1.x … C2 = 6.x. The whole number is the level; the decimal part is progress through it. The overall level is the mean of the five skill levels, so it always agrees with the breakdown. |
 | Model | `openai/gpt-6-luna` through OpenRouter, set by `PROGRESS_REPORT_MODEL` (separate from the tutor's `LLM_MODEL`). |
 | Who decides the numbers | **Code.** LLM calls judge each session; the code averages those judgements into the final scores. The last LLM call only writes the text, so it cannot change or invent numbers. |
 | Runs | In the background. Refresh returns at once; the page shows "Generating…" until the report is ready. |
@@ -87,7 +87,6 @@ Output schema (`SegmentAnalysis`, strict JSON schema):
     "coherence":   {...},
     "fluency":     {...}
   },
-  "overall_cefr": 1.00-6.99 | null,
   "strengths":   [{"skill": "...", "quote": "learner's exact words", "note": "..."}],
   "weaknesses":  [{"skill": "...", "quote": "...", "better": "...", "note": "..."}],
   "mistakes":    [{"pattern": "<closed pattern list>", "said": "...", "better": "...", "why": "..."}],
@@ -123,13 +122,13 @@ messages did not change, so only new or extended sessions are sent again.
 
 ### Step 6 — Aggregate (code)
 
-For each skill, and for `overall_cefr`:
+For each skill:
 
 ```text
 weight(segment) = learner_words × evidence_factor     (low 0.5, medium 1.0, high 1.2)
 skill_score     = Σ(score × weight) / Σ(weight)        over segments where the skill is not null
 skill_cefr      = same, using cefr
-week_cefr       = same, using overall_cefr
+week_cefr       = mean of the skill CEFR values (needs at least 3 judged skills)
 ```
 
 - A skill with no scored segment is `null` and shows "Not enough evidence".

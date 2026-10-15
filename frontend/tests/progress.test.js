@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import {
-  CEFR_SCALE, changeLabel, historyPoints, insufficientReason, levelMilestones, levelRemaining, reportCoverage, reportPeriod, timeAgo,
+  CEFR_SCALE, changeLabel, historyPoints, insufficientReason, levelMilestones, levelRemaining, reportCoverage, skillInsights, reportPeriod, timeAgo,
 } from '../src/features/progress/presentation.js'
 
 const level = (code, value) => ({ code, value, name: CEFR_SCALE.find(step => step.code === code).name, progress: 0 })
@@ -97,4 +97,18 @@ test('remaining progress names the next level', () => {
   assert.equal(levelRemaining(b1, { named: true }), '84% to B2 Upper intermediate')
   assert.equal(levelRemaining({ code: 'C2', progress: 40, next_code: null, next_name: null }), 'Top level reached')
   assert.equal(levelRemaining(null), '')
+})
+
+test('insights name the skills holding the level back and the strongest one', () => {
+  const skill = (label, code, cefr) => ({ label, cefr, level: { code } })
+  const skills = [
+    skill('Grammar', 'B1', 3.19), skill('Vocabulary', 'B1', 3.72), skill('Naturalness', 'A2', 2.96),
+    skill('Coherence', 'B1', 3.26), skill('Fluency', 'A2', 2.9), { label: 'Unscored', cefr: null, level: null },
+  ]
+  const { heldBack, strongest } = skillInsights(skills, { code: 'B1', value: 3.2 })
+  assert.deepEqual(heldBack.map(item => item.label), ['Fluency', 'Naturalness'])
+  assert.equal(strongest.label, 'Vocabulary')
+  assert.equal(skillInsights(skills, { code: 'B1', value: 3.9 }).strongest, null, 'no skill above the overall level')
+  assert.deepEqual(skillInsights([], { code: 'B1', value: 3 }), { heldBack: [], strongest: null })
+  assert.deepEqual(skillInsights(skills, null), { heldBack: [], strongest: null })
 })

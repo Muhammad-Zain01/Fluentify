@@ -270,7 +270,6 @@ class VocabularyNote(_Model):
 class SegmentAnalysis(_Model):
     evidence: Evidence
     skills: dict[SkillKey, SkillJudgement]
-    overall_cefr: float | None
     strengths: list[Strength]
     weaknesses: list[Weakness]
     mistakes: list[SegmentMistake]
@@ -284,11 +283,6 @@ class SegmentAnalysis(_Model):
         if set(value) != set(SKILL_KEYS):
             raise ValueError("Every skill must be judged.")
         return value
-
-    @field_validator("overall_cefr")
-    @classmethod
-    def _overall_range(cls, value: float | None) -> float | None:
-        return None if value is None else clamp_cefr(value)
 
     def verified(self, learner_texts: Sequence[str]) -> SegmentAnalysis:
         """Keep only quotes the learner really said and known mistake patterns, within limits."""
@@ -334,7 +328,6 @@ def segment_json_schema() -> dict[str, Any]:
         {
             "evidence": {"type": "string", "enum": list(EVIDENCE_WEIGHT)},
             "skills": _object({key: skill for key in SKILL_KEYS}),
-            "overall_cefr": _nullable("number"),
             "strengths": _array(
                 _object({"skill": skill_key, "quote": {"type": "string"}, "note": {"type": "string"}})
             ),
@@ -410,8 +403,23 @@ def _weighted(pairs: Iterable[tuple[float | None, float]]) -> float | None:
     return sum(value * weight for value, weight in usable) / total
 
 
+# The overall level needs most skills judged, so one skill cannot decide it alone.
+MIN_SKILLS_FOR_LEVEL = 3
+
+
+def overall_cefr(skills: Sequence[SkillResult]) -> float | None:
+    """The overall level is the mean of the skill levels, so it always agrees with the breakdown."""
+    levels = [skill.cefr for skill in skills if skill.cefr is not None]
+    if len(levels) < MIN_SKILLS_FOR_LEVEL:
+        return None
+    return clamp_cefr(sum(levels) / len(levels))
+
+
 def aggregate(segments: Sequence[AnalysedSegment], *, top_patterns: int = 5) -> WeeklyScores:
-    """Weighted means by learner words × evidence; skills without evidence stay None."""
+    """Weighted means by learner words × evidence; skills without evidence stay None.
+
+    The overall CEFR is calculated from the skill levels, not judged separately.
+    """
     skills = []
     for skill in SKILLS:
         score = _weighted((segment.analysis.skills[skill.key].score, segment.weight) for segment in segments)
@@ -424,10 +432,9 @@ def aggregate(segments: Sequence[AnalysedSegment], *, top_patterns: int = 5) -> 
                 cefr=None if cefr is None else clamp_cefr(cefr),
             )
         )
-    overall = _weighted((segment.analysis.overall_cefr, segment.weight) for segment in segments)
     counts = Counter(mistake.pattern for segment in segments for mistake in segment.analysis.mistakes)
     return WeeklyScores(
-        cefr=None if overall is None else clamp_cefr(overall),
+        cefr=overall_cefr(skills),
         skills=skills,
         top_patterns=[
             {"pattern": key, "label": PATTERNS[key].label, "count": count}

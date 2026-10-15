@@ -59,14 +59,13 @@ class VoiceTurnService:
         deps: VoiceProviders,
         sink: VoiceEventSink,
         conversations: ConversationHistory,
-        is_listening: Callable[[], bool],
         request_close: Callable[[], Awaitable[None]],
         context: Callable[[], Awaitable[list[dict[str, str]]]] | None = None,
     ) -> None:
         self.session_id = session_id
         self._deps, self._sink = deps, sink
         self._conversations = conversations
-        self._is_listening, self._request_close = is_listening, request_close
+        self._request_close = request_close
         # Extra system messages (active vocabulary) loaded fresh for each reply.
         self._context = context
         self.active_turn: ResponseTurn | None = None
@@ -450,7 +449,7 @@ class VoiceTurnService:
         turn.timings.mark("audio_enqueued")
 
     async def _ready_status(self) -> None:
-        await self._sink.dispatch(VoiceStatus("listening" if self._is_listening() else "ready"))
+        await self._sink.dispatch(VoiceStatus("ready"))
 
     @staticmethod
     def _consume_task_result(task: asyncio.Task) -> None:

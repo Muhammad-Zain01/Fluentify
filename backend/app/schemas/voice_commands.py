@@ -2,7 +2,6 @@
 
 import json
 import re
-from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -22,7 +21,6 @@ def decode_command(raw: str) -> dict:
 class CaptureStartCommand(BaseModel):
     model_config = ConfigDict(extra="ignore")
     capture_id: str
-    mode: Literal["live", "batch"] = "live"
     mime_type: str | None = None
 
     @field_validator("capture_id", mode="before")
@@ -32,11 +30,6 @@ class CaptureStartCommand(BaseModel):
             raise ValueError("capture_id must be a UUID string")
         UUID(value)
         return value
-
-    @field_validator("mode", mode="before")
-    @classmethod
-    def default_mode(cls, value):
-        return value or "live"
 
     @field_validator("mime_type", mode="before")
     @classmethod

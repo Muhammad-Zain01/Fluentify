@@ -467,7 +467,6 @@ class TurnCardTests(unittest.IsolatedAsyncioTestCase):
             deps=voice_providers(create_llm=lambda: llm, create_streaming_tts=lambda: speech),
             sink=sink,
             conversations=history,
-            is_listening=lambda: False,
             request_close=close_socket,
         )
         self.addAsyncCleanup(service.drop_tts)

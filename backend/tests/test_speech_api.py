@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from support.providers import voice_providers
 
 from app.contracts.providers import ProviderConfigError
-from app.contracts.stt import SttConfigError, SttConnectionError
+from app.contracts.stt import SttConfigError
 from app.contracts.tts import TtsConfigError, TtsConnectionError
 from app.main import create_app
 from app.services.voice.speech import SpeechService
@@ -23,7 +23,6 @@ class SpeechApiTests(unittest.TestCase):
 
     def test_transcription_provider_failures_have_safe_status_and_message(self):
         for failure, expected in [
-            (SttConnectionError("private provider details"), 503),
             (SttConfigError("private provider details"), 503),
             (ProviderConfigError("private provider details"), 503),
             (TimeoutError("private provider details"), 504),

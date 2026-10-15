@@ -128,15 +128,8 @@ class ReplyFailed:
     stage: str
 
 
-@dataclass(frozen=True)
-class TranscriptPartial:
-    turn_id: str
-    text: str
-
-
 VoiceEvent = (
-    TranscriptPartial
-    | TranscriptFinal
+    TranscriptFinal
     | AssistantTextDelta
     | AssistantUi
     | AssistantTextDone

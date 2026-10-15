@@ -1,31 +1,11 @@
-"""Learner capture and transcript assembly state."""
+"""Recorded-utterance capture state."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass
 class CaptureState:
     capture_id: str
-    mode: str  # "live" | "batch"
     mime_type: str | None = None
-    streaming: bool = False
-    last_sequence: int = -1
-
-
-@dataclass
-class LearnerTurn:
-    turn_id: str
-    finalized: list[str] = field(default_factory=list)
-    interim: str = ""
-    started_at: float = 0.0
-    commit_requested: bool = False
-    finalizing: bool = False
-
-    @property
-    def draft(self) -> str:
-        parts = [*self.finalized]
-        if self.interim:
-            parts.append(self.interim)
-        return " ".join(part for part in parts if part).strip()

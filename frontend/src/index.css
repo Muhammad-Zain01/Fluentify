@@ -174,6 +174,29 @@ body {
   margin-inline: auto;
 }
 
+/* The level card fades in once; skill rings lift slightly on hover. Both respect reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .level-card {
+    animation: level-card-in 0.4s ease-out;
+  }
+
+  .skill-ring {
+    transition: transform 0.2s ease;
+  }
+
+  .skill-ring:hover,
+  .skill-ring:focus-visible {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes level-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
 .memory-row-copy {
   flex: 1;
   min-width: 0;

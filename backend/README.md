@@ -94,21 +94,17 @@ phrase-sized requests in order and forwards PCM chunks while later LLM text is
 still being generated. Its model stays warm in the long-running Kokoro service,
 not in each websocket or phrase request.
 
-## Speech-to-text providers
+## Speech-to-text
 
-`STT_PROVIDER` in `backend/.env` selects how recordings are transcribed:
-
-| Value      | Engine                                    | Notes                                                            |
-| ---------- | ----------------------------------------- | ---------------------------------------------------------------- |
-| `local`    | faster-whisper (default, CPU int8)        | Runs anywhere; about 5–8 s per turn on an M-series Mac.          |
-| `parakeet` | Parakeet TDT 0.6B v2 on MLX (Apple GPU)   | Apple Silicon only; about 0.1 s per short clip (see below).      |
-| `deepgram` | Deepgram (paid API)                       | Needs `DEEPGRAM_API_KEY`; the only provider with live streaming. |
-
-### Parakeet on MLX (Apple Silicon)
+Recordings are transcribed locally by Parakeet TDT 0.6B v2 on Apple's MLX. It
+runs on the Apple GPU at about 0.1 s per short clip, down from about 5.7 s with
+the Whisper model it replaced. It is the only speech-to-text engine: there is
+no provider setting, no paid API and no live streaming transcription. The
+browser records each utterance and sends it as one WAV recording.
 
 MLX runs only on Apple Silicon Macs. `requirements.txt` installs `parakeet-mlx`
 only there (an environment marker skips it on Linux and Intel Macs), so the
-default `local` provider keeps working everywhere.
+backend cannot transcribe on other machines.
 
 ```sh
 # From backend/, using the existing virtual environment:
@@ -119,30 +115,12 @@ default `local` provider keeps working everywhere.
 .venv/bin/python scripts/download_parakeet.py
 ```
 
-Then set `STT_PROVIDER=parakeet` in `backend/.env` and restart the backend.
-The script fetches `mlx-community/parakeet-tdt-0.6b-v2`; `PARAKEET_MODEL` can
-point at a different local model directory. The backend loads the model once at
-startup and transcribes one short silent clip so the first real turn is not
-slow. If `parakeet-mlx` or the weights are missing, startup fails with a message
-naming the fix, and the app reports batch transcription as unavailable.
-
-To switch back to Whisper, set `STT_PROVIDER=local` (or remove the line) and
-restart. Nothing else changes; Whisper settings (`WHISPER_*`) are ignored by
-Parakeet. Parakeet has no initial prompt or language option: it is an English
-model.
-
-On five short synthetic clips (3–7 s) on an M3 Pro, Whisper took about 5.1 s per
-clip and Parakeet about 0.11 s. Compare both on your own voice before committing to one. Put a few WAV clips in
-a folder (include some with deliberate grammar mistakes), then run:
-
-```sh
-.venv/bin/python scripts/benchmark_stt.py path/to/clips --repeat 3
-```
-
-The script warms both providers up, then prints each clip's latency and both
-transcripts side by side. Check whether mistakes such as "he go to school" are
-kept (what a grammar tutor needs) or silently corrected, and whether your accent
-is transcribed accurately.
+The backend loads the model once at startup and transcribes one short silent
+clip so the first real turn is not slow. `PARAKEET_MODEL` can point at a
+different local model directory. If `parakeet-mlx` or the weights are missing,
+startup fails with a message naming the fix, and the app reports transcription
+as unavailable. Recordings must be 16-bit PCM WAV, which is what the browser
+sends; Parakeet is an English-only model with no prompt option.
 
 ## PostgreSQL and migrations
 
@@ -405,9 +383,10 @@ The Personal page's **Refresh report** button calls `POST /api/progress/reports`
    Quotes the learner did not say and unknown mistake patterns are dropped.
    Verified analyses are cached in `progress_segment_analyses` by segment,
    prompt version and model, so later refreshes only analyse new messages.
-4. Aggregate in code (`app/domain/progress.py`): each skill score and the CEFR
+4. Aggregate in code (`app/domain/progress.py`): each skill's score and CEFR
    decimal (1.00 = A1 … 6.99 = C2) are means weighted by learner words and
-   evidence. The shown level changes only when two reports at least 3 days
+   evidence. The overall CEFR is the mean of the skill levels (at least 3
+   judged), so it always agrees with the breakdown. The shown level changes only when two reports at least 3 days
    apart measure the new level.
 5. Write the summary, level note, strengths, focus areas and next steps with
    one call (`prompts/progress_report.md`) from the numbers and findings, never

@@ -43,6 +43,19 @@ export function semanticTone(token, tone = 'primary') {
   return { color, background }
 }
 
+/** A soft two-stop gradient for progress strokes in a tone: light at the start, full at the end. */
+export function toneGradient(token, tone = 'primary') {
+  const light = {
+    primary: token.colorPrimaryBorder,
+    success: token.colorSuccessBorder,
+    error: token.colorErrorBorder,
+    warning: token.colorWarningBorder,
+    purple: token.purple3,
+    neutral: token.colorTextQuaternary,
+  }
+  return { '0%': light[tone] || light.primary, '100%': semanticTone(token, tone).color }
+}
+
 export function chartPalette(token) {
   return [token.colorPrimary, token.blue5, token.blue4, token.blue3, token.blue2]
 }

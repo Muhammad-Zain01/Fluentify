@@ -1,4 +1,4 @@
-"""Versioned WebSocket protocol for the streaming voice session.
+"""Versioned WebSocket protocol for the voice session.
 
 Control messages are JSON objects. Every event carries ``protocol_version``;
 events tied to a session or turn also carry ``session_id`` / ``turn_id``.
@@ -7,7 +7,7 @@ Binary frames use a fixed 38-byte header followed by the payload::
 
     offset  size  field
     0       1     protocol version (u8)
-    1       1     kind (u8): 1 capture PCM, 2 complete recording, 3 reply PCM
+    1       1     kind (u8): 2 complete recording, 3 reply PCM (1 is retired)
     2       16    stream UUID (RFC 4122 bytes): capture_id for input frames,
                   turn_id for reply audio
     18      8     sequence number (u64, big-endian), starts at 0 per stream
@@ -30,11 +30,10 @@ from typing import Any
 
 PROTOCOL_VERSION = 1
 
-KIND_CAPTURE_AUDIO = 1
 KIND_UTTERANCE_AUDIO = 2
 KIND_OUTPUT_AUDIO = 3
 
-VALID_KINDS = (KIND_CAPTURE_AUDIO, KIND_UTTERANCE_AUDIO, KIND_OUTPUT_AUDIO)
+VALID_KINDS = (KIND_UTTERANCE_AUDIO, KIND_OUTPUT_AUDIO)
 
 HEADER_SIZE = 38
 _HEADER = struct.Struct(">BB16sQQI")
@@ -98,8 +97,6 @@ def decode_audio_frame(data: bytes) -> AudioFrame:
     payload = data[HEADER_SIZE:]
     if len(payload) != length:
         raise ProtocolError(f"declared payload length {length} does not match frame size {len(payload)}")
-    if kind == KIND_CAPTURE_AUDIO and len(payload) % 2:
-        raise ProtocolError("capture PCM payload must contain complete 16-bit samples")
     if sequence > _MAX_SEQUENCE:
         raise ProtocolError("sequence number is out of range")
     return AudioFrame(

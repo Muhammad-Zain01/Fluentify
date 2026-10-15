@@ -9,11 +9,9 @@ def unavailable(*args, **kwargs):
 
 def voice_providers(**overrides) -> VoiceProviders:
     factories = dict(
-        create_live_stt=unavailable,
         create_batch_stt=unavailable,
         create_streaming_tts=unavailable,
         create_llm=unavailable,
-        live_stt_available=lambda: False,
         batch_stt_available=lambda: False,
     )
     factories.update(overrides)

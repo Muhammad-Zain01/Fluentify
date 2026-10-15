@@ -39,35 +39,8 @@ from app.services.voice.registry import SessionRegistry
 from app.services.voice.speech import SpeechService
 
 
-def has_live_stt() -> bool:
-    return settings.STT_PROVIDER == "deepgram" and bool(settings.DEEPGRAM_API_KEY)
-
-
 def batch_stt_available() -> bool:
-    if settings.STT_PROVIDER == "deepgram":
-        return bool(settings.DEEPGRAM_API_KEY)
-    if settings.STT_PROVIDER == "parakeet":
-        return stt_adapters.parakeet_mlx_available()
-    return stt_adapters.local_whisper_available()
-
-
-def create_live_stt(sample_rate: int) -> stt_service.LiveStt:
-    if settings.STT_PROVIDER != "deepgram":
-        raise ProviderConfigError(
-            "Live speech-to-text requires STT_PROVIDER=deepgram. Set it in backend/.env, or use batch recording mode."
-        )
-    if not settings.DEEPGRAM_API_KEY:
-        raise ProviderConfigError(
-            "DEEPGRAM_API_KEY is required for live speech-to-text. Add it to backend/.env."
-        )
-    return stt_adapters.DeepgramLiveStt(
-        api_key=settings.DEEPGRAM_API_KEY,
-        model=settings.DEEPGRAM_STT_MODEL,
-        language=settings.DEEPGRAM_STT_LANGUAGE,
-        sample_rate=sample_rate,
-        endpointing_ms=settings.VOICE_ENDPOINTING_MS,
-        utterance_end_ms=settings.VOICE_UTTERANCE_END_MS,
-    )
+    return stt_adapters.parakeet_mlx_available()
 
 
 class VoiceProviderRuntime:
@@ -75,16 +48,14 @@ class VoiceProviderRuntime:
 
     def __init__(self) -> None:
         self._llm = OpenRouterLlm()
-        self._local_stt: stt_service.BatchStt | None = None
+        self._parakeet: stt_service.BatchStt | None = None
         self._tts_http: httpx.AsyncClient | None = None
 
     def dependencies(
         self, settings_snapshot: Callable[[], LearnerPreferences] | None = None
     ) -> VoiceProviders:
         return VoiceProviders(
-            create_live_stt=create_live_stt,
             create_batch_stt=self.create_batch_stt,
-            live_stt_available=has_live_stt,
             batch_stt_available=batch_stt_available,
             create_llm=lambda: self._llm,
             create_streaming_tts=self.create_streaming_tts,
@@ -93,17 +64,9 @@ class VoiceProviderRuntime:
         )
 
     def create_batch_stt(self) -> stt_service.BatchStt:
-        if settings.STT_PROVIDER in ("local", "parakeet"):
-            if self._local_stt is None:
-                raise ProviderConfigError("The local transcriber has not started.")
-            return self._local_stt
-        if not settings.DEEPGRAM_API_KEY:
-            raise ProviderConfigError("DEEPGRAM_API_KEY is required for Deepgram transcription.")
-        return stt_adapters.DeepgramBatchStt(
-            api_key=settings.DEEPGRAM_API_KEY,
-            model=settings.DEEPGRAM_STT_MODEL,
-            language=settings.DEEPGRAM_STT_LANGUAGE,
-        )
+        if self._parakeet is None:
+            raise ProviderConfigError("The local transcriber has not started.")
+        return self._parakeet
 
     def create_llm(self) -> llm_service.LlmClient:
         return self._llm
@@ -133,10 +96,7 @@ class VoiceProviderRuntime:
     async def start(self) -> None:
         settings.validate_voice_config()
         try:
-            if settings.STT_PROVIDER == "local":
-                self._local_stt = await asyncio.to_thread(stt_adapters.LocalWhisperStt)
-            elif settings.STT_PROVIDER == "parakeet":
-                self._local_stt = await asyncio.to_thread(stt_adapters.ParakeetMlxStt)
+            self._parakeet = await asyncio.to_thread(stt_adapters.ParakeetMlxStt)
             self._tts_http = httpx.AsyncClient(
                 timeout=httpx.Timeout(90, connect=3),
                 limits=httpx.Limits(max_connections=16, max_keepalive_connections=8),
@@ -152,7 +112,7 @@ class VoiceProviderRuntime:
             raise
 
     async def close(self) -> None:
-        self._local_stt = None
+        self._parakeet = None
         try:
             await self._llm.aclose()
         finally:

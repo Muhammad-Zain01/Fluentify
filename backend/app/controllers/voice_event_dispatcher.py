@@ -12,7 +12,6 @@ from app.contracts.voice import (
     AudioPcm,
     AudioStarted,
     TranscriptFinal,
-    TranscriptPartial,
     TurnCancelled,
     TurnCompleted,
     TurnFailed,
@@ -79,7 +78,6 @@ class VoiceEventDispatcher:
             await self.start_audio(event.turn_id, event.sample_rate)
         else:
             event_types = {
-                TranscriptPartial: "transcript.partial",
                 AssistantTextDone: "assistant.text.done",
                 AudioEnded: "audio.end",
                 VoiceStatus: "status",
@@ -90,7 +88,7 @@ class VoiceEventDispatcher:
             }
             await self._writer.send_control(
                 protocol.event(event_types[type(event)], session_id=self._session_id, **asdict(event)),
-                droppable=isinstance(event, (VoiceStatus, TranscriptPartial)),
+                droppable=isinstance(event, VoiceStatus),
             )
 
     async def start_audio(self, turn_id: str, sample_rate: int) -> bool:

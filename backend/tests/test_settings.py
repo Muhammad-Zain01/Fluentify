@@ -406,7 +406,6 @@ class SettingsTurnTests(unittest.IsolatedAsyncioTestCase):
             ),
             sink=RecordingSink(),
             conversations=ConversationBuffer(),
-            is_listening=lambda: False,
             request_close=AsyncMock(),
             context=AsyncMock(return_value=[{"role": "system", "content": "Vocabulary context"}]),
         )

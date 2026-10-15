@@ -438,7 +438,6 @@ class TutorContextTests(unittest.IsolatedAsyncioTestCase):
             deps=voice_providers(create_llm=Reply, create_streaming_tts=lambda: speech),
             sink=RecordingSink(),
             conversations=history,
-            is_listening=lambda: False,
             request_close=AsyncMock(),
             context=AsyncMock(return_value=context),
         )

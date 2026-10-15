@@ -173,7 +173,6 @@ class TurnServiceTests(unittest.IsolatedAsyncioTestCase):
             deps=voice_providers(create_llm=lambda: llm, create_streaming_tts=lambda: speech),
             sink=sink,
             conversations=history,
-            is_listening=lambda: False,
             request_close=close_socket,
         )
         self.addAsyncCleanup(service.drop_tts)
@@ -267,7 +266,7 @@ class ProviderLifecycleTests(unittest.IsolatedAsyncioTestCase):
         runtime = VoiceProviderRuntime()
         with (
             patch("app.bootstrap.settings.validate_voice_config"),
-            patch("app.bootstrap.settings.STT_PROVIDER", "deepgram"),
+            patch("app.bootstrap.stt_adapters.ParakeetMlxStt", return_value=object()),
             patch("app.bootstrap.httpx.AsyncClient", return_value=client),
         ):
             with self.assertRaises(TtsConfigError):
@@ -299,9 +298,8 @@ class ProviderOwnershipTests(unittest.IsolatedAsyncioTestCase):
         from app.contracts.providers import ProviderConfigError
 
         runtime = VoiceProviderRuntime()
-        with patch("app.bootstrap.settings.STT_PROVIDER", "local"):
-            with self.assertRaises(ProviderConfigError):
-                runtime.create_batch_stt()
+        with self.assertRaises(ProviderConfigError):
+            runtime.create_batch_stt()
         with self.assertRaises(TtsConnectionError):
             runtime.create_streaming_tts()
         await runtime.close()
@@ -321,9 +319,8 @@ class ProviderOwnershipTests(unittest.IsolatedAsyncioTestCase):
         runtimes = [VoiceProviderRuntime(), VoiceProviderRuntime()]
         try:
             with (
-                patch("app.bootstrap.settings.STT_PROVIDER", "local"),
                 patch("app.bootstrap.settings.validate_voice_config"),
-                patch("app.bootstrap.stt_adapters.LocalWhisperStt", side_effect=models),
+                patch("app.bootstrap.stt_adapters.ParakeetMlxStt", side_effect=models),
                 patch("app.bootstrap.httpx.AsyncClient", side_effect=clients),
             ):
                 for runtime in runtimes:

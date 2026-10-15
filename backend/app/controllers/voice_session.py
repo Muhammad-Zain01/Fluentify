@@ -88,7 +88,6 @@ class VoiceSession:
             deps=deps,
             sink=self._dispatcher,
             conversations=self.conversations,
-            is_listening=self._capture_streaming,
             request_close=self.request_close,
             context=self._reply_context if self._context_sources else None,
         )
@@ -151,8 +150,6 @@ class VoiceSession:
             await self._handle_capture_start(payload)
         elif kind == "capture.stop":
             await self._capture_service.stop(payload.get("capture_id"))
-        elif kind == "input.commit":
-            await self._capture_service.commit()
         elif kind == "user.text":
             await self._handle_user_text(payload)
         elif kind == "turn.cancel":
@@ -180,13 +177,7 @@ class VoiceSession:
         except ProtocolError as error:
             await self._send_status("ready", message=f"Malformed audio frame: {error}")
             return
-        if frame.kind == protocol.KIND_CAPTURE_AUDIO:
-            await self._capture_service.audio(
-                capture_id=frame.stream_id,
-                sequence=frame.sequence,
-                data=frame.payload,
-            )
-        elif frame.kind == protocol.KIND_UTTERANCE_AUDIO:
+        if frame.kind == protocol.KIND_UTTERANCE_AUDIO:
             await self._capture_service.recording(capture_id=frame.stream_id, data=frame.payload)
         else:
             app_logger.event(
@@ -235,13 +226,6 @@ class VoiceSession:
         )
         # Visual cards are only prompted for clients that can render them.
         self._turns.ui_cards = client_capabilities.get("ui_cards") is True
-        input_config = payload.get("input") if isinstance(payload.get("input"), dict) else {}
-        encoding = input_config.get("encoding") or "pcm_s16le"
-        sample_rate = input_config.get("sample_rate")
-        if encoding == "pcm_s16le" and sample_rate in settings.SUPPORTED_INPUT_SAMPLE_RATES:
-            self._capture_service.sample_rate = int(sample_rate)
-        else:
-            self._capture_service.sample_rate = settings.VOICE_INPUT_SAMPLE_RATE
         if self._persistence is not None and not await self._registry.claim_timing(self):
             await self._send_session_error(
                 "session_in_use",
@@ -291,10 +275,8 @@ class VoiceSession:
                     if self._performance is not None
                     else None
                 ),
-                input={"encoding": "pcm_s16le", "sample_rate": self._capture_service.sample_rate},
                 output={"encoding": "pcm_s16le", "sample_rate": tts.sample_rate, "channels": 1},
                 capabilities={
-                    "live_stt": bool(self._deps.live_stt_available()),
                     "batch_stt": bool(self._deps.batch_stt_available()),
                     "active_time": self._persistence is not None,
                     "ui_cards": self._turns.ui_cards,
@@ -308,7 +290,6 @@ class VoiceSession:
             "session.ready",
             session_id=self.session_id,
             restored=restored,
-            input_sample_rate=self._capture_service.sample_rate,
             output_sample_rate=tts.sample_rate,
         )
 
@@ -324,9 +305,7 @@ class VoiceSession:
                 "ready", message="capture.start needs a capture_id UUID and a valid mode."
             )
             return
-        await self._capture_service.start(
-            capture_id=command.capture_id, mode=command.mode, mime_type=command.mime_type
-        )
+        await self._capture_service.start(capture_id=command.capture_id, mime_type=command.mime_type)
 
     async def _handle_preferences(self, payload: dict) -> None:
         speed = speech_speed(payload.get("speech_speed"))
@@ -537,7 +516,6 @@ class VoiceSession:
         await self._handle_session_start(
             {
                 "protocol_version": protocol.PROTOCOL_VERSION,
-                "input": {"encoding": "pcm_s16le", "sample_rate": self._capture_service.sample_rate},
             }
         )
         app_logger.event("session.reset", session_id=self.session_id)
@@ -632,9 +610,6 @@ class VoiceSession:
             task.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
-
-    def _capture_streaming(self) -> bool:
-        return self._capture_service.listening
 
     def _touch(self) -> None:
         self._last_activity = time.monotonic()

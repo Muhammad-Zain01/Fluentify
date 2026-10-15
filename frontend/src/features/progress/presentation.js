@@ -10,6 +10,15 @@ export const CEFR_SCALE = [
   { code: 'C2', name: 'Proficient' },
 ]
 
+// Colour tone per skill (see semanticTone); a skill not listed uses 'primary'.
+export const SKILL_TONES = {
+  grammar: 'success',
+  vocabulary: 'purple',
+  naturalness: 'warning',
+  coherence: 'neutral',
+  fluency: 'primary',
+}
+
 // Matches backend MIN_LEARNER_MESSAGES / MIN_LEARNER_WORDS in app/domain/progress.py.
 export const MIN_REPORT_MESSAGES = 20
 export const MIN_REPORT_WORDS = 300
@@ -84,6 +93,21 @@ export function levelRemaining(level, { named = false } = {}) {
   if (!level) return ''
   if (!level.next_code) return 'Top level reached'
   return `${100 - level.progress}% to ${level.next_code}${named ? ` ${level.next_name}` : ''}`
+}
+
+const levelIndex = code => CEFR_SCALE.findIndex(step => step.code === code)
+
+/**
+ * What explains the overall level: skills below it (weakest first) and the
+ * strongest skill. The overall level is the mean of the skill levels.
+ */
+export function skillInsights(skills, level) {
+  const judged = (skills ?? []).filter(skill => skill.level && Number.isFinite(skill.cefr))
+  if (!level || !judged.length) return { heldBack: [], strongest: null }
+  const overall = levelIndex(level.code)
+  const heldBack = judged.filter(skill => levelIndex(skill.level.code) < overall).sort((a, b) => a.cefr - b.cefr)
+  const strongest = judged.reduce((best, skill) => (skill.cefr > best.cefr ? skill : best))
+  return { heldBack, strongest: strongest.cefr > level.value ? strongest : null }
 }
 
 /** Signed change label for a skill: "+3", "−2", "±0", or "" without a previous report. */

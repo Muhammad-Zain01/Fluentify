@@ -8,10 +8,9 @@ import MistakeGroupList from '../components/memory/MistakeGroupList'
 import PersonalMemoryList from '../components/memory/PersonalMemoryList'
 import MetricCard from '../components/overview/MetricCard'
 import PageHeader from '../components/overview/PageHeader'
-import CefrLevelCard, { LevelPlaceholder } from '../components/personal/CefrLevelCard'
+import LevelOverviewCard, { LevelPlaceholder } from '../components/personal/LevelOverviewCard'
 import OverviewTab from '../components/personal/OverviewTab'
 import PreviewTag from '../components/personal/PreviewTag'
-import SkillScoresCard from '../components/personal/SkillScoresCard'
 import { deleteMistakeGroup, deletePersonalMemory } from '../features/memory/api'
 import { arrangeMistakes, MISTAKE_CATEGORIES } from '../features/memory/presentation'
 import { previewActivity } from '../features/personal/preview'
@@ -185,8 +184,7 @@ export default function PersonalPage() {
       action={generate} />
     <ReportAlerts report={report} retrying={retrying} onRetry={retry} />
     <Row gutter={[token.margin, token.margin]}>
-      <Col xs={24} lg={12}><CefrLevelCard report={shown} placeholder={placeholder} /></Col>
-      <Col xs={24} lg={12}><SkillScoresCard skills={shown?.skills} placeholder={placeholder} /></Col>
+      <Col span={24}><LevelOverviewCard report={shown} placeholder={placeholder} /></Col>
       <Col {...statColumn}>
         <MetricCard title="Practice this week" icon={<ClockCircleOutlined />} value={previewActivity.minutesThisWeek} suffix="min"
           caption={`Goal ${previewActivity.weeklyGoalMinutes} min`} extra={<PreviewTag />} />

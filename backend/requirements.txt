@@ -4,8 +4,6 @@ python-dotenv
 python-multipart
 openai
 httpx
-faster-whisper
-av<19
 websockets>=17,<18
 SQLAlchemy[asyncio]>=2.0,<2.1
 asyncpg>=0.30,<1
