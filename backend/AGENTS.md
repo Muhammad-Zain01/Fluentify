@@ -33,6 +33,9 @@ enforced by architecture tests; do not reintroduce the old mixed structure.
   validation strictness or transaction semantics require focused regressions.
 - Update canonical imports, scripts, tests and docs together. Do not add internal
   compatibility aliases, global fallbacks, or silently optional production wiring.
+- Remove obsolete implementations and unused configuration with their callers
+  and tests. Retire stored-data formats through a tested Alembic migration before
+  removing runtime compatibility readers; do not silently lose stored content.
 - Run Ruff lint, Ruff format checks, and pytest using the commands in the
   architecture guide. Run applicable opted-in PostgreSQL checks against the
   intended migrated test database when persistence is affected. Report any skips

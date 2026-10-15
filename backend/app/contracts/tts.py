@@ -18,11 +18,6 @@ class TtsFlushed:
 
 
 @dataclass(frozen=True)
-class TtsWarning:
-    description: str
-
-
-@dataclass(frozen=True)
 class TtsClosed:
     reason: str
 
@@ -32,7 +27,7 @@ class TtsError:
     message: str
 
 
-TtsEvent = TtsAudio | TtsFlushed | TtsWarning | TtsClosed | TtsError
+TtsEvent = TtsAudio | TtsFlushed | TtsClosed | TtsError
 
 
 class TtsConfigError(RuntimeError):
@@ -41,14 +36,6 @@ class TtsConfigError(RuntimeError):
 
 class TtsConnectionError(RuntimeError):
     """The selected TTS provider is unavailable or failed."""
-
-
-class TtsFlushRejected(RuntimeError):
-    """A phrase could not be queued for synthesis."""
-
-
-class TtsFlushTimeout(RuntimeError):
-    """A phrase did not complete within the configured deadline."""
 
 
 class TtsClearTimeout(RuntimeError):

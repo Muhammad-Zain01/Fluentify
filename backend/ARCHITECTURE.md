@@ -201,6 +201,9 @@ internal vocabulary drafts and persistence records have separate ownership.
   backpressure, cancellation and terminal-event behavior.
 - Use Alembic for schema changes. Importing model metadata does not initialize
   the connection engine; migrations register models through `models/__init__`.
+- Retire obsolete stored formats with a data migration before removing their
+  readers. Run migrations before starting the updated backend. Correction cards
+  use `data.items`; stop/reset require the bound timing identifiers and total.
 
 ## Validation, prompts and errors
 

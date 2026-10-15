@@ -230,12 +230,13 @@ class SessionRepository:
         # Leave the transaction context (commit) before the caller acknowledges.
         return value
 
-    async def complete(self, session_id: UUID, duration_seconds: int | None = None) -> int:
-        if duration_seconds is not None:
-            _validated_duration(duration_seconds)
-        values = {"status": "completed", "ended_at": func.now()}
-        if duration_seconds is not None:
-            values["duration_seconds"] = func.greatest(Session.duration_seconds, duration_seconds)
+    async def complete(self, session_id: UUID, duration_seconds: int) -> int:
+        _validated_duration(duration_seconds)
+        values = {
+            "status": "completed",
+            "ended_at": func.now(),
+            "duration_seconds": func.greatest(Session.duration_seconds, duration_seconds),
+        }
         async with self._transaction(session_id, "complete") as session:
             value = await session.scalar(
                 update(Session)

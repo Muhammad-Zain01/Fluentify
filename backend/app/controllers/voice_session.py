@@ -65,7 +65,6 @@ class VoiceSession:
         self.started = False
         self.closed = False
         self._disconnected = False
-        self.started_event = asyncio.Event()
 
         self._writer = writer
         self._dispatcher = VoiceEventDispatcher(session_id, writer)
@@ -167,7 +166,6 @@ class VoiceSession:
             await self._capture_service.audio(
                 capture_id=frame.stream_id,
                 sequence=frame.sequence,
-                sample_offset=frame.sample_offset,
                 data=frame.payload,
             )
         elif frame.kind == protocol.KIND_UTTERANCE_AUDIO:
@@ -257,7 +255,6 @@ class VoiceSession:
                 return
             performance = await self._restore_performance()
         self.started = True
-        self.started_event.set()
         if self._start_timeout_task is not None:
             self._start_timeout_task.cancel()
             self._start_timeout_task = None
@@ -435,12 +432,9 @@ class VoiceSession:
             )
         )
 
-    def _validate_timing(self, payload: dict, *, final: bool = False) -> int | None:
+    def _validate_timing(self, payload: dict) -> int:
         if not self.started or self.closed or self._persistence is None:
             raise DurationError("Active time requires a started, active practice session.")
-        # Older stop/reset clients omit the optional final total and identifiers.
-        if final and "duration_seconds" not in payload:
-            return None
         if (
             payload.get("session_id") != self.session_id
             or payload.get("database_session_id") != self._database_session_id
@@ -454,7 +448,7 @@ class VoiceSession:
 
     async def _save_duration(self, payload: dict, *, final: bool = False) -> bool:
         try:
-            total = self._validate_timing(payload, final=final)
+            total = self._validate_timing(payload)
         except DurationError as error:
             await self._duration_error("invalid_timing", str(error))
             return False
@@ -467,12 +461,7 @@ class VoiceSession:
             try:
                 identity = uuid.UUID(self._database_session_id)
                 if final:
-                    # Omission preserves compatibility with older clients.
-                    saved = (
-                        await self._persistence.complete(identity)
-                        if total is None
-                        else await self._persistence.complete(identity, total)
-                    )
+                    saved = await self._persistence.complete(identity, total)
                 else:
                     saved = await self._persistence.update_duration(identity, total)
             except PersistenceError as error:
@@ -497,7 +486,7 @@ class VoiceSession:
     async def _prepare_completion(self, payload: dict) -> bool:
         if self._persistence is not None:
             try:
-                self._validate_timing(payload, final=True)
+                self._validate_timing(payload)
             except DurationError as error:
                 await self._duration_error("invalid_timing", str(error))
                 return False

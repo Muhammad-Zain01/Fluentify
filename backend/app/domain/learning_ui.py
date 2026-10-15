@@ -19,8 +19,6 @@ MAX_CORRECTIONS = 4
 # Text parts are a storage/transport part type, never a model card type.
 MAX_TEXT_PART_CHARS = 20_000
 
-CARD_TYPES = ("correction", "alternative", "vocabulary", "grammar", "pronunciation", "practice")
-
 
 def _text(max_length: int) -> Any:
     return Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)]
@@ -121,27 +119,10 @@ class CardError(ValueError):
     """A visual block that must be dropped; the message never includes card content."""
 
 
-_LEGACY_CORRECTION_KEYS = {"original", "corrected", "reason"}
-
-
-def _upgrade_legacy(value: Any) -> Any:
-    """Stored replies may hold the older single-fix correction; read it as a one-item list."""
-    if (
-        not isinstance(value, dict)
-        or value.get("type") != "correction"
-        or not isinstance(value.get("data"), dict)
-    ):
-        return value
-    data = value["data"]
-    if "items" in data or not data or not set(data) <= _LEGACY_CORRECTION_KEYS:
-        return value
-    return {**value, "data": {"items": [data]}}
-
-
 def validate_card(value: Any) -> dict[str, Any]:
     """Return the normalized `{type, data}` card, or raise CardError."""
     try:
-        card = _cards.validate_python(_upgrade_legacy(value))
+        card = _cards.validate_python(value)
     except ValidationError as error:
         raise CardError(f"invalid card: {error.error_count()} schema error(s)") from None
     return card.model_dump(mode="json", exclude_none=True)

@@ -1,5 +1,4 @@
 import asyncio
-import struct
 import threading
 import unittest
 from dataclasses import replace
@@ -15,7 +14,7 @@ from app.api.voice import _origin_allowed
 from app.contracts.stt import Transcription
 from app.contracts.tts import TtsAudio, TtsConfigError, TtsConnectionError, TtsFlushed
 from app.controllers.voice_session import VoiceSession
-from app.lib import audio, protocol
+from app.lib import protocol
 from app.lib.socket_writer import SocketWriter
 from app.lib.tts.kokoro_fastapi import KokoroFastApiTts
 from app.main import create_app
@@ -427,11 +426,6 @@ class FormatTests(unittest.TestCase):
         self.assertTrue(_origin_allowed("http://localhost:5173"))
         self.assertFalse(_origin_allowed("https://evil.example"))
         self.assertFalse(_origin_allowed("http://127.0.0.1:5174"))
-
-    def test_resampler_does_not_index_past_last_sample(self):
-        pcm = struct.pack("<hhhh", 0, 100, 200, 300)
-        self.assertTrue(audio.LinearResampler(48000, 16000).process(pcm))
-        self.assertTrue(audio.LinearResampler(16000, 48000).process(pcm))
 
 
 if __name__ == "__main__":

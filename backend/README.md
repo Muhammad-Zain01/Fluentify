@@ -5,11 +5,13 @@ in [ARCHITECTURE.md](ARCHITECTURE.md). See [BACKEND_REVIEW.md](BACKEND_REVIEW.md
 for the original architecture review and implementation resolution, and [AGENTS.md](AGENTS.md)
 for contributor rules.
 
+To start the frontend and backend together, run `./start.sh` from the project
+root after completing setup below. See the [project guide](../README.md).
+
 The backend uses OpenRouter for streamed LLM replies and a separate local
 Kokoro-FastAPI service for speech. The backend does not download Kokoro weights
-or fall back to a paid TTS provider. Existing files in `models/kokoro/` belong
-to the older ONNX runtime. Kokoro-FastAPI uses different PyTorch model assets,
-so those ONNX files cannot replace its setup.
+or fall back to a paid TTS provider. Kokoro-FastAPI owns its PyTorch model assets
+under `backend/.runtime/`.
 
 ## Start Kokoro-FastAPI
 
@@ -39,9 +41,16 @@ once; use the launcher on later runs:
 ./start_backend.sh
 ```
 
-Run it from any directory with `backend/start_backend.sh`. The original
-project-root `./start_backend.sh` remains as a compatibility wrapper.
+From the project root, run `./start_backend.sh`. This supported entry point
+forwards arguments to `backend/start_backend.sh`. From another directory, use
+the absolute path to either script.
 The first model warm-up can take longer than subsequent starts.
+
+After updating the backend, run `.venv/bin/python -m alembic upgrade head` from
+`backend/` before starting it. Revision `f9c5b8d3e021` converts stored single-fix
+correction cards to the current `data.items` format, preserving message text and
+part order. The runtime accepts only the current card format. Downgrading keeps
+the normalized cards, which the preceding reader also supports.
 
 To manage speech separately:
 
@@ -379,9 +388,9 @@ Claims, release and database writes share a lock, preventing an old writer from
 committing after ownership changes. Multiple workers/servers require shared
 ownership coordination before deployment.
 
-Stop/reset may include the same identifiers and optional final `duration_seconds`.
-The final total, completed status and `ended_at` commit atomically; omission
-preserves the saved total for older clients. A final saved event adds `final: true`
+Stop/reset require the same identifiers and final `duration_seconds`.
+The final total, completed status and `ended_at` commit atomically. Missing or
+mismatched timing fields are rejected without completing or resetting the session. A final saved event adds `final: true`
 and `action: 'session.stop'` or `'session.reset'`. Stop drains this acknowledgement
 before closing. Reset acknowledges the old ID and sends a new ready event with a
 new durable ID and its own zero baseline. A failed final transaction does neither.

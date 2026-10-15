@@ -78,8 +78,16 @@ class ConversationPersistenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(second._database_session_id, database_id)
         self.assertNotEqual(second.resume_token, token)
         self.assertEqual(persistence.append_message.await_count, 2)
-        await second.handle_event({"type": "session.reset"})
-        persistence.complete.assert_awaited_once_with(UUID(database_id))
+        await second.handle_event(
+            {
+                "type": "session.reset",
+                "protocol_version": 1,
+                "session_id": second.session_id,
+                "database_session_id": second.database_session_id,
+                "duration_seconds": 0,
+            }
+        )
+        persistence.complete.assert_awaited_once_with(UUID(database_id), 0)
         self.assertNotEqual(second._database_session_id, database_id)
         self.assertEqual(second.history, [])
         await second._commit_user("A new conversation")
@@ -192,7 +200,7 @@ class PostgresPersistenceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(saved.duration_seconds, 0)
             self.assertEqual([item.sequence_number for item in messages], [1, 2, 3])
             self.assertEqual([item.content for item in messages], ["Hello", "Hi", "How are you?"])
-        await self.persistence.complete(self.identity)
+        await self.persistence.complete(self.identity, 0)
         with self.assertRaises(PersistenceError):
             await self.persistence.start(self.identity)
         with self.assertRaises(PersistenceError):
@@ -348,7 +356,15 @@ class PostgresPersistenceTests(unittest.IsolatedAsyncioTestCase):
                 {"type": "session.start", "protocol_version": 1, "resume_token": first.resume_token}
             )
             self.assertEqual(second._database_session_id, str(self.identity))
-            await second.handle_event({"type": "session.reset"})
+            await second.handle_event(
+                {
+                    "type": "session.reset",
+                    "protocol_version": 1,
+                    "session_id": second.session_id,
+                    "database_session_id": second.database_session_id,
+                    "duration_seconds": 0,
+                }
+            )
             async with self.factory() as session:
                 self.assertEqual((await session.get(Session, self.identity)).status, "completed")
                 count = await session.scalar(
@@ -357,7 +373,15 @@ class PostgresPersistenceTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(count, 2)
             await second.handle_event({"type": "user.text", "text": "New conversation"})
             await second._turns.active_turn.task
-            await second.handle_event({"type": "session.stop"})
+            await second.handle_event(
+                {
+                    "type": "session.stop",
+                    "protocol_version": 1,
+                    "session_id": second.session_id,
+                    "database_session_id": second.database_session_id,
+                    "duration_seconds": 0,
+                }
+            )
             async with self.factory() as session:
                 saved = await session.get(Session, UUID(second._database_session_id))
                 self.assertEqual(saved.status, "completed")

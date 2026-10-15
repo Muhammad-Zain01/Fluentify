@@ -195,8 +195,6 @@ class VoiceTurnService:
         except (
             tts_service.TtsConnectionError,
             tts_service.TtsConfigError,
-            tts_service.TtsFlushRejected,
-            tts_service.TtsFlushTimeout,
             tts_service.TtsClearTimeout,
         ) as error:
             await self._fail(turn, stage="tts", message=str(error))
@@ -405,13 +403,6 @@ class VoiceTurnService:
                 elif isinstance(event, tts_service.TtsFlushed):
                     self._flush_acks.add(event.flush_id)
                     self._ack_event.set()
-                elif isinstance(event, tts_service.TtsWarning):
-                    app_logger.event(
-                        "tts.provider_warning",
-                        session_id=self.session_id,
-                        description=event.description,
-                        level=logging.WARNING,
-                    )
                 elif isinstance(event, (tts_service.TtsError, tts_service.TtsClosed)):
                     message = (
                         event.message

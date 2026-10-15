@@ -71,10 +71,6 @@ class SessionRegistry:
     def drop_session(self, session: RegisteredSession) -> None:
         self._sessions.pop(session.session_id, None)
 
-    def forget(self, session: RegisteredSession) -> None:
-        self._sessions.pop(session.session_id, None)
-        self.conversations.discard(session.resume_token)
-
     def _prune(self) -> None:
         for session_id, session in list(self._sessions.items()):
             if session.closed:

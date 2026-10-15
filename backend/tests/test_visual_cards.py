@@ -143,13 +143,14 @@ class CardSchemaTests(unittest.TestCase):
             {"expression": "x", "meaning": "y"},
         )
 
-    def test_stored_single_fix_corrections_are_read_as_one_item(self):
+    def test_single_fix_corrections_require_the_current_items_format(self):
         legacy = {
             "type": "correction",
             "data": {"original": "I go", "corrected": "I went", "reason": "Past."},
         }
-        self.assertEqual(validate_card(legacy), {"type": "correction", "data": {"items": [legacy["data"]]}})
-        self.assertEqual(validate_parts([legacy])[0]["data"]["items"][0]["corrected"], "I went")
+        with self.assertRaises(CardError):
+            validate_card(legacy)
+        self.assertIsNone(validate_parts([legacy]))
 
     def test_invalid_cards_are_rejected(self):
         cases = {

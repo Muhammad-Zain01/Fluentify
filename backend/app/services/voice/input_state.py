@@ -10,17 +10,13 @@ class CaptureState:
     capture_id: str
     mode: str  # "live" | "batch"
     mime_type: str | None = None
-    sample_rate: int = 16000
     streaming: bool = False
     last_sequence: int = -1
-    last_sample_offset: int = 0
-    last_frame_at: float = 0.0
 
 
 @dataclass
 class LearnerTurn:
     turn_id: str
-    capture_id: str | None
     finalized: list[str] = field(default_factory=list)
     interim: str = ""
     started_at: float = 0.0

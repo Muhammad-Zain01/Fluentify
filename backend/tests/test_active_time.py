@@ -182,20 +182,32 @@ class TimingProtocolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events[-1]["duration_seconds"], 0)
         self.assertNotEqual(session.database_session_id, old_id)
 
-    async def test_final_stop_and_legacy_stop(self):
-        for final in [True, False]:
-            session, writer, persistence = self.make_session()
-            await self.start(session)
-            identity = UUID(session.database_session_id)
-            payload = self.checkpoint(session, 70, "session.stop") if final else {"type": "session.stop"}
-            await session.handle_event(payload)
-            if final:
-                persistence.complete.assert_awaited_once_with(identity, 70)
-            else:
-                persistence.complete.assert_awaited_once_with(identity)
-            self.assertTrue(session.closed)
-            self.assertEqual(self.events(writer, "session.duration.saved")[0]["duration_seconds"], 70)
-            writer.drain.assert_awaited()
+    async def test_final_stop_commits_the_reported_total_before_closing(self):
+        session, writer, persistence = self.make_session()
+        await self.start(session)
+        identity = UUID(session.database_session_id)
+        await session.handle_event(self.checkpoint(session, 70, "session.stop"))
+        persistence.complete.assert_awaited_once_with(identity, 70)
+        self.assertTrue(session.closed)
+        self.assertEqual(self.events(writer, "session.duration.saved")[0]["duration_seconds"], 70)
+        writer.drain.assert_awaited()
+
+    async def test_final_commands_require_timing_fields_without_cancelling_or_completing(self):
+        session, writer, persistence = self.make_session()
+        await self.start(session)
+        identity = session.database_session_id
+        for kind in ["session.stop", "session.reset"]:
+            checkpoint = self.checkpoint(session, 70, kind)
+            for field in ["session_id", "database_session_id", "protocol_version", "duration_seconds"]:
+                payload = {key: value for key, value in checkpoint.items() if key != field}
+                await session.handle_event(payload)
+            await session.handle_event({"type": kind})
+        self.assertEqual(len(self.events(writer, "session.duration.error")), 10)
+        self.assertEqual(self.events(writer, "session.duration.saved"), [])
+        self.assertEqual(session.database_session_id, identity)
+        self.assertFalse(session.closed)
+        session._turns.cancel.assert_not_awaited()
+        persistence.complete.assert_not_awaited()
 
     async def test_commit_failure_does_not_return_saved_or_completed_total(self):
         database_session = Mock(scalar=AsyncMock(return_value=65))

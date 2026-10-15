@@ -6,6 +6,10 @@ The main tutor instructions live in [backend/prompt.md](../backend/prompt.md). T
 
 ## Run
 
+After completing frontend and backend setup, run `./start.sh` from the project
+root to start both together. It runs this frontend with `yarn dev`; Ctrl+C stops
+both services. See the [project guide](../README.md).
+
 Start the backend and its local Kokoro-FastAPI speech service using the commands in [backend/README.md](../backend/README.md). Configure the Whisper transcription model and OpenRouter LLM key in the backend. Speech replies use the local female `af_heart` voice; ElevenLabs is no longer needed. The combined launcher waits for speech readiness before starting the backend on port 8000.
 
 Then:

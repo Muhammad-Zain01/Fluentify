@@ -894,8 +894,10 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
     busyRef.current = true
     const timing = timingRef.current
     try {
-      // Older servers keep their existing reset behavior.
-      if (!timing.enabled) { emit('session.reset'); disconnect(); return true }
+      if (!timing.enabled) {
+        setDurationWarning('Reconnect before starting a new conversation so practice time can be saved.')
+        return false
+      }
       await timing.waitForSaved(1000)
       if (generation !== generationRef.current || socketRef.current?.readyState !== WebSocket.OPEN) return false
       return await new Promise(resolve => {

@@ -93,7 +93,7 @@ test('short reply drains after end-of-generation; cancellation prevents callback
 })
 
 async function loadHook({ microphoneError, detectorGate, replayError, databaseSessionId, history,
-  activeTimeEnabled = false, savedDuration = 0, autoAck = true, storage, resetError = false,
+  activeTimeEnabled = true, savedDuration = 0, autoAck = true, storage, resetError = false,
   resetAck = true, resetWaitMs = 5000 } = {}) {
   const states = []
   const refs = []
@@ -236,9 +236,20 @@ test('explicit new conversation still resets the old backend session', async () 
   const app = await loadHook({ databaseSessionId: id })
   try {
     await app.hook.sendText('Hello')
-    app.hook.reset()
+    assert.equal(await app.hook.reset(), true)
     assert.equal(app.sent.filter(value => typeof value === 'string' && JSON.parse(value).type === 'session.reset').length, 1)
-    assert.equal(app.sockets[0].readyState, 3)
+    assert.equal(app.sockets[0].readyState, 1)
+  } finally { app.cleanup() }
+})
+
+test('reset without active timing retains the conversation and asks for reconnection', async () => {
+  const app = await loadHook({ activeTimeEnabled: false })
+  try {
+    await app.hook.sendText('Hello')
+    assert.equal(await app.hook.reset(), false)
+    assert.equal(app.sent.some(value => typeof value === 'string' && JSON.parse(value).type === 'session.reset'), false)
+    assert.equal(app.sockets[0].readyState, 1)
+    assert.match(app.state('durationWarning'), /Reconnect/)
   } finally { app.cleanup() }
 })
 

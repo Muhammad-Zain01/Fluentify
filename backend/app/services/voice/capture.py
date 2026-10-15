@@ -89,9 +89,7 @@ class CaptureService:
             self._capture = CaptureState(
                 capture_id=str(capture_id),
                 mode="live",
-                sample_rate=self.sample_rate,
                 streaming=True,
-                last_frame_at=time.monotonic(),
             )
             self._ignore_from_finalize = False
             await self._set_status("listening")
@@ -114,7 +112,7 @@ class CaptureService:
         self._capture = None
         await self._set_status("ready")
 
-    async def audio(self, *, capture_id: str, sequence: int, sample_offset: int, data: bytes) -> None:
+    async def audio(self, *, capture_id: str, sequence: int, data: bytes) -> None:
         capture = self._capture
         if (
             capture is None
@@ -135,8 +133,6 @@ class CaptureService:
             app_logger.event("audio.frame.out_of_order", session_id=self.session_id, sequence=sequence)
             return
         capture.last_sequence = sequence
-        capture.last_sample_offset = sample_offset + len(data) // 2
-        capture.last_frame_at = time.monotonic()
         try:
             await self._live_stt.send_audio(data)
         except Exception as error:
@@ -284,7 +280,6 @@ class CaptureService:
         if self._learner is None:
             self._learner = LearnerTurn(
                 turn_id=str(uuid4()),
-                capture_id=self._capture.capture_id if self._capture is not None else None,
                 started_at=time.monotonic(),
             )
         return self._learner
