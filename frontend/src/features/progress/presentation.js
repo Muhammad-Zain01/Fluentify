@@ -10,15 +10,6 @@ export const CEFR_SCALE = [
   { code: 'C2', name: 'Proficient' },
 ]
 
-// Colour tone per skill (see semanticTone); a skill not listed uses 'primary'.
-export const SKILL_TONES = {
-  grammar: 'success',
-  vocabulary: 'purple',
-  naturalness: 'warning',
-  coherence: 'neutral',
-  fluency: 'primary',
-}
-
 // Matches backend MIN_LEARNER_MESSAGES / MIN_LEARNER_WORDS in app/domain/progress.py.
 export const MIN_REPORT_MESSAGES = 20
 export const MIN_REPORT_WORDS = 300
@@ -108,6 +99,20 @@ export function skillInsights(skills, level) {
   const heldBack = judged.filter(skill => levelIndex(skill.level.code) < overall).sort((a, b) => a.cefr - b.cefr)
   const strongest = judged.reduce((best, skill) => (skill.cefr > best.cefr ? skill : best))
   return { heldBack, strongest: strongest.cefr > level.value ? strongest : null }
+}
+
+// How close a level is to complete, from red (just started) to green (nearly there).
+export const PROGRESS_BANDS = [
+  { band: 'low', below: 25 },
+  { band: 'building', below: 50 },
+  { band: 'good', below: 75 },
+  { band: 'near', below: Infinity },
+]
+
+/** The colour band for a percent through a level; a passed level is `near` (complete). */
+export function progressBand(percent) {
+  const value = Number.isFinite(percent) ? percent : 0
+  return PROGRESS_BANDS.find(item => value < item.below).band
 }
 
 /** Signed change label for a skill: "+3", "−2", "±0", or "" without a previous report. */

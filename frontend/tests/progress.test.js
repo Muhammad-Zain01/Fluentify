@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import {
-  CEFR_SCALE, changeLabel, historyPoints, insufficientReason, levelMilestones, levelRemaining, reportCoverage, skillInsights, reportPeriod, timeAgo,
+  CEFR_SCALE, changeLabel, historyPoints, insufficientReason, levelMilestones, levelRemaining, progressBand, reportCoverage, skillInsights, reportPeriod, timeAgo,
 } from '../src/features/progress/presentation.js'
 
 const level = (code, value) => ({ code, value, name: CEFR_SCALE.find(step => step.code === code).name, progress: 0 })
@@ -111,4 +111,10 @@ test('insights name the skills holding the level back and the strongest one', ()
   assert.equal(skillInsights(skills, { code: 'B1', value: 3.9 }).strongest, null, 'no skill above the overall level')
   assert.deepEqual(skillInsights([], { code: 'B1', value: 3 }), { heldBack: [], strongest: null })
   assert.deepEqual(skillInsights(skills, null), { heldBack: [], strongest: null })
+})
+
+test('progress through a level maps to a colour band from red to green', () => {
+  assert.deepEqual([0, 4, 24, 25, 49, 50, 74, 75, 96, 100].map(progressBand),
+    ['low', 'low', 'low', 'building', 'building', 'good', 'good', 'near', 'near', 'near'])
+  assert.equal(progressBand(null), 'low')
 })
