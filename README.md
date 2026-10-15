@@ -21,6 +21,5 @@ The frontend normally runs at <http://localhost:5173> and the backend at
 `./start.sh --no-reload`. When changing its port with `--port`, also update
 `frontend/.env.local` as described in the [frontend guide](frontend/README.md).
 
-For backend-only work, `./start_backend.sh` and `./backend/start_backend.sh`
-remain available. Use an absolute path to any launcher to run it from another
-directory.
+For backend-only work, run `./backend/start_backend.sh`. Use an absolute path
+to either launcher to run it from another directory.

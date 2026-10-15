@@ -41,9 +41,9 @@ once; use the launcher on later runs:
 ./start_backend.sh
 ```
 
-From the project root, run `./start_backend.sh`. This supported entry point
-forwards arguments to `backend/start_backend.sh`. From another directory, use
-the absolute path to either script.
+From the project root, run `./backend/start_backend.sh` for the backend only,
+or `./start.sh` to start both frontend and backend. From another directory,
+use the absolute path to the appropriate script.
 The first model warm-up can take longer than subsequent starts.
 
 After updating the backend, run `.venv/bin/python -m alembic upgrade head` from
