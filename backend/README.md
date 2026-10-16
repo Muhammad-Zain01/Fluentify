@@ -128,6 +128,10 @@ Install the backend requirements and configure `DATABASE_URL` in the ignored
 `backend/.env` file using the format documented in `.env.example`. The local
 database is `english_learning_app`. Never put the real URL in `alembic.ini`.
 
+PostgreSQL needs the [pgvector](https://github.com/pgvector/pgvector) extension
+files (`brew install pgvector` for Homebrew PostgreSQL). The migration that adds
+vocabulary vectors runs `CREATE EXTENSION IF NOT EXISTS vector`.
+
 `app.lib.database` owns one async SQLAlchemy engine and session factory;
 `app.lib.orm` owns model metadata independently of connection configuration.
 HTTP endpoints can use `Depends(get_db)` for a session that closes after the
@@ -459,6 +463,32 @@ were chosen:
 ```sh
 .venv/bin/python scripts/seed.py vocabulary
 ```
+
+### Live vocabulary suggestions
+
+During a conversation the session panel shows the 5–8 saved items that best fit
+what the learner is likely to say next, each with a sentence they could say.
+
+- Every live item has a meaning vector (`vocabulary_items.embedding`,
+  pgvector `vector(1536)`) from `EMBEDDING_MODEL`
+  (`openai/text-embedding-3-small` through the `LLM_BASE_URL` endpoint). It is
+  written when an item is created or its meaning changes, after seeding, and at
+  startup for any item still missing one. A failed embedding never fails a save.
+- After each tutor reply, `VocabularySuggester` runs in the background:
+  `VOCABULARY_SUGGEST_MODEL` describes the situation and the learner's likely
+  reply (`prompts/vocabulary_scenario.md`). When the topic has not changed it
+  stops there; otherwise the description is embedded, the
+  `VOCABULARY_SHORTLIST` closest items are found with pgvector (items being
+  practised rank slightly higher), and the model picks up to
+  `VOCABULARY_SUGGESTIONS_MAX` with examples (`prompts/vocabulary_suggestions.md`).
+- Suggestions are saved in `sessions.vocabulary`, sent as
+  `vocabulary.suggestions` and restored in `session.ready.vocabulary`. They are
+  also the tutor's vocabulary context; before the first suggestions the tutor
+  gets the most recently changed active items.
+- When the learner says a suggested item (common inflections and split phrasal
+  verbs count), it is ticked and left out of later searches in that session.
+- Any failure keeps the current suggestions and is logged as
+  `vocabulary.suggestions.failed` with the step that failed.
 
 ## Latency logging
 

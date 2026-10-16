@@ -66,8 +66,22 @@ PROGRESS_REPORT_CONCURRENCY = _env_int("PROGRESS_REPORT_CONCURRENCY", 3)
 # Approximate tokens of transcript per segment call (estimated as characters / 4).
 PROGRESS_REPORT_SEGMENT_TOKENS = _env_int("PROGRESS_REPORT_SEGMENT_TOKENS", 6000)
 PROGRESS_REPORT_TIMEOUT_SECONDS = float(os.getenv("PROGRESS_REPORT_TIMEOUT_SECONDS", "60"))
-# Most recently changed active vocabulary items included in each tutor reply.
+# Most recently changed active vocabulary items included in each tutor reply
+# until the session has its own suggestions.
 VOCABULARY_TUTOR_LIMIT = _env_int("VOCABULARY_TUTOR_LIMIT", 12)
+
+# Vocabulary meanings are embedded through the same OpenAI-compatible endpoint as the LLM.
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "openai/text-embedding-3-small").strip()
+EMBEDDING_TIMEOUT_SECONDS = float(os.getenv("EMBEDDING_TIMEOUT_SECONDS", "20"))
+
+# Live vocabulary suggestions: after each tutor reply a cheap model describes the
+# conversation, the closest VOCABULARY_SHORTLIST words are found by embedding, and
+# the model picks at most VOCABULARY_SUGGESTIONS_MAX of them for the session panel.
+VOCABULARY_SUGGEST_MODEL = os.getenv("VOCABULARY_SUGGEST_MODEL", "google/gemini-2.5-flash-lite").strip()
+VOCABULARY_SUGGEST_MESSAGES = _env_int("VOCABULARY_SUGGEST_MESSAGES", 6)
+VOCABULARY_SHORTLIST = _env_int("VOCABULARY_SHORTLIST", 40)
+VOCABULARY_SUGGESTIONS_MAX = _env_int("VOCABULARY_SUGGESTIONS_MAX", 8)
+VOCABULARY_SUGGEST_TIMEOUT_SECONDS = float(os.getenv("VOCABULARY_SUGGEST_TIMEOUT_SECONDS", "20"))
 
 # Recordings are transcribed locally by Parakeet (MLX); spoken output uses local Kokoro-FastAPI.
 TTS_PROVIDER = os.getenv("TTS_PROVIDER", "kokoro_fastapi").strip().lower()
@@ -117,6 +131,22 @@ def config_problems() -> list[str]:
         problems.append("PROGRESS_REPORT_SEGMENT_TOKENS must be at least 1000.")
     if PROGRESS_REPORT_TIMEOUT_SECONDS <= 0:
         problems.append("PROGRESS_REPORT_TIMEOUT_SECONDS must be greater than 0.")
+    if not EMBEDDING_MODEL:
+        problems.append("EMBEDDING_MODEL must name an embedding model.")
+    if EMBEDDING_TIMEOUT_SECONDS <= 0:
+        problems.append("EMBEDDING_TIMEOUT_SECONDS must be greater than 0.")
+    if not VOCABULARY_SUGGEST_MODEL:
+        problems.append("VOCABULARY_SUGGEST_MODEL must name an OpenRouter model.")
+    if VOCABULARY_SUGGEST_MESSAGES < 2:
+        problems.append("VOCABULARY_SUGGEST_MESSAGES must be at least 2.")
+    if not 5 <= VOCABULARY_SHORTLIST <= 100:
+        problems.append("VOCABULARY_SHORTLIST must be between 5 and 100.")
+    if not 1 <= VOCABULARY_SUGGESTIONS_MAX <= min(12, VOCABULARY_SHORTLIST):
+        problems.append(
+            "VOCABULARY_SUGGESTIONS_MAX must be between 1 and 12, and at most VOCABULARY_SHORTLIST."
+        )
+    if VOCABULARY_SUGGEST_TIMEOUT_SECONDS <= 0:
+        problems.append("VOCABULARY_SUGGEST_TIMEOUT_SECONDS must be greater than 0.")
     return problems
 
 

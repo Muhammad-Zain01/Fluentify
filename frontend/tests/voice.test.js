@@ -7,6 +7,7 @@ import { PcmPlayer } from '../src/features/voice/pcmPlayer.js'
 import * as activeTime from '../src/features/voice/activeTime.js'
 import * as micGain from '../src/features/voice/micGain.js'
 import * as replyParts from '../src/features/voice/replyParts.js'
+import * as suggestions from '../src/features/vocabulary/suggestions.js'
 
 const id = '12345678-1234-1234-1234-123456789abc'
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -169,6 +170,9 @@ async function loadHook({ microphoneError, detectorGate, replayError, databaseSe
   const partsModule = new vm.SyntheticModule(Object.keys(replyParts), function () {
     for (const [name, value] of Object.entries(replyParts)) this.setExport(name, value)
   }, { context })
+  const suggestionsModule = new vm.SyntheticModule(Object.keys(suggestions), function () {
+    for (const [name, value] of Object.entries(suggestions)) this.setExport(name, value)
+  }, { context })
   // The app waits 5s before sending; tests keep a 2s countdown so they run quickly.
   const source = (await readFile(new URL('../src/features/voice/useVoiceChat.js', import.meta.url), 'utf8'))
     .replace(/const SILENCE_CONFIRMATION_MS = \d+/, 'const SILENCE_CONFIRMATION_MS = 2000')
@@ -178,7 +182,7 @@ async function loadHook({ microphoneError, detectorGate, replayError, databaseSe
   const module = new vm.SourceTextModule(source, {
     context, initializeImportMeta: meta => { meta.env = {} },
   })
-  await module.link(specifier => specifier === 'react' ? react : specifier.includes('apiClient') ? client : specifier.includes('activeTime') ? timing : specifier.includes('replyParts') ? partsModule : specifier.includes('pcmPlayer') ? player : specifier.includes('micGain') ? gainModule : specifier.includes('voiceDetector') ? detector : protocol)
+  await module.link(specifier => specifier === 'react' ? react : specifier.includes('apiClient') ? client : specifier.includes('activeTime') ? timing : specifier.includes('replyParts') ? partsModule : specifier.includes('suggestions') ? suggestionsModule : specifier.includes('pcmPlayer') ? player : specifier.includes('micGain') ? gainModule : specifier.includes('voiceDetector') ? detector : protocol)
   await module.evaluate()
   const notices = []
   const notify = Object.fromEntries(['info', 'warning'].map(key => [key, message => notices.push(message)]))
@@ -982,5 +986,22 @@ test('streamed cards are revealed with the reply when playback starts', async ()
     await delay(20)
     // Text-only snapshots (no parts) never remove a card that already arrived.
     assert.deepEqual(app.states[0].at(-1).parts, [{ type: 'text', data: { text: 'Nice. ' } }, card])
+  } finally { app.cleanup() }
+})
+
+test('live vocabulary suggestions replace the panel list and ignore malformed events', async () => {
+  const app = await loadHook()
+  try {
+    assert.equal(await app.hook.sendText('Hello'), true)
+    assert.equal(app.state('vocabulary'), null)
+    const ws = app.sockets[0]
+    const item = { id: 'w', term: 'layover', item_type: 'word', part_of_speech: 'noun', definition: 'a short stop', example: 'We had a layover.', used: false }
+    ws.receive({ type: 'vocabulary.suggestions', protocol_version: 1, session_id: 'session', scenario: 'A delayed flight', items: [item] })
+    // The hook runs in its own VM context, so compare plain data.
+    assert.deepEqual(JSON.parse(JSON.stringify(app.state('vocabulary'))), { scenario: 'A delayed flight', items: [item] })
+    ws.receive({ type: 'vocabulary.suggestions', protocol_version: 1, session_id: 'session', items: [{ term: 'broken' }] })
+    assert.equal(app.state('vocabulary').items[0].term, 'layover')
+    ws.receive({ type: 'vocabulary.suggestions', protocol_version: 1, session_id: 'session', scenario: 'A delayed flight', items: [{ ...item, used: true }] })
+    assert.equal(app.state('vocabulary').items[0].used, true)
   } finally { app.cleanup() }
 })

@@ -84,6 +84,8 @@ app/
       service.py
       definer.py
       context.py
+      embeddings.py                 # meaning vectors for items and search text
+      suggestions.py                # live per-session vocabulary suggestions
     voice/
       capture.py                    # capture/transcription lifecycle
       input.py                      # offloaded batch transcription

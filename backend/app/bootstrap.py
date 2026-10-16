@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from collections.abc import Callable
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -35,6 +36,7 @@ from app.services.progress.writer import ReportWriter
 from app.services.session_titles import SessionTitleService, SessionTitleWriter
 from app.services.settings import SettingsService
 from app.services.vocabulary.definer import VocabularyDefiner
+from app.services.vocabulary.embeddings import VocabularyEmbeddings
 from app.services.vocabulary.service import VocabularyService
 from app.services.voice.registry import SessionRegistry
 from app.services.voice.speech import SpeechService
@@ -70,6 +72,9 @@ class VoiceProviderRuntime:
         return self._parakeet
 
     def create_llm(self) -> llm_service.LlmClient:
+        return self._llm
+
+    def create_embedder(self) -> llm_service.TextEmbedder:
         return self._llm
 
     def create_streaming_tts(self) -> tts_service.StreamingTts:
@@ -146,6 +151,15 @@ def create_progress_service(
     )
 
 
+async def backfill_embeddings(embeddings: VocabularyEmbeddings) -> None:
+    try:
+        await embeddings.backfill()
+    except Exception as error:
+        app_logger.event(
+            "vocabulary.embeddings.backfill_failed", level=logging.WARNING, error=type(error).__name__
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app_logger.configure()
@@ -194,7 +208,17 @@ async def lifespan(app: FastAPI):
             await app.state.progress_service.recover()
         except Exception as error:
             app_logger.error("progress.recover.failed", exception=error)
-        app.state.vocabulary_service = VocabularyService(app.state.vocabulary_repository)
+        app.state.vocabulary_embeddings = VocabularyEmbeddings(
+            runtime.create_embedder(), app.state.vocabulary_repository
+        )
+        app.state.vocabulary_service = VocabularyService(
+            app.state.vocabulary_repository, app.state.vocabulary_embeddings
+        )
+        # Vectors for items added by seeding or saved while embeddings were unavailable;
+        # like report tasks, it stops before the providers and the database (LIFO).
+        embedding_tasks = TaskSupervisor()
+        resources.push_async_callback(embedding_tasks.close)
+        embedding_tasks.start(backfill_embeddings(app.state.vocabulary_embeddings))
         app.state.vocabulary_definer = VocabularyDefiner(runtime.create_llm())
         app.state.speech_service = SpeechService(app.state.voice_providers)
         app.state.usage_reader = OpenRouterUsageClient(dashboard_client)

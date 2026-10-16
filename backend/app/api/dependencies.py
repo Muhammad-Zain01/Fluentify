@@ -14,6 +14,7 @@ from app.services.progress.pipeline import ProgressReportService
 from app.services.session_titles import SessionTitleService
 from app.services.settings import SettingsService
 from app.services.vocabulary.definer import VocabularyDefiner
+from app.services.vocabulary.embeddings import VocabularyEmbeddings
 from app.services.vocabulary.service import VocabularyService
 from app.services.voice.registry import SessionRegistry
 from app.services.voice.speech import SpeechService
@@ -58,6 +59,13 @@ def get_memory_repository(connection: HTTPConnection) -> MemoryRepository:
 def get_vocabulary_service(connection: HTTPConnection) -> VocabularyService:
     return cast(
         VocabularyService, _require(connection, "vocabulary_service", "Vocabulary storage is unavailable.")
+    )
+
+
+def get_vocabulary_embeddings(connection: HTTPConnection) -> VocabularyEmbeddings:
+    return cast(
+        VocabularyEmbeddings,
+        _require(connection, "vocabulary_embeddings", "Vocabulary suggestions are unavailable."),
     )
 
 

@@ -6,6 +6,7 @@ import { PROTOCOL_VERSION, decodeReply, encodeRecording, pcmWav, speechWav } fro
 import { API_URL } from '../../lib/apiClient'
 import { ActiveTimeSync, ConfirmedSpeechTime, MediaPlaybackTime } from './activeTime'
 import { addCardPart, addTextPart, hasCards, validateParts } from './replyParts'
+import { parseSuggestions } from '../vocabulary/suggestions'
 
 const WS_URL = `${API_URL.replace(/^http/, 'ws')}/api/voice/ws`
 const ECHO_TAIL_MS = 500
@@ -23,6 +24,8 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
   const [sessionPerformance, setSessionPerformance] = useState(null)
   // The title the server wrote for this conversation while it was open.
   const [generatedTitle, setGeneratedTitle] = useState(null)
+  // Words picked for the learner's next reply; null until the server suggests some.
+  const [vocabulary, setVocabulary] = useState(null)
   const [playingId, setPlayingId] = useState(null)
   const socketRef = useRef(null)
   const audioSettingsRef = useRef(audio)
@@ -455,6 +458,7 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
         resetWaiterRef.current?.(true)
         setMessages([])
         setSessionPerformance(null)
+        setVocabulary(null)
         urlsRef.current.forEach(url => URL.revokeObjectURL(url))
         urlsRef.current = []
         activeRef.current = null
@@ -485,6 +489,8 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
       setMessages(current => [...current, { id: turn.id, role: 'assistant', text: '', audio: [] }])
     } else if (payload.type === 'session.titled') {
       setGeneratedTitle({ id: payload.database_session_id, title: payload.title, summary: payload.summary ?? null })
+    } else if (payload.type === 'vocabulary.suggestions') {
+      setVocabulary(current => parseSuggestions(payload) ?? current)
     } else if (payload.type === 'performance.updated') {
       setSessionPerformance(payload.performance ?? null)
     } else if (payload.type === 'performance.failed') {
@@ -586,6 +592,7 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
               }))
             }
             setSessionPerformance(payload.performance ?? null)
+            setVocabulary(parseSuggestions(payload.vocabulary))
             setPerformanceCadence(payload.performance_cadence ?? null)
             setConnection('connected')
             resolve(socket)
@@ -885,6 +892,7 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
     setMessages([])
     setError('')
     setSessionPerformance(null)
+    setVocabulary(null)
     setConnection('disconnected')
     setStatus('ready')
   }
@@ -946,7 +954,7 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [databaseSessionId])
 
-  return { messages, connection, status, recording, voiceStarting, error, activeSeconds, durationWarning, performance: sessionPerformance, performanceCadence, generatedTitle, playingId,
+  return { messages, connection, status, recording, voiceStarting, error, activeSeconds, durationWarning, performance: sessionPerformance, performanceCadence, generatedTitle, vocabulary, playingId,
     silenceCountdown, silencePaused, silenceProgress: silenceCountdown > 0 ? Math.max(0, Math.min(100, ((SILENCE_CONFIRMATION_MS - silenceCountdown) / SILENCE_CONFIRMATION_MS) * 100)) : 0,
     muted, micHeld, turnStartedAt, sendText, startConversation, stopConversation, switchMicrophone, getMicLevel: () => micGainRef.current?.level() ?? null, toggleMute, cancelPendingSpeech, pausePendingSpeech, resumePendingSpeech, sendPendingSpeechNow, replay, reset,
     busy: busyRef.current }

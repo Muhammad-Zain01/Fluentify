@@ -12,6 +12,7 @@ from openai import AsyncOpenAI
 from app import settings
 from app.contracts.llm import (
     Completed,
+    EmbeddingError,
     LlmEvent,
     LlmJsonError,
     StreamError,
@@ -135,6 +136,28 @@ class OpenRouterLlm:
         if not isinstance(parsed, dict):
             raise LlmJsonError("The language model returned JSON that is not an object.")
         return parsed
+
+    async def embed(
+        self, texts: list[str], *, model: str, dimensions: int, timeout: float | None = None
+    ) -> list[list[float]]:
+        if not texts:
+            return []
+        try:
+            client = self._get_client()
+            response = await asyncio.wait_for(
+                client.embeddings.create(
+                    model=model, input=texts, dimensions=dimensions, encoding_format="float"
+                ),
+                timeout if timeout is not None else settings.LLM_TIMEOUT_SECONDS,
+            )
+        except Exception as error:
+            app_logger.error("llm.embedding.failed", exception=error, texts=len(texts))
+            raise EmbeddingError("Embeddings are unavailable right now.") from error
+        data = sorted(getattr(response, "data", None) or [], key=lambda item: item.index)
+        vectors = [list(item.embedding) for item in data]
+        if len(vectors) != len(texts) or any(len(vector) != dimensions for vector in vectors):
+            raise EmbeddingError("The embedding response did not match the request.")
+        return vectors
 
 
 def _chunk_events(chunk: Any) -> list[LlmEvent]:

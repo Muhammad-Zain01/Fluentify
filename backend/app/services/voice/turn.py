@@ -61,6 +61,7 @@ class VoiceTurnService:
         conversations: ConversationHistory,
         request_close: Callable[[], Awaitable[None]],
         context: Callable[[], Awaitable[list[dict[str, str]]]] | None = None,
+        on_reply_saved: Callable[[], None] | None = None,
     ) -> None:
         self.session_id = session_id
         self._deps, self._sink = deps, sink
@@ -68,6 +69,8 @@ class VoiceTurnService:
         self._request_close = request_close
         # Extra system messages (active vocabulary) loaded fresh for each reply.
         self._context = context
+        # Called once each completed reply is in the history.
+        self._on_reply_saved = on_reply_saved
         self.active_turn: ResponseTurn | None = None
         # Set once the client declares it can render visual cards.
         self.ui_cards = False
@@ -170,6 +173,8 @@ class VoiceTurnService:
             await self._sink.dispatch(AudioEnded(turn.turn_id))
             await self._conversations.commit("assistant", turn.text, parts=turn.snapshot_parts())
             turn.history_committed = True
+            if self._on_reply_saved is not None:
+                self._on_reply_saved()
             await self._sink.dispatch(TurnCompleted(turn.turn_id, turn.finish_reason))
             app_logger.event(
                 "turn.completed",

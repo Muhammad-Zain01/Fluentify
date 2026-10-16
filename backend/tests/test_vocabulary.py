@@ -24,6 +24,7 @@ from app.main import create_app
 from app.repositories.vocabulary import VocabularyRepository
 from app.services.vocabulary.context import ActiveVocabularyContext, tutor_instruction
 from app.services.vocabulary.definer import DefinitionError, VocabularyDefiner, draft_json_schema
+from app.services.vocabulary.embeddings import VocabularyEmbeddings
 from app.services.vocabulary.service import VocabularyService
 from app.services.voice.conversation import ConversationBuffer
 from app.services.voice.turn import VoiceTurnService
@@ -58,7 +59,8 @@ class VocabularyApiTests(unittest.TestCase):
         app = create_app()
         store = Mock(spec=VocabularyRepository)
         app.state.vocabulary_repository = store
-        app.state.vocabulary_service = VocabularyService(store)
+        self.embeddings = Mock(spec=VocabularyEmbeddings)
+        app.state.vocabulary_service = VocabularyService(store, self.embeddings)
         client = TestClient(app)
         self.addCleanup(client.close)
         return client, store
@@ -266,6 +268,22 @@ class VocabularyApiTests(unittest.TestCase):
         response = client.patch(f"/api/vocabulary/{identity}", json={"is_active": False})
         self.assertEqual(response.status_code, 200)
         store.update.assert_awaited_once_with(identity, {"is_active": False})
+        # Practising a word does not change its meaning, so it is not embedded again.
+        self.embeddings.refresh.assert_not_awaited()
+
+    def test_new_and_reworded_items_are_embedded(self):
+        client, store = self.make_client()
+        created = item_record()
+        store.create.return_value = created
+        client.post(
+            "/api/vocabulary",
+            json={"term": "look forward to", "item_type": "phrasal_verb", "definition": "x"},
+        )
+        self.embeddings.refresh.assert_awaited_once_with(created)
+        updated = item_record(id=created["id"], definition="to be excited about")
+        store.update.return_value = updated
+        client.patch(f"/api/vocabulary/{created['id']}", json={"definition": "to be excited about"})
+        self.embeddings.refresh.assert_awaited_with(updated)
 
     def test_storage_errors_map_to_http_status(self):
         client, store = self.make_client()

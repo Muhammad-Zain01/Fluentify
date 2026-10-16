@@ -253,6 +253,6 @@ export default function PracticeChat({ sessionId }) {
     </Flex>
       </Card>
     </Flex>
-    <LessonPanels activeSeconds={chat.activeSeconds} live={chat.recording} performance={chat.performance} cadence={chat.performanceCadence} messages={chat.messages} />
+    <LessonPanels activeSeconds={chat.activeSeconds} live={chat.recording} performance={chat.performance} cadence={chat.performanceCadence} messages={chat.messages} suggestions={chat.vocabulary} />
   </Flex>
 }

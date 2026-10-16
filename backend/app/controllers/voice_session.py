@@ -34,6 +34,8 @@ from app.services.performance_evaluator import PerformanceEvaluator
 from app.services.performance_tracker import PerformanceTracker
 from app.services.session_titles import AutoTitler, SessionTitleWriter
 from app.services.vocabulary.context import ActiveVocabularyContext
+from app.services.vocabulary.embeddings import VocabularyEmbeddings
+from app.services.vocabulary.suggestions import VocabularySuggester
 from app.services.voice.capture import CaptureService
 from app.services.voice.conversation import ConversationBuffer
 from app.services.voice.registry import SessionRegistry
@@ -56,6 +58,7 @@ class VoiceSession:
         persistence: SessionRepository | None,
         vocabulary: VocabularyRepository | None,
         memory: MemoryRepository | None,
+        vocabulary_embeddings: VocabularyEmbeddings | None = None,
     ) -> None:
         self.session_id = session_id
         self.resume_token = resume_token or protocol.new_id()
@@ -76,11 +79,28 @@ class VoiceSession:
         self._deps = deps
         self._close_socket = close_socket
         self._memory_context = MemoryContext(memory) if memory is not None else None
+        # Live vocabulary suggestions need stored sessions and stored vocabulary vectors.
+        self._suggestions = (
+            VocabularySuggester(
+                tasks=registry.tasks,
+                llm=deps.create_llm(),
+                embeddings=vocabulary_embeddings,
+                vocabulary=vocabulary,
+                persistence=persistence,
+                send=self._send_vocabulary,
+            )
+            if persistence is not None and vocabulary is not None and vocabulary_embeddings is not None
+            else None
+        )
         # Extra system messages for each reply, loaded together.
         self._context_sources = [
             source.messages
             for source in (
-                ActiveVocabularyContext(vocabulary) if vocabulary is not None else None,
+                ActiveVocabularyContext(
+                    vocabulary, suggested=self._suggestions.current if self._suggestions is not None else None
+                )
+                if vocabulary is not None
+                else None,
                 self._memory_context,
             )
             if source is not None
@@ -92,6 +112,7 @@ class VoiceSession:
             conversations=self.conversations,
             request_close=self.request_close,
             context=self._reply_context if self._context_sources else None,
+            on_reply_saved=self._on_reply_saved if self._suggestions is not None else None,
         )
         self._capture_service = CaptureService(
             session_id=session_id,
@@ -254,6 +275,7 @@ class VoiceSession:
             )
             return
         performance = None
+        vocabulary = None
         duration_seconds = 0
         if self._persistence is not None:
             try:
@@ -269,6 +291,8 @@ class VoiceSession:
                 return
             performance = await self._restore_performance()
             await self._restore_titles()
+            if self._suggestions is not None:
+                vocabulary = await self._restore_vocabulary()
         self.started = True
         if self._start_timeout_task is not None:
             self._start_timeout_task.cancel()
@@ -296,6 +320,7 @@ class VoiceSession:
                 },
                 restored=restored,
                 performance=performance,
+                vocabulary=vocabulary,
                 history=([_client_message(m) for m in self.history] if restored else None),
             )
         )
@@ -358,6 +383,8 @@ class VoiceSession:
             self._performance.on_learner_message()
         if self._titles is not None:
             self._titles.on_learner_message()
+        if self._suggestions is not None:
+            self._suggestions.on_learner_message(text)
         return True
 
     # ------------------------------------------------------------------
@@ -426,6 +453,35 @@ class VoiceSession:
                 title=record["title"],
                 summary=record["summary"],
             )
+        )
+
+    # ------------------------------------------------------------------
+    # Live vocabulary suggestions
+    # ------------------------------------------------------------------
+
+    async def _restore_vocabulary(self) -> dict | None:
+        """Saved suggestions for the client; suggestions must never block a session."""
+        database_id = uuid.UUID(self._database_session_id)
+        try:
+            stored = await self._persistence.vocabulary_state(database_id)
+        except PersistenceError:
+            stored = None
+        suggestions = self._suggestions.restore(database_id, stored)
+        if suggestions is None and self.history:
+            # A resumed conversation without suggestions gets them without waiting for a reply.
+            self._suggestions.on_reply(self.history)
+        return suggestions
+
+    def _on_reply_saved(self) -> None:
+        self._suggestions.on_reply(self.conversations.snapshot())
+
+    async def _send_vocabulary(self, suggestions: dict) -> None:
+        if target := self._performance_target():
+            await target.send_vocabulary(suggestions)
+
+    async def send_vocabulary(self, suggestions: dict) -> None:
+        await self._writer.send_control(
+            protocol.event("vocabulary.suggestions", session_id=self.session_id, **suggestions)
         )
 
     @property
@@ -552,6 +608,8 @@ class VoiceSession:
             self._performance.restore(uuid.UUID(self._database_session_id), 0)
         if self._titles is not None:
             self._titles.cancel()
+        if self._suggestions is not None:
+            self._suggestions.cancel()
         if self._memory_context is not None:
             # Pick up mistakes remembered during the conversation that just ended.
             self._memory_context.invalidate()

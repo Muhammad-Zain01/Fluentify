@@ -14,6 +14,7 @@ from app.api.dependencies import (
     get_session_repository,
     get_session_title_service,
     get_speech_service,
+    get_vocabulary_embeddings,
     get_vocabulary_repository,
     get_voice_providers,
 )
@@ -36,6 +37,7 @@ from app.schemas.voice import (
     TranscriptionResponse,
 )
 from app.services.session_titles import NothingToTitle, SessionTitleService, TitleError
+from app.services.vocabulary.embeddings import VocabularyEmbeddings
 from app.services.voice.registry import SessionRegistry
 from app.services.voice.speech import SpeechService
 
@@ -50,6 +52,7 @@ ProvidersDep = Annotated[VoiceProviders, Depends(get_voice_providers)]
 RegistryDep = Annotated[SessionRegistry, Depends(get_session_registry)]
 VocabularyDep = Annotated[VocabularyRepository, Depends(get_vocabulary_repository)]
 MemoryDep = Annotated[MemoryRepository, Depends(get_memory_repository)]
+EmbeddingsDep = Annotated[VocabularyEmbeddings, Depends(get_vocabulary_embeddings)]
 TitlesDep = Annotated[SessionTitleService, Depends(get_session_title_service)]
 
 
@@ -165,6 +168,7 @@ async def voice_socket(
     persistence: SessionDep,
     vocabulary: VocabularyDep,
     memory: MemoryDep,
+    embeddings: EmbeddingsDep,
 ) -> None:
     origin = websocket.headers.get("origin")
     if origin is not None and not _origin_allowed(origin):
@@ -181,6 +185,7 @@ async def voice_socket(
         persistence=persistence,
         vocabulary=vocabulary,
         memory=memory,
+        vocabulary_embeddings=embeddings,
     )
     writer.on_failure = lambda reason: session.request_close()
     try:

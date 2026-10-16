@@ -28,3 +28,5 @@ class Session(Base):
     duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     # {"current": snapshot, "previous": snapshot | null}; see app.domain.performance.
     performance: Mapped[dict | None] = mapped_column(JSONB)
+    # Live vocabulary suggestions; see app.domain.vocabulary_suggestions.SuggestionState.
+    vocabulary: Mapped[dict | None] = mapped_column(JSONB)

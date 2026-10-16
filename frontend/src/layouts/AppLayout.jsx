@@ -2,6 +2,7 @@ import { AppstoreOutlined, MessageOutlined } from '@ant-design/icons'
 import { Flex, Grid, Layout, Menu, Spin, Typography, theme } from 'antd'
 import { Link, Outlet, useLocation, useMatch, useNavigation } from 'react-router'
 import { paths } from '../app/paths'
+import { useRouteMeta } from '../app/useRouteMeta'
 import OverviewLayout from './OverviewLayout'
 import PracticeLayout from './PracticeLayout'
 
@@ -16,6 +17,7 @@ export default function AppLayout() {
   const chatRoute = useMatch(`${paths.sessions}/:sessionId`)
   const screens = Grid.useBreakpoint()
   const { token } = theme.useToken()
+  useRouteMeta()
   const collapsed = Boolean(chatRoute) || screens.md === false
   const selected = pathname.startsWith(paths.sessions) ? paths.sessions : pathname
 

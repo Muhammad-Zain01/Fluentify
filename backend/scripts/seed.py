@@ -35,16 +35,28 @@ async def seed_vocabulary(dry_run: bool) -> None:
         print(f"vocabulary: {len(entries)} valid items (dry run, nothing written)")
         return
     # Imported here so --dry-run works without a database configuration.
+    from app.contracts.llm import EmbeddingError
     from app.lib.database import engine, session_factory
+    from app.lib.llm.openrouter import OpenRouterLlm
     from app.repositories.vocabulary import VocabularyError, VocabularyRepository
+    from app.services.vocabulary.embeddings import VocabularyEmbeddings
 
+    repository = VocabularyRepository(session_factory)
+    llm = OpenRouterLlm()
     try:
-        added = await VocabularyRepository(session_factory).import_missing(entries)
+        added = await repository.import_missing(entries)
+        print(f"vocabulary: added {added}, skipped {len(entries) - added} already in your list")
+        try:
+            embedded = await VocabularyEmbeddings(llm, repository).backfill()
+        except (EmbeddingError, VocabularyError):
+            print("vocabulary: embeddings are unavailable now; the backend adds them when it starts")
+        else:
+            print(f"vocabulary: embedded {embedded} items for live suggestions")
     except VocabularyError as error:
         raise SeedError(f"vocabulary: {error} Is PostgreSQL running and migrated?") from None
     finally:
+        await llm.aclose()
         await engine.dispose()
-    print(f"vocabulary: added {added}, skipped {len(entries) - added} already in your list")
 
 
 SEEDERS: dict[str, Callable[[bool], Awaitable[None]]] = {

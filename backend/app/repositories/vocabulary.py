@@ -8,12 +8,13 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from asyncpg import PostgresError
-from sqlalchemy import Text, cast, func, or_, select, update
+from sqlalchemy import RowMapping, Text, case, cast, func, or_, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.contracts.vocabulary import (
     DuplicateVocabulary,
+    VocabularyCandidate,
     VocabularyChanges,
     VocabularyError,
     VocabularyNotFound,
@@ -42,6 +43,8 @@ SORT_COLUMNS = {
     "category": VocabularyItem.category,
 }
 CEFR_ORDER = ("A1", "A2", "B1", "B2", "C1", "C2")
+# Items the learner is practicing rank as if this much closer in meaning.
+PRACTICING_BOOST = 0.05
 ADVANCED_LEVELS = ("C1", "C2")
 
 
@@ -248,6 +251,67 @@ class VocabularyRepository:
             ).all()
             return [record(item) for item in items]
 
+    async def needing_embeddings(self, model: str, limit: int) -> list[VocabularyRecord]:
+        """Live items with no meaning vector, or one written by another model."""
+        async with self._transaction("needing_embeddings") as session:
+            items = (
+                await session.scalars(
+                    select(VocabularyItem)
+                    .where(
+                        VocabularyItem.archived_at.is_(None),
+                        or_(
+                            VocabularyItem.embedding.is_(None),
+                            VocabularyItem.embedding_model.is_distinct_from(model),
+                        ),
+                    )
+                    .order_by(VocabularyItem.created_at, VocabularyItem.id)
+                    .limit(limit)
+                )
+            ).all()
+            return [record(item) for item in items]
+
+    async def save_embeddings(self, vectors: dict[UUID, list[float]], model: str) -> None:
+        """Store meaning vectors without counting as an edit of the items."""
+        async with self._transaction("save_embeddings") as session:
+            for item_id, vector in vectors.items():
+                await session.execute(
+                    update(VocabularyItem)
+                    .where(VocabularyItem.id == item_id)
+                    .values(embedding=vector, embedding_model=model, updated_at=VocabularyItem.updated_at)
+                )
+
+    async def closest(
+        self, vector: list[float], *, model: str, limit: int, exclude: list[UUID] | None = None
+    ) -> list[VocabularyCandidate]:
+        """Live items closest in meaning to `vector`; items being practiced rank slightly higher."""
+        distance = VocabularyItem.embedding.cosine_distance(vector)
+        conditions = [
+            VocabularyItem.archived_at.is_(None),
+            VocabularyItem.embedding.is_not(None),
+            VocabularyItem.embedding_model == model,
+        ]
+        if exclude:
+            conditions.append(VocabularyItem.id.not_in(exclude))
+        boost = case((VocabularyItem.is_active.is_(True), PRACTICING_BOOST), else_=0.0)
+        async with self._transaction("closest") as session:
+            rows = (
+                await session.execute(
+                    select(
+                        VocabularyItem.id,
+                        VocabularyItem.term,
+                        VocabularyItem.item_type,
+                        VocabularyItem.part_of_speech,
+                        VocabularyItem.definition,
+                        VocabularyItem.is_active,
+                        (1 - distance).label("score"),
+                    )
+                    .where(*conditions)
+                    .order_by(distance - boost, VocabularyItem.id)
+                    .limit(limit)
+                )
+            ).mappings()
+            return [_candidate(row) for row in rows]
+
     @staticmethod
     async def _live(session: AsyncSession, item_id: UUID) -> VocabularyItem:
         item = await session.get(VocabularyItem, item_id)
@@ -270,4 +334,16 @@ def record(item: VocabularyItem) -> VocabularyRecord:
         "is_active": item.is_active,
         "created_at": item.created_at,
         "updated_at": item.updated_at,
+    }
+
+
+def _candidate(row: RowMapping) -> VocabularyCandidate:
+    return {
+        "id": row["id"],
+        "term": row["term"],
+        "item_type": row["item_type"],
+        "part_of_speech": row["part_of_speech"],
+        "definition": row["definition"],
+        "is_active": row["is_active"],
+        "score": float(row["score"]),
     }

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { readFile } from 'node:fs/promises'
+import vm from 'node:vm'
 import {
   CATEGORIES, categoryDistribution, categoryLabel, highlightParts, typeLabel, typeTag, vocabularyFilters, vocabularyQuery,
 } from '../src/features/vocabulary/presentation.js'
@@ -64,4 +66,44 @@ test('category labels cover every backend category and unknown ones pass through
   assert.equal(new Set(CATEGORIES.map(category => category.value)).size, 18)
   assert.equal(categoryLabel('alternatives'), 'Better word choices')
   assert.equal(categoryLabel('other'), 'other')
+})
+
+test('live suggestions keep only well-formed items', async () => {
+  const { parseSuggestions } = await import('../src/features/vocabulary/suggestions.js')
+  const item = { id: 'a1', term: ' layover ', item_type: 'word', part_of_speech: 'noun', definition: 'a short stop', example: 'We had a layover.', used: true }
+  assert.deepEqual(parseSuggestions({ type: 'vocabulary.suggestions', scenario: ' A delayed flight ', items: [item, { ...item, id: '' }, { ...item, item_type: 'slang' }, null] }),
+    { scenario: 'A delayed flight', items: [{ id: 'a1', term: 'layover', item_type: 'word', part_of_speech: 'noun', definition: 'a short stop', example: 'We had a layover.', used: true }] })
+  assert.deepEqual(parseSuggestions({ items: [{ ...item, part_of_speech: '', example: null, used: 'yes' }] }).items[0],
+    { id: 'a1', term: 'layover', item_type: 'word', part_of_speech: null, definition: 'a short stop', example: null, used: false })
+  assert.equal(parseSuggestions({ scenario: 'x', items: [] }), null)
+  assert.equal(parseSuggestions(null), null)
+  assert.equal(parseSuggestions({ items: 'nope' }), null)
+})
+
+test('pronunciations are downloaded once per term and retried after a failure', async () => {
+  const calls = []
+  const created = []
+  let fail = true
+  class Audio { pause() {} play() { queueMicrotask(() => this.onended()); return Promise.resolve() } }
+  const context = vm.createContext({
+    Audio, Blob, queueMicrotask, JSON,
+    URL: { createObjectURL: () => { created.push(`blob:${created.length}`); return created.at(-1) }, revokeObjectURL: () => {} },
+    fetch: async (url, options) => {
+      calls.push(JSON.parse(options.body).text)
+      return fail ? { ok: false, status: 503 } : { ok: true, blob: async () => new Blob(['wav']) }
+    },
+  })
+  const client = new vm.SourceTextModule(await readFile(new URL('../src/lib/apiClient.js', import.meta.url), 'utf8'), {
+    context, initializeImportMeta: meta => { meta.env = {} },
+  })
+  const module = new vm.SourceTextModule(await readFile(new URL('../src/features/vocabulary/pronounce.js', import.meta.url), 'utf8'), { context })
+  await module.link(() => client)
+  await module.evaluate()
+  const { pronounce } = module.namespace
+  await assert.rejects(pronounce('layover'))
+  fail = false
+  await Promise.all([pronounce('layover'), pronounce('layover')])
+  await pronounce('layover')
+  assert.deepEqual(calls, ['layover', 'layover'])
+  assert.equal(created.length, 1)
 })

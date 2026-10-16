@@ -159,6 +159,15 @@ class SessionRepository:
                 return None
             return await _load_record(session, session_id)
 
+    async def vocabulary_state(self, session_id: UUID) -> dict | None:
+        """The live vocabulary suggestions saved on the session, as stored."""
+        async with self._transaction(session_id, "vocabulary_state") as session:
+            return await session.scalar(select(Session.vocabulary).where(Session.id == session_id))
+
+    async def save_vocabulary_state(self, session_id: UUID, state: dict) -> None:
+        async with self._transaction(session_id, "save_vocabulary_state") as session:
+            await session.execute(update(Session).where(Session.id == session_id).values(vocabulary=state))
+
     @staticmethod
     def _session_record(conversation: Session, *, message_count: int) -> SessionRecord:
         return {

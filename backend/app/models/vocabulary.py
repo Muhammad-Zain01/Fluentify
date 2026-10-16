@@ -3,10 +3,12 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import Boolean, CheckConstraint, DateTime, Index, String, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.contracts.vocabulary import EMBEDDING_DIMENSIONS
 from app.lib.orm import Base
 
 
@@ -44,6 +46,10 @@ class VocabularyItem(Base):
     # [{"term": str, "note": str | None}, ...]: similar words to recognise, not separate items.
     synonyms: Mapped[list[dict]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # Meaning vector for live suggestions, written after the item is saved; null until then.
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS), deferred=True)
+    # The model that wrote `embedding`; items from another model are embedded again.
+    embedding_model: Mapped[str | None] = mapped_column(Text)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

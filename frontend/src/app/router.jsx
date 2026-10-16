@@ -7,6 +7,7 @@ import { dashboardLoader, overviewLoader, practiceLoader, shouldRevalidateSessio
 import { vocabularyLoader } from '../features/vocabulary/loaders'
 import { personalLoader } from '../features/personal/loaders'
 import { memoryLoader, shouldRevalidateMemory } from '../features/memory/loaders'
+import { pageMeta } from './pageMeta'
 import { paths } from './paths'
 
 // One shared layout; page chunks load on demand. Add future pages here.
@@ -16,32 +17,32 @@ export const routes = [{
   HydrateFallback: LoadingPage,
   children: [
     { index: true, loader: () => replace(paths.dashboard), Component: LoadingPage },
-    { path: paths.dashboard, loader: dashboardLoader, ErrorBoundary: RouteErrorPage, lazy: async () => ({ Component: (await import('../pages/DashboardPage')).default }) },
+    { path: paths.dashboard, handle: { meta: pageMeta.dashboard }, loader: dashboardLoader, ErrorBoundary: RouteErrorPage, lazy: async () => ({ Component: (await import('../pages/DashboardPage')).default }) },
     {
-      path: paths.sessions, loader: overviewLoader, shouldRevalidate: shouldRevalidateSessions, ErrorBoundary: RouteErrorPage,
+      path: paths.sessions, handle: { meta: pageMeta.sessions }, loader: overviewLoader, shouldRevalidate: shouldRevalidateSessions, ErrorBoundary: RouteErrorPage,
       lazy: async () => ({ Component: (await import('../pages/SessionsPage')).default }),
     },
     {
-      path: `${paths.sessions}/:sessionId`, loader: practiceLoader, ErrorBoundary: RouteErrorPage,
+      path: `${paths.sessions}/:sessionId`, handle: { meta: pageMeta.practice }, loader: practiceLoader, ErrorBoundary: RouteErrorPage,
       lazy: async () => ({ Component: (await import('../pages/PracticePage')).default }),
     },
     {
-      path: paths.vocabulary, loader: vocabularyLoader, ErrorBoundary: RouteErrorPage,
+      path: paths.vocabulary, handle: { meta: pageMeta.vocabulary }, loader: vocabularyLoader, ErrorBoundary: RouteErrorPage,
       lazy: async () => ({ Component: (await import('../pages/VocabularyPage')).default }),
     },
     {
-      path: paths.personal, loader: personalLoader, ErrorBoundary: RouteErrorPage,
+      path: paths.personal, handle: { meta: pageMeta.personal }, loader: personalLoader, ErrorBoundary: RouteErrorPage,
       lazy: async () => ({ Component: (await import('../pages/PersonalPage')).default }),
     },
     {
-      path: paths.memory, loader: memoryLoader, shouldRevalidate: shouldRevalidateMemory, ErrorBoundary: RouteErrorPage,
+      path: paths.memory, handle: { meta: pageMeta.memory }, loader: memoryLoader, shouldRevalidate: shouldRevalidateMemory, ErrorBoundary: RouteErrorPage,
       lazy: async () => ({ Component: (await import('../pages/MemoryPage')).default }),
     },
     {
-      path: paths.settings, ErrorBoundary: RouteErrorPage,
+      path: paths.settings, handle: { meta: pageMeta.settings }, ErrorBoundary: RouteErrorPage,
       lazy: async () => ({ Component: (await import('../pages/SettingsPage')).default }),
     },
-    { path: '*', Component: NotFoundPage },
+    { path: '*', handle: { meta: pageMeta.notFound }, Component: NotFoundPage },
   ],
 }]
 

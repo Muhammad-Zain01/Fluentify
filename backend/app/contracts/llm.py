@@ -43,6 +43,10 @@ class LlmJsonError(RuntimeError):
     """A structured completion failed: transport, timeout, refusal, or unparsable JSON."""
 
 
+class EmbeddingError(RuntimeError):
+    """Texts could not be embedded: transport, timeout, or an unexpected response."""
+
+
 class ToolCall(Protocol):
     name: str | None
 
@@ -70,4 +74,14 @@ class LlmClient(Protocol):
         `model` overrides the configured model; `max_tokens` bounds the answer, and
         an answer cut off at that bound raises LlmJsonError instead of returning.
         """
+        ...
+
+
+class TextEmbedder(Protocol):
+    """Interface: one vector per text, in input order."""
+
+    async def embed(
+        self, texts: list[str], *, model: str, dimensions: int, timeout: float | None = None
+    ) -> list[list[float]]:
+        """Return `len(texts)` vectors of `dimensions` floats, or raise EmbeddingError."""
         ...

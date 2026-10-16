@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { applyPageMeta } from '../../app/pageMeta'
 import { getSession, regenerateSessionTitle, renameSession } from './api'
 
 // The open conversation's title and summary: loaded once, replaced by the
@@ -25,6 +26,11 @@ export function useSessionTitle(sessionId, generated, notify) {
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [sessionId])
+
+  // The tab shows the conversation's name once known; the layout resets it on navigation.
+  useEffect(() => {
+    if (details.title) applyPageMeta({ title: details.title }, { titleOnly: true })
+  }, [details.title])
 
   async function run(kind, operation, success) {
     if (pending) return
