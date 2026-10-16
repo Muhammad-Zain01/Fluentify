@@ -338,6 +338,31 @@ are logged as `performance.failed`, and retry on the next learner message.
   `better`, `why`; each quote is verified against the learner's own words),
   `summary`, `evaluated_through` (last message sequence number) and `created_at`.
 
+## Session titles
+
+Untitled conversations are named once, automatically. After
+`SESSION_TITLE_AFTER_LEARNER_MESSAGES` (default 2) learner messages,
+`AutoTitler` starts a background task that sends the latest
+`SESSION_TITLE_MESSAGES` (default 30) messages to the model with
+`prompts/session_title.md` and stores a short `title` and a one-line `summary`
+(`sessions.summary`, migration `c8f2a6d4e913`). The save only fills a session
+whose title is still empty, so it never overwrites a learner's own title, and a
+session with a title is never named again automatically. A resumed untitled
+session is named on connect. Failures are logged as `session_title.failed` and
+retried on the next learner message; the conversation never waits for them.
+
+- After an automatic title is saved the server sends
+  `{"type": "session.titled", "session_id", "database_session_id", "title", "summary"}`.
+- `GET /api/voice/sessions/{id}` returns one session summary (404 when missing).
+- `PATCH /api/voice/sessions/{id}` with `{"title"}` renames it (at most 80
+  characters; the summary is kept).
+- `DELETE /api/voice/sessions/{id}` deletes a conversation with its messages and
+  cached progress analyses (409 while it is open in a tab). Learner memory and
+  vocabulary are kept.
+- `POST /api/voice/sessions/{id}/title` writes a new title and summary from the
+  current transcript (422 before the learner has said anything, 502 when the
+  model fails).
+
 ## Learner memory
 
 Long-term memory shared by all conversations, in two tables (migration

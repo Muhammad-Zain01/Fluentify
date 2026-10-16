@@ -49,3 +49,25 @@ test('session API forwards abort signals and does not add JSON headers to GET', 
   assert.equal(options.signal, controller.signal)
   assert.equal(options.headers['Content-Type'], undefined)
 })
+
+test('session API reads, renames and regenerates one conversation title', async () => {
+  const calls = []
+  const api = await loadApi(async (url, options) => {
+    calls.push({ url, options })
+    return { ok: true, status: 200, json: async () => ({ id: 'abc', title: 'Job Interview' }) }
+  })
+  await api.getSession('abc')
+  await api.renameSession('abc', 'Job Interview')
+  await api.regenerateSessionTitle('abc')
+  assert.deepEqual(calls.map(call => [call.url, call.options.method]), [
+    ['http://localhost:8000/api/voice/sessions/abc', undefined],
+    ['http://localhost:8000/api/voice/sessions/abc', 'PATCH'],
+    ['http://localhost:8000/api/voice/sessions/abc/title', 'POST'],
+  ])
+  assert.deepEqual(JSON.parse(calls[1].options.body), { title: 'Job Interview' })
+})
+
+test('a missing conversation keeps the backend message instead of the restart hint', async () => {
+  const api = await loadApi(async () => ({ ok: false, status: 404, json: async () => ({ detail: 'This conversation no longer exists.' }) }))
+  await assert.rejects(api.getSession('abc'), /no longer exists/)
+})

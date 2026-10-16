@@ -27,7 +27,7 @@ export function sessionTitle(session) {
 export function filterSessions(sessions, { query = '', range = null } = {}) {
   const search = query.trim().toLocaleLowerCase()
   return sessions.filter(session => {
-    if (search && !`${sessionTitle(session)} ${session.id}`.toLocaleLowerCase().includes(search)) return false
+    if (search && !`${sessionTitle(session)} ${session.summary ?? ''} ${session.id}`.toLocaleLowerCase().includes(search)) return false
     if (range?.[0] && range?.[1]) {
       const date = sessionDate(session.created_at)
       if (!date || date < range[0] || date > range[1]) return false

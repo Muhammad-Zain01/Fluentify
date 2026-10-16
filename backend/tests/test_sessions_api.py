@@ -7,9 +7,11 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
-from app.contracts.persistence import PersistenceError
+from app.contracts.persistence import PersistenceError, SessionNotFound
 from app.main import create_app
 from app.repositories.sessions import SessionRepository
+from app.services.session_titles import NothingToTitle, SessionTitleService, TitleError
+from app.services.voice.registry import SessionRegistry
 
 
 class SessionsApiTests(unittest.TestCase):
@@ -20,15 +22,25 @@ class SessionsApiTests(unittest.TestCase):
         record = {
             "id": uuid4(),
             "title": None,
+            "summary": None,
             "status": "active",
             "created_at": datetime.now(UTC),
             "started_at": datetime.now(UTC),
             "ended_at": None,
             "duration_seconds": 0,
             "message_count": 0,
+            "scores": {"grammar": 72, "vocabulary": None, "fluency": 64},
         }
         persistence.create_session.return_value = record
         persistence.list_sessions.return_value = [record]
+        persistence.get_session.return_value = record
+        registry = Mock(spec=SessionRegistry)
+        registry.live_for_database.return_value = None
+        app.state.session_registry = registry
+        self.registry = registry
+        titles = Mock(spec=SessionTitleService)
+        app.state.session_title_service = titles
+        self.titles = titles
         client = TestClient(app)
         self.addCleanup(client.close)
         return client, persistence, record
@@ -55,3 +67,57 @@ class SessionsApiTests(unittest.TestCase):
         response = client.post("/api/voice/sessions", json={"title": "x" * 201})
         self.assertEqual(response.status_code, 422)
         persistence.create_session.assert_not_awaited()
+
+    def test_get_returns_one_session_and_missing_sessions_are_not_found(self):
+        client, persistence, record = self.make_client()
+        response = client.get(f"/api/voice/sessions/{record['id']}")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["summary"], None)
+        persistence.get_session.side_effect = SessionNotFound("This conversation no longer exists.")
+        self.assertEqual(client.get(f"/api/voice/sessions/{record['id']}").status_code, 404)
+        self.assertEqual(client.get("/api/voice/sessions/not-a-uuid").status_code, 422)
+
+    def test_rename_cleans_the_title_and_rejects_blank_or_long_titles(self):
+        client, persistence, record = self.make_client()
+        persistence.rename.return_value = {**record, "title": "Job Interview"}
+        response = client.patch(
+            f"/api/voice/sessions/{record['id']}", json={"title": '  "Job   Interview." '}
+        )
+        self.assertEqual(response.status_code, 200)
+        persistence.rename.assert_awaited_once_with(record["id"], "Job Interview")
+        self.assertEqual(response.json()["title"], "Job Interview")
+        for title in ("   ", "x" * 81):
+            with self.subTest(title=title):
+                self.assertEqual(
+                    client.patch(f"/api/voice/sessions/{record['id']}", json={"title": title}).status_code,
+                    422,
+                )
+        persistence.rename.assert_awaited_once()
+
+    def test_regenerate_maps_title_failures(self):
+        client, _, record = self.make_client()
+        self.titles.regenerate.return_value = {**record, "title": "Weekend Plans", "summary": "Talked."}
+        url = f"/api/voice/sessions/{record['id']}/title"
+        response = client.post(url)
+        self.assertEqual((response.status_code, response.json()["title"]), (200, "Weekend Plans"))
+        for error, status in (
+            (NothingToTitle("Say something first."), 422),
+            (TitleError("A title could not be generated."), 502),
+            (SessionNotFound("Gone."), 404),
+            (PersistenceError("Unavailable."), 503),
+        ):
+            with self.subTest(status=status):
+                self.titles.regenerate.side_effect = error
+                self.assertEqual(client.post(url).status_code, status)
+
+    def test_delete_removes_closed_sessions_and_refuses_open_ones(self):
+        client, persistence, record = self.make_client()
+        url = f"/api/voice/sessions/{record['id']}"
+        self.assertEqual(client.delete(url).status_code, 204)
+        persistence.delete_session.assert_awaited_once_with(record["id"])
+        persistence.delete_session.side_effect = SessionNotFound("Gone.")
+        self.assertEqual(client.delete(url).status_code, 404)
+        self.registry.live_for_database.return_value = object()
+        response = client.delete(url)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(persistence.delete_session.await_count, 2)

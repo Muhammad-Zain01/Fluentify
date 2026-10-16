@@ -1,5 +1,9 @@
 """Stream reply text and extract speech phrases on independent deadlines.
 
+Only the first phrase may be flushed early (at a clause break when possible) to start
+audio quickly; everything after it is spoken as whole sentences so TTS keeps natural
+intonation instead of restarting mid-sentence.
+
 Visual `<json>` blocks are separated before any text reaches chat or speech.
 Corrections are then spoken from the validated card's fields.
 """
@@ -44,6 +48,7 @@ class ReplyStreamService:
         tool_calls = ToolCallAssembler()
         finish_reason, usage = None, None
         deadline: float | None = None
+        spoken = False
         pending: asyncio.Task | None = None
         loop = asyncio.get_running_loop()
         async with contextlib.aclosing(llm.stream_chat(messages)) as provider_events:
@@ -58,6 +63,7 @@ class ReplyStreamService:
                         partial = segmenter.flush_safe_prefix(minimum_chars=48)
                         deadline = None
                         if partial:
+                            spoken = True
                             yield SpeechPhrase(partial)
                         continue
                     try:
@@ -70,7 +76,9 @@ class ReplyStreamService:
                         for item in blocks.feed(event.text):
                             if isinstance(item, BlockText):
                                 phrases = segmenter.feed(item.text)
-                                if deadline is None or phrases:
+                                if phrases:
+                                    spoken, deadline = True, None
+                                elif not spoken and deadline is None:
                                     deadline = loop.time() + self._flush_wait
                                 yield ReplyText(item.text)
                                 for phrase in phrases:
@@ -81,11 +89,13 @@ class ReplyStreamService:
                             remainder = segmenter.finish()
                             deadline = None
                             if remainder:
+                                spoken = True
                                 yield SpeechPhrase(remainder)
                             if isinstance(item, BlockDropped):
                                 yield ReplyCardDropped(item.reason)
                                 continue
                             yield ReplyCard(item.card)
+                            spoken = True
                             # Spoken from the validated card, never from the raw JSON.
                             for phrase in segmenter.feed(card_speech(item.card)):
                                 yield SpeechPhrase(phrase)
@@ -96,6 +106,7 @@ class ReplyStreamService:
                             partial = segmenter.flush_safe_prefix(minimum_chars=48)
                             deadline = None
                             if partial:
+                                spoken = True
                                 yield SpeechPhrase(partial)
                     elif isinstance(event, ToolCallDelta):
                         tool_calls.add(event)

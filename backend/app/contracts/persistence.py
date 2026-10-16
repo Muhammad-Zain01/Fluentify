@@ -7,3 +7,7 @@ class PersistenceError(RuntimeError):
 
 class DurationError(PersistenceError):
     """The bound timing session is missing or no longer active."""
+
+
+class SessionNotFound(PersistenceError):
+    """The requested conversation does not exist."""

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
@@ -11,11 +12,12 @@ from app.api.dependencies import (
     get_memory_repository,
     get_session_registry,
     get_session_repository,
+    get_session_title_service,
     get_speech_service,
     get_vocabulary_repository,
     get_voice_providers,
 )
-from app.contracts.persistence import PersistenceError
+from app.contracts.persistence import PersistenceError, SessionNotFound
 from app.contracts.providers import VoiceProviders
 from app.contracts.speech import InvalidRecording, InvalidSpeechOutput, SpeechError, SpeechTimeout
 from app.controllers.voice_session import VoiceSession
@@ -27,11 +29,13 @@ from app.repositories.sessions import SessionRepository
 from app.repositories.vocabulary import VocabularyRepository
 from app.schemas.voice import (
     CreateSessionRequest,
+    RenameSessionRequest,
     SegmentResponse,
     SessionSummary,
     SpeakRequest,
     TranscriptionResponse,
 )
+from app.services.session_titles import NothingToTitle, SessionTitleService, TitleError
 from app.services.voice.registry import SessionRegistry
 from app.services.voice.speech import SpeechService
 
@@ -46,6 +50,7 @@ ProvidersDep = Annotated[VoiceProviders, Depends(get_voice_providers)]
 RegistryDep = Annotated[SessionRegistry, Depends(get_session_registry)]
 VocabularyDep = Annotated[VocabularyRepository, Depends(get_vocabulary_repository)]
 MemoryDep = Annotated[MemoryRepository, Depends(get_memory_repository)]
+TitlesDep = Annotated[SessionTitleService, Depends(get_session_title_service)]
 
 
 def _speech_error(error: SpeechError) -> HTTPException:
@@ -76,6 +81,51 @@ async def list_sessions(repository: SessionDep) -> list[SessionSummary]:
     except PersistenceError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     return [SessionSummary(**record) for record in records]
+
+
+def _session_error(error: PersistenceError) -> HTTPException:
+    return HTTPException(status_code=404 if isinstance(error, SessionNotFound) else 503, detail=str(error))
+
+
+@router.get("/sessions/{session_id}", response_model=SessionSummary)
+async def get_session(session_id: UUID, repository: SessionDep) -> SessionSummary:
+    try:
+        return SessionSummary(**await repository.get_session(session_id))
+    except PersistenceError as error:
+        raise _session_error(error) from error
+
+
+@router.patch("/sessions/{session_id}", response_model=SessionSummary)
+async def rename_session(
+    session_id: UUID, payload: RenameSessionRequest, repository: SessionDep
+) -> SessionSummary:
+    try:
+        return SessionSummary(**await repository.rename(session_id, payload.title))
+    except PersistenceError as error:
+        raise _session_error(error) from error
+
+
+@router.delete("/sessions/{session_id}", status_code=204)
+async def delete_session(session_id: UUID, repository: SessionDep, registry: RegistryDep) -> Response:
+    # An open socket would recreate the row with its next message.
+    if registry.live_for_database(str(session_id)) is not None:
+        raise HTTPException(status_code=409, detail="Close this conversation before deleting it.")
+    try:
+        await repository.delete_session(session_id)
+    except PersistenceError as error:
+        raise _session_error(error) from error
+    return Response(status_code=204)
+
+
+@router.post("/sessions/{session_id}/title", response_model=SessionSummary)
+async def regenerate_session_title(session_id: UUID, titles: TitlesDep) -> SessionSummary:
+    try:
+        return SessionSummary(**await titles.regenerate(session_id))
+    except TitleError as error:
+        status = 422 if isinstance(error, NothingToTitle) else 502
+        raise HTTPException(status_code=status, detail=str(error)) from error
+    except PersistenceError as error:
+        raise _session_error(error) from error
 
 
 @router.post("/transcribe", response_model=TranscriptionResponse)

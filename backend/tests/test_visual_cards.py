@@ -611,6 +611,7 @@ class SessionCardTests(unittest.IsolatedAsyncioTestCase):
         ]
         persistence.duration.return_value = 0
         persistence.performance_state.return_value = (None, 0)
+        persistence.title_state.return_value = (True, 0)
         writer = Mock()
         writer.send_control = AsyncMock()
 

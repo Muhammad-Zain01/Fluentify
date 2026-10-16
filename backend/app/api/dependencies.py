@@ -11,6 +11,7 @@ from app.repositories.memory import MemoryRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.vocabulary import VocabularyRepository
 from app.services.progress.pipeline import ProgressReportService
+from app.services.session_titles import SessionTitleService
 from app.services.settings import SettingsService
 from app.services.vocabulary.definer import VocabularyDefiner
 from app.services.vocabulary.service import VocabularyService
@@ -32,6 +33,12 @@ def get_settings_service(connection: HTTPConnection) -> SettingsService:
 def get_session_repository(connection: HTTPConnection) -> SessionRepository:
     return cast(
         SessionRepository, _require(connection, "session_repository", "Conversation storage is unavailable.")
+    )
+
+
+def get_session_title_service(connection: HTTPConnection) -> SessionTitleService:
+    return cast(
+        SessionTitleService, _require(connection, "session_title_service", "Session titles are unavailable.")
     )
 
 

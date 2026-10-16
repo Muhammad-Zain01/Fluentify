@@ -1,6 +1,6 @@
 """Short transactions for the existing voice conversation lifecycle."""
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import cast
@@ -8,18 +8,18 @@ from uuid import UUID, uuid4
 
 from asyncpg import PostgresError
 from pydantic import ValidationError
-from sqlalchemy import func, select, update
+from sqlalchemy import Select, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.contracts.conversation import HistoryMessage, SessionRecord
-from app.contracts.persistence import DurationError, PersistenceError
+from app.contracts.persistence import DurationError, PersistenceError, SessionNotFound
 from app.domain.learning_ui import validate_parts
 from app.domain.memory import PersonalMemoryDraft
 from app.domain.mistakes import observations_from_parts
-from app.domain.performance import PerformanceSnapshot, SessionPerformance, WindowMessage
-from app.domain.sessions import InvalidDuration, validate_duration
+from app.domain.performance import PerformanceSnapshot, Scores, SessionPerformance, WindowMessage
+from app.domain.sessions import InvalidDuration, SessionTitle, validate_duration
 from app.lib.logger import app_logger
 from app.models import Message, Session
 from app.repositories.memory import record_mistakes, save_personal_memories
@@ -76,45 +76,102 @@ class SessionRepository:
 
     async def list_sessions(self, limit: int = 50) -> list[SessionRecord]:
         """Return recent sessions and message counts for the session picker."""
-        message_count = (
-            select(func.count(Message.id))
-            .where(Message.session_id == Session.id)
-            .scalar_subquery()
-            .label("message_count")
-        )
-        statement = (
-            select(
-                Session.id,
-                Session.title,
-                Session.status,
-                Session.created_at,
-                Session.started_at,
-                Session.ended_at,
-                Session.duration_seconds,
-                message_count,
-            )
-            .order_by(Session.created_at.desc())
-            .limit(limit)
-        )
+        statement = _record_select().order_by(Session.created_at.desc()).limit(limit)
         try:
             async with self._session_factory() as session:
                 rows = (await session.execute(statement)).mappings().all()
-                return [cast(SessionRecord, dict(row)) for row in rows]
+                return [_record(row) for row in rows]
         except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
             app_logger.error("database.persistence.failed", exception=error, operation="list_sessions")
             raise PersistenceError("The conversations could not be loaded. Please try again.") from None
+
+    async def get_session(self, session_id: UUID) -> SessionRecord:
+        async with self._transaction(session_id, "get_session") as session:
+            return await _load_record(session, session_id)
+
+    async def rename(self, session_id: UUID, title: str) -> SessionRecord:
+        """A learner's own title; the summary is kept because it still describes the conversation."""
+        async with self._transaction(session_id, "rename") as session:
+            renamed = await session.scalar(
+                update(Session).where(Session.id == session_id).values(title=title).returning(Session.id)
+            )
+            if renamed is None:
+                raise SessionNotFound("This conversation no longer exists.")
+            return await _load_record(session, session_id)
+
+    async def delete_session(self, session_id: UUID) -> None:
+        """Delete a conversation; its messages and cached progress analyses cascade.
+
+        Learner memory and vocabulary never reference sessions, so they are kept.
+        """
+        async with self._transaction(session_id, "delete_session") as session:
+            deleted = await session.scalar(
+                delete(Session).where(Session.id == session_id).returning(Session.id)
+            )
+            if deleted is None:
+                raise SessionNotFound("This conversation no longer exists.")
+
+    async def title_state(self, session_id: UUID) -> tuple[bool, int]:
+        """Whether the session has a title, and how many learner messages it has."""
+        async with self._transaction(session_id, "title_state") as session:
+            title = await session.scalar(select(Session.title).where(Session.id == session_id))
+            learner = await session.scalar(
+                select(func.count(Message.id)).where(Message.session_id == session_id, Message.role == "user")
+            )
+            return title is not None, learner or 0
+
+    async def title_transcript(self, session_id: UUID, *, limit: int) -> list[HistoryMessage]:
+        """The latest `limit` messages, oldest first, for naming the conversation."""
+        async with self._transaction(session_id, "title_transcript") as session:
+            if await session.get(Session, session_id) is None:
+                raise SessionNotFound("This conversation no longer exists.")
+            messages = (
+                await session.scalars(
+                    select(Message)
+                    .where(Message.session_id == session_id)
+                    .order_by(Message.sequence_number.desc())
+                    .limit(limit)
+                )
+            ).all()
+            return [{"role": message.role, "content": message.content} for message in reversed(messages)]
+
+    async def save_title(
+        self, session_id: UUID, generated: SessionTitle, *, replace: bool
+    ) -> SessionRecord | None:
+        """Store a generated title and summary.
+
+        Without `replace` it only fills an untitled session, so an automatic title
+        never overwrites one the learner typed or regenerated meanwhile; None then.
+        """
+        condition = Session.id == session_id
+        if not replace:
+            condition = condition & Session.title.is_(None)
+        async with self._transaction(session_id, "save_title") as session:
+            saved = await session.scalar(
+                update(Session)
+                .where(condition)
+                .values(title=generated.title, summary=generated.summary)
+                .returning(Session.id)
+            )
+            if saved is None:
+                if replace:
+                    raise SessionNotFound("This conversation no longer exists.")
+                return None
+            return await _load_record(session, session_id)
 
     @staticmethod
     def _session_record(conversation: Session, *, message_count: int) -> SessionRecord:
         return {
             "id": conversation.id,
             "title": conversation.title,
+            "summary": conversation.summary,
             "status": conversation.status,
             "created_at": conversation.created_at,
             "started_at": conversation.started_at,
             "ended_at": conversation.ended_at,
             "duration_seconds": conversation.duration_seconds,
             "message_count": message_count,
+            "scores": None,
         }
 
     async def start(self, session_id: UUID, *, history_limit: int = 20) -> list[HistoryMessage]:
@@ -282,6 +339,48 @@ class SessionRepository:
             if value is None:
                 raise DurationError("This practice session is missing or already completed.")
         return value
+
+
+def _record_select() -> Select:
+    message_count = (
+        select(func.count(Message.id))
+        .where(Message.session_id == Session.id)
+        .scalar_subquery()
+        .label("message_count")
+    )
+    return select(
+        Session.id,
+        Session.title,
+        Session.summary,
+        Session.status,
+        Session.created_at,
+        Session.started_at,
+        Session.ended_at,
+        Session.duration_seconds,
+        message_count,
+        Session.performance["current"]["scores"].label("scores"),
+    )
+
+
+def _record(row: Mapping) -> SessionRecord:
+    return cast(SessionRecord, {**row, "scores": _valid_scores(row["scores"])})
+
+
+def _valid_scores(raw: object) -> dict[str, int | None] | None:
+    """Unreadable stored scores are shown as none, never as a listing failure."""
+    if not isinstance(raw, dict):
+        return None
+    try:
+        return Scores.model_validate(raw).model_dump()
+    except ValidationError:
+        return None
+
+
+async def _load_record(session: AsyncSession, session_id: UUID) -> SessionRecord:
+    row = (await session.execute(_record_select().where(Session.id == session_id))).mappings().first()
+    if row is None:
+        raise SessionNotFound("This conversation no longer exists.")
+    return _record(row)
 
 
 async def _remember_corrections(session: AsyncSession, session_id: UUID, parts: list[dict]) -> None:

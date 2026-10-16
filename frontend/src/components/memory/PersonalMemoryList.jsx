@@ -30,12 +30,13 @@ function MemoryRow({ item, busy, onEdit, onDelete }) {
   </Flex>
 }
 
-export default function PersonalMemoryList({ items, pending, onEdit, onDelete }) {
+export default function PersonalMemoryList({ items, pending, onEdit, onDelete, filtered = false }) {
   const { token } = theme.useToken()
   const sections = groupMemories(items).filter(section => section.items.length)
   if (!sections.length) {
-    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
-      description={<Caption>Nothing yet. Talk about your work, interests, goals and plans in a session, and Mira will remember them here.</Caption>} />
+    return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={<Caption>{filtered
+      ? 'No memories match. Try another type or search.'
+      : 'Nothing yet. Talk about your work, interests, goals and plans in a session, and Mira will remember them here.'}</Caption>} />
   }
   return <Row gutter={[token.margin, token.marginLG]}>
     {sections.map(section => <Col xs={24} xl={12} key={section.kind}>

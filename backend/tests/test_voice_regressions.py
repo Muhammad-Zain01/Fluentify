@@ -94,6 +94,24 @@ class ReplyStreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(speech, first + last)
         self.assertTrue(finished.is_set())
 
+    async def test_only_the_first_phrase_is_flushed_before_its_sentence_ends(self):
+        class PausingLlm:
+            async def stream_chat(self, messages):
+                yield TextDelta("Great job today. Next time, try saying it with the past tense because ")
+                await asyncio.sleep(0.05)
+                yield TextDelta("it happened yesterday.")
+                yield Completed("stop", None)
+
+        events = [event async for event in ReplyStreamService(flush_wait_ms=5).stream_reply(PausingLlm(), [])]
+        speech = [event.text for event in events if isinstance(event, SpeechPhrase)]
+        self.assertEqual(
+            speech,
+            [
+                "Great job today. ",
+                "Next time, try saying it with the past tense because it happened yesterday.",
+            ],
+        )
+
     async def test_cancelling_a_pending_read_closes_provider(self):
         waiting, finished = asyncio.Event(), asyncio.Event()
 

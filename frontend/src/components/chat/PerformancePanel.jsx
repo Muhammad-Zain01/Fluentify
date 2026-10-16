@@ -68,7 +68,7 @@ function ScoreBar({ score, tone }) {
 }
 
 // Tinted round icon, name, a bar in the metric's color and the score at the right.
-function MetricLine({ metric, score, trailing }) {
+export function MetricLine({ metric, score, trailing }) {
   const { token } = theme.useToken()
   return <Flex align="center" gap={token.marginSM} style={{ width: '100%' }}>
     <Avatar size={token.controlHeight} icon={metricIcons[metric.key]} style={{ ...semanticTone(token, metric.tone), flexShrink: 0, fontSize: token.fontSizeLG }} aria-hidden="true" />

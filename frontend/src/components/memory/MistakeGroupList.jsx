@@ -17,7 +17,7 @@ function MistakeGroup({ group, busy, onDelete }) {
         <Flex vertical gap={token.marginXXS} style={{ minWidth: 0 }}>
           <Flex align="center" gap={token.marginXS} wrap>
             <Typography.Text strong>{group.label}</Typography.Text>
-            <Tag bordered={false} style={{ ...tone, marginInlineEnd: 0 }}>{category.label}</Tag>
+            <Tag variant="filled" style={{ ...tone, marginInlineEnd: 0 }}>{category.label}</Tag>
           </Flex>
           <Caption>Last seen {formatMemoryDate(group.last_seen_at)} · First seen {formatMemoryDate(group.first_seen_at)}</Caption>
         </Flex>

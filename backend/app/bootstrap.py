@@ -32,6 +32,7 @@ from app.services.progress.analyser import SegmentAnalyser
 from app.services.progress.pipeline import PROMPT_VERSION as PROGRESS_PROMPT_VERSION
 from app.services.progress.pipeline import ProgressReportService
 from app.services.progress.writer import ReportWriter
+from app.services.session_titles import SessionTitleService, SessionTitleWriter
 from app.services.settings import SettingsService
 from app.services.vocabulary.definer import VocabularyDefiner
 from app.services.vocabulary.service import VocabularyService
@@ -178,6 +179,9 @@ async def lifespan(app: FastAPI):
         app.state.voice_providers = runtime.dependencies(settings_service.snapshot)
         app.state.session_registry = registry
         app.state.session_repository = SessionRepository(session_factory)
+        app.state.session_title_service = SessionTitleService(
+            app.state.session_repository, SessionTitleWriter(runtime.create_llm())
+        )
         app.state.vocabulary_repository = VocabularyRepository(session_factory)
         app.state.memory_repository = MemoryRepository(session_factory)
         # Report tasks stop before the providers and the database they use (LIFO).

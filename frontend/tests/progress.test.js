@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import {
-  CEFR_SCALE, cefrCode, changeLabel, historyPoints, insufficientReason, levelMilestones, levelRange, levelRemaining, progressBand, reportComparison, reportCoverage, skillInsights, reportPeriod, timeAgo,
+  CEFR_SCALE, cefrCode, changeLabel, historyPoints, insufficientReason, levelChange, levelPosition, levelRange, levelRemaining, progressBand, reportComparison, reportCoverage, skillInsights, reportPeriod, timeAgo, zoomedLevelAxis,
 } from '../src/features/progress/presentation.js'
 
 const level = (code, value) => ({ code, value, name: CEFR_SCALE.find(step => step.code === code).name, progress: 0 })
@@ -26,7 +26,7 @@ test('insufficient reports say what is still needed', () => {
   assert.match(insufficientReason({ learner_messages: 1, learner_words: 400 }), /about 19 more messages needed/)
 })
 
-test('history becomes chart points and level milestones', () => {
+test('history becomes chart points', () => {
   const reports = [
     report('2026-10-15T00:00:00Z', level('C1', 5.05)),
     report('2026-10-11T00:00:00Z', level('B2', 4.9)),
@@ -35,10 +35,25 @@ test('history becomes chart points and level milestones', () => {
     report('2026-09-28T00:00:00Z', level('B1', 3.8)),
   ]
   assert.deepEqual(historyPoints(reports).map(point => [point.level, point.value]), [['B1', 3.8], ['B2', 4.4], ['B2', 4.9], ['C1', 5.05]])
-  assert.deepEqual(levelMilestones(reports).map(item => [item.code, item.date.slice(0, 10)]), [
-    ['C1', '2026-10-15'], ['B2', '2026-10-04'], ['B1', '2026-09-28'],
-  ])
   assert.deepEqual(historyPoints([]), [])
+  const sameDay = historyPoints([report('2026-10-16T15:00:00Z', level('B1', 3.25)), report('2026-10-16T09:00:00Z', level('B1', 3.22))])
+  assert.notEqual(sameDay[0].label, sameDay[1].label, 'reports on the same day get a time')
+})
+
+test('levels read as a position within a level, and changes as points', () => {
+  assert.equal(levelPosition(3.25), 'B1 · 25%')
+  assert.equal(levelPosition(3.25, { compact: true }), 'B1 25%')
+  assert.equal(levelPosition(3, { compact: true }), 'B1')
+  assert.equal(levelPosition(3.999), 'B1 · 99%')
+  assert.equal(levelPosition(null), 'No evidence')
+  assert.equal(levelChange(3.72, 3.52), -20)
+  assert.equal(levelChange(null, 3.5), null)
+})
+
+test('the level axis zooms in around the values', () => {
+  assert.deepEqual(zoomedLevelAxis([3.22, 3.25]), { domain: [3.1, 3.4], ticks: [3.1, 3.2, 3.3, 3.4] })
+  assert.deepEqual(zoomedLevelAxis([2.6, 4.1]).domain, [2.5, 4.5])
+  assert.deepEqual(zoomedLevelAxis([]).domain, [1, 7])
 })
 
 test('skill changes read as signed labels', () => {
@@ -62,33 +77,20 @@ async function loadModule(path, dependencies, context) {
 test('the Personal loader keeps each section when another fails and forwards cancellation', async () => {
   const context = vm.createContext({ URL })
   const signals = []
-  const ok = value => async options => { signals.push(options.signal); return value }
-  const memory = new vm.SyntheticModule(['listPersonalMemories', 'listMistakeGroups'], function () {
-    this.setExport('listPersonalMemories', ok({ items: [], total: 0 }))
-    this.setExport('listMistakeGroups', async options => { signals.push(options.signal); throw new Error('Learning memory is unavailable.') })
-  }, { context })
   const progress = new vm.SyntheticModule(['getProgressStatus', 'listProgressReports'], function () {
-    this.setExport('getProgressStatus', ok({ latest: null, running: null, failed: null }))
+    this.setExport('getProgressStatus', async options => { signals.push(options.signal); throw new Error('Progress is unavailable.') })
     this.setExport('listProgressReports', async (limit, options) => { signals.push(options.signal); return [{ id: 1 }] })
   }, { context })
-  const loaders = await loadModule('../src/features/personal/loaders.js', { 'memory/api': memory, 'progress/api': progress }, context)
+  const loaders = await loadModule('../src/features/personal/loaders.js', { 'progress/api': progress }, context)
   const request = new Request('http://localhost/personal')
   const data = await loaders.personalLoader({ request })
   // Objects from the sandbox have its prototypes; compare their JSON.
   assert.equal(JSON.stringify(data), JSON.stringify({
-    personal: { page: { items: [], total: 0 }, error: null },
-    mistakes: { page: null, error: 'Learning memory is unavailable.' },
-    progress: { status: { latest: null, running: null, failed: null }, error: null },
+    progress: { status: null, error: 'Progress is unavailable.' },
     history: { reports: [{ id: 1 }], error: null },
   }))
-  assert.equal(signals.length, 4)
+  assert.equal(signals.length, 2)
   assert.ok(signals.every(signal => signal === request.signal))
-  const reload = (current, next) => loaders.shouldRevalidatePersonal({
-    currentUrl: new URL(current, 'http://localhost'), nextUrl: new URL(next, 'http://localhost'), defaultShouldRevalidate: true,
-  })
-  assert.equal(reload('/personal', '/personal?tab=progress'), false)
-  assert.equal(reload('/personal', '/personal'), true, 'revalidate() after a report or edit still reloads')
-  assert.equal(reload('/dashboard', '/personal?tab=progress'), true)
 })
 
 test('remaining progress names the next level', () => {

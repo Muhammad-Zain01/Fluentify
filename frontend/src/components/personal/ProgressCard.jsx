@@ -1,16 +1,22 @@
-import { Badge, Card, Col, Divider, Flex, Row, Typography, theme } from 'antd'
+import { Card, Col, Flex, Row, Typography, theme } from 'antd'
 import { useId } from 'react'
-import { Area, AreaChart, Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
-import { formatMemoryDate } from '../../features/memory/presentation'
-import { CEFR_SCALE, cefrCode, historyPoints, levelMilestones, levelRange, reportComparison } from '../../features/progress/presentation'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { historyPoints, levelChange, levelPosition, reportComparison, zoomedLevelAxis } from '../../features/progress/presentation'
 import Caption from '../Caption'
 
-// Both charts share one height; six skill rows fit with room for the level axis.
-const CHART_HEIGHT = 140
-const tickLabel = value => CEFR_SCALE[value - 1]?.code ?? ''
+// Both charts share one height so the two columns line up.
+const SKILL_ROW_HEIGHT = 34
+const LEVEL_CHART_HEIGHT = 5 * SKILL_ROW_HEIGHT
 
-function describe(value) {
-  return value == null ? 'No evidence' : `${cefrCode(value)} · ${value.toFixed(2)}`
+/** "+3 points", "−20 points" or "No change"; an em dash when a report had no evidence. */
+function pointsLabel(change, { short = false } = {}) {
+  if (change == null) return '—'
+  if (change === 0) return short ? '0' : 'No change'
+  return `${change > 0 ? '+' : '−'}${Math.abs(change)}${short ? '' : ` ${Math.abs(change) === 1 ? 'point' : 'points'}`}`
+}
+
+function changeColor(token, change) {
+  return change > 0 ? token.colorSuccessText : change < 0 ? token.colorErrorText : token.colorTextSecondary
 }
 
 function ChartTooltip({ children }) {
@@ -25,48 +31,25 @@ function LevelTooltip({ active, payload }) {
   const point = payload[0].payload
   return <ChartTooltip>
     <Caption>{point.label}</Caption>
-    <Typography.Text strong>{point.level} · {point.value.toFixed(2)}</Typography.Text>
-    {point.milestone && <Caption>{point.index === 0 ? 'Started here' : `Reached ${point.level}`}</Caption>}
+    <Typography.Text strong>{levelPosition(point.value)}</Typography.Text>
   </ChartTooltip>
 }
 
-function ComparisonTooltip({ active, payload }) {
+function SkillTooltip({ active, payload }) {
   const { token } = theme.useToken()
   if (!active || !payload?.length) return null
   const row = payload[0].payload
-  const change = row.previous != null && row.latest != null ? Math.round((row.latest - row.previous) * 100) : null
   return <ChartTooltip>
     <Typography.Text strong>{row.label}</Typography.Text>
-    <Caption>Previous: {describe(row.previous)}</Caption>
-    <Caption>Latest: {describe(row.latest)}</Caption>
-    {change != null && <Typography.Text style={{
-      fontSize: token.fontSizeSM,
-      color: change > 0 ? token.colorSuccessText : change < 0 ? token.colorErrorText : token.colorTextSecondary,
-    }}>{change === 0 ? 'No change' : `${change > 0 ? '+' : '−'}${Math.abs(change)}% of a level`}</Typography.Text>}
+    <Caption>{levelPosition(row.previous)} → {levelPosition(row.latest)}</Caption>
+    <Typography.Text style={{ fontSize: token.fontSizeSM, color: changeColor(token, row.change) }}>{pointsLabel(row.change)}</Typography.Text>
   </ChartTooltip>
-}
-
-/** A ring where the level changed and a filled dot on the latest report. */
-function LevelDot({ cx, cy, payload, last }) {
-  const { token } = theme.useToken()
-  if (cx == null || cy == null) return null
-  if (payload.index === last) return <circle cx={cx} cy={cy} r={4.5} fill={token.colorPrimary} stroke={token.colorBgContainer} strokeWidth={2} />
-  if (payload.milestone) return <circle cx={cx} cy={cy} r={4} fill={token.colorBgContainer} stroke={token.colorPrimary} strokeWidth={2} />
-  return null
-}
-
-function Key({ color, label }) {
-  const { token } = theme.useToken()
-  return <Flex align="center" gap={token.marginXXS}>
-    <span style={{ width: 8, height: 8, borderRadius: 2, background: color }} aria-hidden="true" />
-    <Caption>{label}</Caption>
-  </Flex>
 }
 
 function Section({ title, extra, children }) {
   const { token } = theme.useToken()
-  return <Flex vertical gap={token.marginXS} style={{ minWidth: 0, height: '100%' }}>
-    <Flex justify="space-between" align="center" gap="small" wrap>
+  return <Flex vertical gap={token.marginLG} style={{ minWidth: 0 }}>
+    <Flex justify="space-between" align="baseline" gap="small" wrap>
       <Typography.Text strong>{title}</Typography.Text>
       {extra}
     </Flex>
@@ -74,120 +57,100 @@ function Section({ title, extra, children }) {
   </Flex>
 }
 
-function LevelChart({ points, range, ticks }) {
+/** "+3 points since the last report · 3 reports": the level itself is on the card above. */
+function LevelSummary({ change, count }) {
   const { token } = theme.useToken()
-  const gradient = useId()
-  const tick = { fill: token.colorTextSecondary, fontSize: token.fontSizeSM }
-  return <div style={{ height: CHART_HEIGHT }}>
-    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-      <AreaChart data={points} margin={{ top: 8, right: 12, bottom: 0, left: -28 }} accessibilityLayer aria-label="Overall CEFR level after each weekly report">
-        <defs>
-          <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={token.colorPrimary} stopOpacity={0.24} />
-            <stop offset="100%" stopColor={token.colorPrimary} stopOpacity={0.02} />
-          </linearGradient>
-        </defs>
-        <CartesianGrid vertical={false} stroke={token.colorBorderSecondary} />
-        <XAxis dataKey="index" tickFormatter={index => points[index]?.label ?? ''} tickLine={false} axisLine={false} tick={tick} minTickGap={24} />
-        <YAxis domain={range} ticks={ticks} tickFormatter={tickLabel} tickLine={false} axisLine={false} tick={tick} allowDataOverflow />
-        <Tooltip content={<LevelTooltip />} cursor={{ stroke: token.colorBorder, strokeDasharray: '4 4' }} />
-        <Area type="monotone" dataKey="value" stroke={token.colorPrimary} strokeWidth={2.5} fill={`url(#${gradient})`} isAnimationActive={false}
-          dot={<LevelDot last={points.length - 1} />} activeDot={{ r: 5, fill: token.colorPrimary, stroke: token.colorBgContainer, strokeWidth: 2 }} />
-      </AreaChart>
-    </ResponsiveContainer>
-  </div>
-}
-
-/** Change in percent of a level, rounded; null when either report has no evidence. */
-const changeOf = row => (row.previous != null && row.latest != null ? Math.round((row.latest - row.previous) * 100) : null)
-
-/** The change for one row, coloured green when up and red when down, on the right of the chart. */
-function ChangeTick({ x, y, payload, rows }) {
-  const { token } = theme.useToken()
-  const change = changeOf(rows.find(row => row.label === payload.value) ?? {})
-  const color = change > 0 ? token.colorSuccessText : change < 0 ? token.colorErrorText : token.colorTextTertiary
-  return <text x={x} y={y} dy={4} textAnchor="end" fill={color} fontSize={token.fontSizeSM} style={{ fontVariantNumeric: 'tabular-nums' }}>
-    {change == null ? '—' : change === 0 ? '±0' : `${change > 0 ? '+' : '−'}${Math.abs(change)}%`}
-  </text>
-}
-
-/** One row per skill: a grey dot for the previous report, a blue one for the latest, joined by a line. */
-function ComparisonChart({ comparison, range, ticks, colors, height }) {
-  const { token } = theme.useToken()
-  const rows = comparison.rows.map(row => ({ ...row, span: row.previous != null && row.latest != null ? [row.previous, row.latest].sort((a, b) => a - b) : null }))
-  const tick = { fill: token.colorTextSecondary, fontSize: token.fontSizeSM }
-  return <div style={{ height }}>
-    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-      <ComposedChart data={rows} layout="vertical" margin={{ top: 0, right: 0, bottom: 0, left: 0 }}
-        accessibilityLayer aria-label="Overall level and each skill in the previous and latest report">
-        <CartesianGrid horizontal={false} stroke={token.colorBorderSecondary} />
-        <XAxis type="number" domain={range} ticks={ticks} tickFormatter={tickLabel} tickLine={false} axisLine={false} tick={tick} allowDataOverflow />
-        <YAxis type="category" dataKey="label" width={84} tickLine={false} axisLine={false} tick={tick} interval={0} />
-        <YAxis yAxisId="change" orientation="right" type="category" dataKey="label" width={52} tickLine={false} axisLine={false} interval={0}
-          tick={<ChangeTick rows={rows} />} />
-        <Tooltip content={<ComparisonTooltip />} cursor={{ fill: token.colorFillTertiary }} />
-        <Bar dataKey="span" fill={token.colorBorder} barSize={2} isAnimationActive={false} />
-        <Scatter dataKey="previous" name="Previous" fill={colors.previous} shape={<Dot r={4} />} isAnimationActive={false} />
-        <Scatter dataKey="latest" name="Latest" fill={colors.latest} shape={<Dot r={5} />} isAnimationActive={false} />
-      </ComposedChart>
-    </ResponsiveContainer>
-  </div>
-}
-
-function Dot({ cx, cy, r, fill }) {
-  const { token } = theme.useToken()
-  if (cx == null || cy == null) return null
-  return <circle cx={cx} cy={cy} r={r} fill={fill} stroke={token.colorBgContainer} strokeWidth={1.5} />
-}
-
-/** Each change of the shown level, oldest first, as one compact row. */
-function Milestones({ reports }) {
-  const { token } = theme.useToken()
-  const milestones = levelMilestones(reports).reverse()
-  return <Flex align="center" gap={token.marginXL} wrap>
-    <Flex vertical>
-      <Typography.Text strong>Milestones</Typography.Text>
-      <Caption>When your shown level changed</Caption>
-    </Flex>
-    <Flex gap={token.marginLG} wrap role="list" aria-label="Level milestones">
-      {milestones.map((item, index) => <Flex key={`${item.code}-${item.date}`} align="flex-start" gap={token.marginXS} role="listitem">
-        <Badge color={index === milestones.length - 1 ? token.colorPrimary : token.colorSuccess} />
-        <Flex vertical>
-          <Typography.Text>{index === 0 ? 'Started at' : 'Reached'} <Typography.Text strong>{item.code} · {item.name}</Typography.Text></Typography.Text>
-          <Caption>{formatMemoryDate(item.date)}</Caption>
-        </Flex>
-      </Flex>)}
-    </Flex>
+  const reports = `${count} ${count === 1 ? 'report' : 'reports'}`
+  if (change == null) return <Caption>First report</Caption>
+  return <Flex align="baseline" gap={token.marginXXS} wrap>
+    <Caption strong style={{ color: changeColor(token, change) }}>{pointsLabel(change)}</Caption>
+    <Caption>since the last report · {reports}</Caption>
   </Flex>
 }
 
-/** The level over time, the last two reports and the level milestones, in one card. */
+/** A line of the overall level, zoomed in on the reports. */
+function OverallLevel({ points, change }) {
+  const { token } = theme.useToken()
+  const gradient = useId()
+  const axis = zoomedLevelAxis(points.map(point => point.value))
+  const tick = { fill: token.colorTextSecondary, fontSize: token.fontSizeSM }
+  return <Section title="Overall level" extra={<LevelSummary change={change} count={points.length} />}>
+    <div style={{ height: LEVEL_CHART_HEIGHT }}>
+      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+        <AreaChart data={points} margin={{ top: 8, right: 16, bottom: 0, left: 0 }} accessibilityLayer aria-label="Overall level after each weekly report">
+          <defs>
+            <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={token.colorPrimary} stopOpacity={0.2} />
+              <stop offset="100%" stopColor={token.colorPrimary} stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} stroke={token.colorBorderSecondary} />
+          <XAxis dataKey="label" tickLine={false} axisLine={false} tick={tick} minTickGap={24} interval="preserveStartEnd" tickMargin={8} />
+          <YAxis domain={axis.domain} ticks={axis.ticks} tickFormatter={value => levelPosition(value, { compact: true })}
+            width={64} tickMargin={8} tickLine={false} axisLine={false} tick={tick} allowDataOverflow />
+          <Tooltip content={<LevelTooltip />} cursor={{ stroke: token.colorBorder, strokeDasharray: '4 4' }} />
+          <Area type="monotone" dataKey="value" baseValue={axis.domain[0]} stroke={token.colorPrimary} strokeWidth={2} fill={`url(#${gradient})`}
+            isAnimationActive={false} dot={{ r: 3, fill: token.colorPrimary, strokeWidth: 0 }}
+            activeDot={{ r: 5, fill: token.colorPrimary, stroke: token.colorBgContainer, strokeWidth: 2 }} />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  </Section>
+}
+
+/** The change's value at the outer end of its bar: right of a gain, left of a drop. */
+function ChangeValue({ x, y, width, height, value }) {
+  const { token } = theme.useToken()
+  if (x == null || y == null || value == null) return null
+  const gain = value >= 0
+  return <text x={gain ? Math.max(x, x + width) + 6 : Math.min(x, x + width) - 6} y={y + height / 2} dy={4} textAnchor={gain ? 'start' : 'end'}
+    fill={changeColor(token, value)} fontSize={token.fontSizeSM} fontWeight={token.fontWeightStrong}>
+    {pointsLabel(value, { short: true })}
+  </text>
+}
+
+/** One bar per skill from a zero line: green to the right for a gain, red to the left for a drop. */
+function SkillChanges({ comparison, previousLabel }) {
+  const { token } = theme.useToken()
+  const rows = comparison.rows
+    .filter(row => row.key !== 'overall')
+    .map(row => ({ ...row, change: levelChange(row.previous, row.latest) }))
+  // Room beyond the longest bar for its value label.
+  const limit = Math.ceil(Math.max(10, ...rows.map(row => Math.abs(row.change ?? 0))) * 1.35)
+  return <Section title="Skills since the last report" extra={<Caption>vs {previousLabel} · 100 points = one level</Caption>}>
+    <div style={{ height: rows.length * SKILL_ROW_HEIGHT }}>
+      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+        <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 0, bottom: 0, left: 0 }} barCategoryGap={10}
+          accessibilityLayer aria-label="Change in each skill since the previous report">
+          <XAxis type="number" domain={[-limit, limit]} hide />
+          <YAxis type="category" dataKey="label" width={96} tickMargin={8} tickLine={false} axisLine={false} interval={0}
+            tick={{ fill: token.colorText, fontSize: token.fontSizeSM }} />
+          <Tooltip content={<SkillTooltip />} cursor={{ fill: token.colorFillTertiary }} />
+          <ReferenceLine x={0} stroke={token.colorBorder} />
+          <Bar dataKey="change" radius={2} isAnimationActive={false}>
+            {rows.map(row => <Cell key={row.key} fill={row.change > 0 ? token.colorSuccess : row.change < 0 ? token.colorError : token.colorBorder} />)}
+            <LabelList dataKey="change" content={<ChangeValue />} />
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  </Section>
+}
+
+/** The overall level over time and how each skill moved since the last report. */
 export default function ProgressCard({ reports }) {
   const { token } = theme.useToken()
-  const points = historyPoints(reports).map((point, index, all) => ({ ...point, index, milestone: index === 0 || point.level !== all[index - 1].level }))
+  const points = historyPoints(reports)
   if (!points.length) return null
   const comparison = reportComparison(reports)
-  // One level scale for both charts, so a height means the same level in each.
-  const range = levelRange([...points.map(point => ({ latest: point.value })), ...(comparison?.rows ?? [])])
-  const ticks = Array.from({ length: range[1] - range[0] + 1 }, (_, index) => range[0] + index)
-  const colors = { previous: token.colorTextQuaternary, latest: token.colorPrimary }
-  return <Card styles={{ body: { padding: token.padding } }}>
-    <Row gutter={[token.marginXL, token.margin]}>
-      <Col xs={24} xl={comparison ? 10 : 24}>
-        <Section title="Level over time" extra={<Caption>{points.length} {points.length === 1 ? 'report' : 'reports'}</Caption>}>
-          <LevelChart points={points} range={range} ticks={ticks} />
-        </Section>
-      </Col>
-      {comparison && <Col xs={24} xl={14}>
-        <Section title="Last two reports" extra={<Flex gap={token.marginSM} wrap>
-          <Key color={colors.previous} label={`Previous · ${formatMemoryDate(comparison.previous.completed_at)}`} />
-          <Key color={colors.latest} label={`Latest · ${formatMemoryDate(comparison.latest.completed_at)}`} />
-        </Flex>}>
-          <ComparisonChart comparison={comparison} range={range} ticks={ticks} colors={colors} height={CHART_HEIGHT} />
-        </Section>
+  const overallChange = comparison ? levelChange(comparison.previous.level.value, comparison.latest.level.value) : null
+  return <Card styles={{ body: { padding: token.paddingLG } }}>
+    <Row gutter={[token.marginXXL, token.marginXL]}>
+      <Col xs={24} xl={comparison ? 12 : 24}><OverallLevel points={points} change={overallChange} /></Col>
+      {comparison && <Col xs={24} xl={12}>
+        {/* The previous report is the second-to-last point: both come from the scored reports. */}
+        <SkillChanges comparison={comparison} previousLabel={points.at(-2)?.label} />
       </Col>}
     </Row>
-    <Divider style={{ margin: `${token.marginSM}px 0` }} />
-    <Milestones reports={reports} />
   </Card>
 }

@@ -283,6 +283,19 @@ class TextSegmenterTests(unittest.TestCase):
             ["Dr. Lee measured 3.5 liters. ", "Then we stopped. "],
         )
 
+    def test_early_flush_prefers_the_latest_clause_break_over_any_word(self):
+        segmenter = TextSegmenter()
+        segmenter.feed("When you talk about yesterday, use the past tense so it sounds nat")
+        self.assertEqual(segmenter.flush_safe_prefix(minimum_chars=48), "When you talk about yesterday, ")
+        self.assertEqual(segmenter.finish(), "use the past tense so it sounds nat")
+
+    def test_overlong_sentence_splits_at_a_clause_break(self):
+        segmenter = TextSegmenter(max_chars=60)
+        phrases = segmenter.feed(
+            "You can say it this way, which is common, and people use it every single day "
+        )
+        self.assertEqual(phrases, ["You can say it this way, which is common, "])
+
 
 class SocketTests(unittest.TestCase):
     def make_client(self, calls, status=200):

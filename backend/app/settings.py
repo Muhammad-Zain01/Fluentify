@@ -54,6 +54,12 @@ PERFORMANCE_EVERY_LEARNER_MESSAGES = int(os.getenv("PERFORMANCE_EVERY_LEARNER_ME
 PERFORMANCE_TIMEOUT_SECONDS = float(os.getenv("PERFORMANCE_TIMEOUT_SECONDS", "30"))
 VOCABULARY_TIMEOUT_SECONDS = float(os.getenv("VOCABULARY_TIMEOUT_SECONDS", "30"))
 
+# Untitled conversations are named once, after this many learner messages, from
+# the latest SESSION_TITLE_MESSAGES messages. Learners can rename or regenerate.
+SESSION_TITLE_AFTER_LEARNER_MESSAGES = _env_int("SESSION_TITLE_AFTER_LEARNER_MESSAGES", 2)
+SESSION_TITLE_MESSAGES = _env_int("SESSION_TITLE_MESSAGES", 30)
+SESSION_TITLE_TIMEOUT_SECONDS = float(os.getenv("SESSION_TITLE_TIMEOUT_SECONDS", "20"))
+
 # Weekly progress report: one call per conversation segment, then one call for the text.
 PROGRESS_REPORT_MODEL = os.getenv("PROGRESS_REPORT_MODEL", "openai/gpt-6-luna").strip()
 PROGRESS_REPORT_CONCURRENCY = _env_int("PROGRESS_REPORT_CONCURRENCY", 3)
@@ -97,6 +103,12 @@ def config_problems() -> list[str]:
         problems.append("PERFORMANCE_EVERY_LEARNER_MESSAGES must be at least 1.")
     if PERFORMANCE_TIMEOUT_SECONDS <= 0:
         problems.append("PERFORMANCE_TIMEOUT_SECONDS must be greater than 0.")
+    if SESSION_TITLE_AFTER_LEARNER_MESSAGES < 1:
+        problems.append("SESSION_TITLE_AFTER_LEARNER_MESSAGES must be at least 1.")
+    if SESSION_TITLE_MESSAGES < 2:
+        problems.append("SESSION_TITLE_MESSAGES must be at least 2.")
+    if SESSION_TITLE_TIMEOUT_SECONDS <= 0:
+        problems.append("SESSION_TITLE_TIMEOUT_SECONDS must be greater than 0.")
     if not PROGRESS_REPORT_MODEL:
         problems.append("PROGRESS_REPORT_MODEL must name an OpenRouter model.")
     if not 1 <= PROGRESS_REPORT_CONCURRENCY <= 10:

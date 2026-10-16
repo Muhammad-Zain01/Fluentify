@@ -18,3 +18,22 @@ export function createSession(title = null, options = {}) {
 export function listSessions(options = {}) {
   return requestSessions(options)
 }
+
+// A 404 here means this conversation is missing, not that the routes are unavailable.
+const sessionPath = sessionId => `/api/voice/sessions/${encodeURIComponent(sessionId)}`
+
+export function getSession(sessionId, options = {}) {
+  return request(sessionPath(sessionId), options)
+}
+
+export function renameSession(sessionId, title, options = {}) {
+  return request(sessionPath(sessionId), { ...options, method: 'PATCH', body: JSON.stringify({ title }) })
+}
+
+export function regenerateSessionTitle(sessionId, options = {}) {
+  return request(`${sessionPath(sessionId)}/title`, { ...options, method: 'POST' })
+}
+
+export function deleteSession(sessionId, options = {}) {
+  return request(sessionPath(sessionId), { ...options, method: 'DELETE' })
+}

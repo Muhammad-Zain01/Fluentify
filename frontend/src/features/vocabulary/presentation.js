@@ -33,7 +33,7 @@ export const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
 
 export const MAX_SYNONYMS = 3
 
-export const PAGE_SIZE = 25
+export const PAGE_SIZE = 10
 
 const STATUS_FILTERS = ['all', 'active', 'default']
 

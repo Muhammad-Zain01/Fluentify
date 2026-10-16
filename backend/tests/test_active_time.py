@@ -29,6 +29,7 @@ class TimingProtocolTests(unittest.IsolatedAsyncioTestCase):
         persistence.start.return_value = []
         persistence.duration.return_value = 60
         persistence.performance_state.return_value = (None, 0)
+        persistence.title_state.return_value = (True, 0)
         persistence.update_duration.return_value = 65
         persistence.complete.return_value = 70
         writer = Mock(send_control=AsyncMock(), drain=AsyncMock())

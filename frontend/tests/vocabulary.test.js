@@ -15,9 +15,9 @@ test('vocabulary filters accept only known values from the URL', () => {
 })
 
 test('vocabulary query maps page filters to API parameters', () => {
-  assert.equal(vocabularyQuery(), 'status=all&page=1&page_size=25&sort_by=created_at&order=desc')
+  assert.equal(vocabularyQuery(), 'status=all&page=1&page_size=10&sort_by=created_at&order=desc')
   assert.deepEqual(Object.fromEntries(new URLSearchParams(vocabularyQuery({ category: 'money', level: 'B2', sort: 'cefr_level', order: 'asc', page: 3 }))),
-    { status: 'all', page: '3', page_size: '25', sort_by: 'cefr_level', order: 'asc', category: 'money', cefr_level: 'B2' })
+    { status: 'all', page: '3', page_size: '10', sort_by: 'cefr_level', order: 'asc', category: 'money', cefr_level: 'B2' })
   const params = new URLSearchParams(vocabularyQuery({ status: 'active', type: 'phrasal_verb', search: 'look & see', pageSize: 6, sort: 'updated_at' }))
   assert.deepEqual(Object.fromEntries(params),
     { status: 'active', page: '1', page_size: '6', sort_by: 'updated_at', order: 'desc', item_type: 'phrasal_verb', search: 'look & see' })

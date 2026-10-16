@@ -13,6 +13,7 @@ const colors = {
   canvas: '#f5f9fd',
   surface: '#ffffff',
   subtle: '#f0f5fa',
+  primarySubtle: '#e8f2ff',
 }
 
 export const shellDimensions = {
@@ -29,6 +30,14 @@ export const chartDimensions = { plotHeight: 180, loadingHeight: 250, categoryDo
 
 // Geometry and semantic styles shared by dashboard cards and preview details.
 export const dashboardDimensions = { listAvatar: 36, listRow: 62 }
+
+// Segmented controls placed straight on the page canvas, where the default
+// subtle track would blend in: a white track and a tinted selected item.
+export const canvasSegmentedTheme = {
+  components: {
+    Segmented: { trackBg: colors.surface, itemHoverBg: colors.subtle, itemSelectedBg: colors.primarySubtle, itemSelectedColor: colors.primary },
+  },
+}
 
 export function semanticTone(token, tone = 'primary') {
   const tones = {
@@ -67,7 +76,7 @@ export const appTheme = {
   token: {
     // Brand and semantic colors
     colorPrimary: colors.primary,
-    colorPrimaryBg: '#e8f2ff',
+    colorPrimaryBg: colors.primarySubtle,
     colorPrimaryBgHover: '#deebff',
     colorInfo: colors.primary,
     colorSuccess: colors.success,

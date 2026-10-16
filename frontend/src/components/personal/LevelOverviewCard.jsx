@@ -128,7 +128,7 @@ export default function LevelOverviewCard({ report, placeholder }) {
             <Typography.Text strong>{level.name}</Typography.Text>
             <Caption>{level.progress}% through · {levelRemaining(level)}</Caption>
           </Flex>
-          {(report.summary || report.level_note) && <Popover content={<ReportDetails report={report} />} title="This week" placement="bottomRight" trigger={['hover', 'click']}>
+          {(report.summary || report.level_note) && <Popover content={<ReportDetails report={report} />} title="Summary" placement="bottomRight" trigger={['hover', 'click']}>
             <Button type="text" size="small" icon={<InfoCircleOutlined />} aria-label="Show the report summary" />
           </Popover>}
         </Flex>

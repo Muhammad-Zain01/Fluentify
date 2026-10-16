@@ -14,12 +14,15 @@ class HistoryMessage(TypedDict):
 class SessionRecord(TypedDict):
     id: UUID
     title: str | None
+    summary: str | None
     status: Literal["active", "completed"]
     created_at: datetime
     started_at: datetime
     ended_at: datetime | None
     duration_seconds: int
     message_count: int
+    # Latest evaluated scores (grammar, vocabulary, fluency), or None before any evaluation.
+    scores: dict[str, int | None] | None
 
 
 class ConversationHistory(Protocol):

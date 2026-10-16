@@ -14,6 +14,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 
 from app import settings
+from app.contracts.conversation import SessionRecord
 from app.contracts.persistence import DurationError, PersistenceError
 from app.contracts.providers import VoiceProviders
 from app.contracts.voice import RegisteredSession
@@ -31,6 +32,7 @@ from app.schemas.voice_commands import CaptureStartCommand, decode_command, spee
 from app.services.memory_context import MemoryContext
 from app.services.performance_evaluator import PerformanceEvaluator
 from app.services.performance_tracker import PerformanceTracker
+from app.services.session_titles import AutoTitler, SessionTitleWriter
 from app.services.vocabulary.context import ActiveVocabularyContext
 from app.services.voice.capture import CaptureService
 from app.services.voice.conversation import ConversationBuffer
@@ -108,6 +110,16 @@ class VoiceSession:
                 send_failed=self._send_performance_failed,
                 is_open=lambda: self._performance_target() is not None,
                 on_saved=self._memory_context.invalidate if self._memory_context is not None else None,
+            )
+            if persistence is not None
+            else None
+        )
+        self._titles = (
+            AutoTitler(
+                tasks=registry.tasks,
+                persistence=persistence,
+                writer=SessionTitleWriter(deps.create_llm()),
+                send=self._send_title,
             )
             if persistence is not None
             else None
@@ -256,6 +268,7 @@ class VoiceSession:
                 await self._send_session_error("database", str(error), close=True)
                 return
             performance = await self._restore_performance()
+            await self._restore_titles()
         self.started = True
         if self._start_timeout_task is not None:
             self._start_timeout_task.cancel()
@@ -343,6 +356,8 @@ class VoiceSession:
             return False
         if self._performance is not None:
             self._performance.on_learner_message()
+        if self._titles is not None:
+            self._titles.on_learner_message()
         return True
 
     # ------------------------------------------------------------------
@@ -384,6 +399,34 @@ class VoiceSession:
 
     async def send_performance_failed(self) -> None:
         await self._writer.send_control(protocol.event("performance.failed", session_id=self.session_id))
+
+    # ------------------------------------------------------------------
+    # Session title
+    # ------------------------------------------------------------------
+
+    async def _restore_titles(self) -> None:
+        """Name an untitled session once; titles must never block a session."""
+        database_id = uuid.UUID(self._database_session_id)
+        try:
+            titled, learner_messages = await self._persistence.title_state(database_id)
+        except PersistenceError:
+            titled, learner_messages = True, 0
+        self._titles.restore(database_id, titled=titled, learner_messages=learner_messages)
+
+    async def _send_title(self, record: SessionRecord) -> None:
+        if target := self._performance_target():
+            await target.send_session_title(record)
+
+    async def send_session_title(self, record: SessionRecord) -> None:
+        await self._writer.send_control(
+            protocol.event(
+                "session.titled",
+                session_id=self.session_id,
+                database_session_id=str(record["id"]),
+                title=record["title"],
+                summary=record["summary"],
+            )
+        )
 
     @property
     def history(self) -> list[dict[str, str]]:
@@ -507,6 +550,8 @@ class VoiceSession:
         if self._performance is not None:
             self._performance.cancel()
             self._performance.restore(uuid.UUID(self._database_session_id), 0)
+        if self._titles is not None:
+            self._titles.cancel()
         if self._memory_context is not None:
             # Pick up mistakes remembered during the conversation that just ended.
             self._memory_context.invalidate()

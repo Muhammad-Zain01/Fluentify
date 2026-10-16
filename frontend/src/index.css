@@ -131,6 +131,7 @@ body {
 .overview-page.sessions-page,
 .overview-page.vocabulary-page,
 .overview-page.personal-page,
+.overview-page.memory-page,
 .overview-page.settings-page {
   width: 100%;
   max-width: none;

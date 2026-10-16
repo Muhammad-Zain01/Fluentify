@@ -474,6 +474,7 @@ class VoiceSessionPerformanceTests(unittest.IsolatedAsyncioTestCase):
         persistence.start.return_value = []
         persistence.duration.return_value = 0
         persistence.performance_state.return_value = (stored, 2)
+        persistence.title_state.return_value = (True, 0)
         writer = Mock()
         writer.send_control = AsyncMock()
         writer.drain = AsyncMock()

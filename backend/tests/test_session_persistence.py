@@ -40,6 +40,7 @@ class ConversationPersistenceTests(unittest.IsolatedAsyncioTestCase):
         persistence.start.return_value = []
         persistence.duration.return_value = 0
         persistence.performance_state.return_value = (None, 0)
+        persistence.title_state.return_value = (True, 0)
         writer = Mock()
         writer.send_control = AsyncMock()
         writer.drain = AsyncMock()
@@ -99,6 +100,7 @@ class ConversationPersistenceTests(unittest.IsolatedAsyncioTestCase):
         persistence.start.return_value = [{"role": "user", "content": "Earlier message"}]
         persistence.duration.return_value = 0
         persistence.performance_state.return_value = (None, 0)
+        persistence.title_state.return_value = (True, 0)
         writer = Mock()
         writer.send_control = AsyncMock()
         writer.drain = AsyncMock()
@@ -289,11 +291,56 @@ class PostgresPersistenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(second.current.scores.grammar, 70)
         self.assertIsNone(await self.persistence.save_performance(self.identity, snapshot(6, 10)))
 
+        listed = await self.persistence.get_session(self.identity)
+        self.assertEqual(listed["scores"], {"grammar": 70, "vocabulary": None, "fluency": None})
         stored, pending = await self.persistence.performance_state(self.identity)
         self.assertEqual(stored, second)
         self.assertEqual(pending, 0)
         await self.persistence.append_message(self.identity, "user", "m7")
         self.assertEqual((await self.persistence.performance_state(self.identity))[1], 1)
+
+    async def test_titles_fill_once_and_learner_titles_win(self):
+        from app.contracts.persistence import SessionNotFound
+        from app.domain.sessions import SessionTitle
+
+        await self.persistence.start(self.identity)
+        self.assertEqual(await self.persistence.title_state(self.identity), (False, 0))
+        self.assertIsNone((await self.persistence.get_session(self.identity))["scores"])
+        for index in range(1, 4):
+            await self.persistence.append_message(
+                self.identity, "user" if index % 2 else "assistant", f"m{index}"
+            )
+        self.assertEqual(await self.persistence.title_state(self.identity), (False, 2))
+        transcript = await self.persistence.title_transcript(self.identity, limit=2)
+        self.assertEqual([item["content"] for item in transcript], ["m2", "m3"])
+
+        first = SessionTitle(title="Weekend Plans", summary="Talked about the weekend.")
+        saved = await self.persistence.save_title(self.identity, first, replace=False)
+        self.assertEqual(
+            (saved["title"], saved["summary"], saved["message_count"]), (first.title, first.summary, 3)
+        )
+        # An automatic title never replaces an existing one.
+        second = SessionTitle(title="Something Else", summary=None)
+        self.assertIsNone(await self.persistence.save_title(self.identity, second, replace=False))
+        renamed = await self.persistence.rename(self.identity, "My Own Title")
+        self.assertEqual((renamed["title"], renamed["summary"]), ("My Own Title", first.summary))
+        regenerated = await self.persistence.save_title(self.identity, second, replace=True)
+        self.assertEqual((regenerated["title"], regenerated["summary"]), ("Something Else", None))
+        self.assertEqual((await self.persistence.get_session(self.identity))["title"], "Something Else")
+
+        await self.persistence.delete_session(self.identity)
+        self.assertEqual(await self.persistence.title_state(self.identity), (False, 0))
+
+        missing = uuid4()
+        for operation in (
+            self.persistence.delete_session(missing),
+            self.persistence.get_session(missing),
+            self.persistence.rename(missing, "Title"),
+            self.persistence.title_transcript(missing, limit=5),
+            self.persistence.save_title(missing, first, replace=True),
+        ):
+            with self.assertRaises(SessionNotFound):
+                await operation
 
     async def test_context_trimming_does_not_remove_saved_messages(self):
         async def persist(role, content):

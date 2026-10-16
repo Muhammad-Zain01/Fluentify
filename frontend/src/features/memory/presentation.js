@@ -2,10 +2,10 @@
 // (app/domain/memory.py and app/domain/mistakes.py); these only describe them.
 
 export const MEMORY_SECTIONS = [
-  { kind: 'fact', title: 'About you', empty: 'Facts you mention, like your work, city or interests.' },
-  { kind: 'goal', title: 'Goals', empty: 'What you want to get better at or prepare for.' },
-  { kind: 'preference', title: 'How you like to learn', empty: 'How you prefer to be taught or corrected.' },
-  { kind: 'event', title: 'Coming up', empty: 'Plans and events you mention, like an interview.' },
+  { kind: 'fact', title: 'About you', short: 'Facts', tone: 'primary', empty: 'Facts you mention, like your work, city or interests.' },
+  { kind: 'goal', title: 'Goals', short: 'Goals', tone: 'success', empty: 'What you want to get better at or prepare for.' },
+  { kind: 'preference', title: 'How you like to learn', short: 'Preferences', tone: 'purple', empty: 'How you prefer to be taught or corrected.' },
+  { kind: 'event', title: 'Coming up', short: 'Plans', tone: 'warning', empty: 'Plans and events you mention, like an interview.' },
 ]
 
 export const MISTAKE_CATEGORIES = [
@@ -73,4 +73,37 @@ export function memoryChanges(item, values) {
     event_date: values.event_date || null,
   }
   return Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== undefined && value !== item[key]))
+}
+
+/** Memories of one kind ('all' for every kind) whose name, content or quote contains the query. */
+export function filterMemories(items, { kind = 'all', query = '' } = {}) {
+  const needle = query.trim().toLowerCase()
+  return items.filter(item => (kind === 'all' || item.kind === kind)
+    && (!needle || [item.label, item.value, item.evidence].some(text => text?.toLowerCase().includes(needle))))
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+
+/** Totals for the Memory page: personal memories by kind, mistake groups by category, and recent additions. */
+export function memoryStats(memories, groups, now = new Date()) {
+  const since = now.getTime() - WEEK_MS
+  const isNew = value => Boolean(value) && Date.parse(value) >= since
+  const kinds = MEMORY_SECTIONS.map(({ kind, short, tone }) => ({
+    key: kind, label: short, tone, count: memories.filter(item => item.kind === kind).length,
+  }))
+  const categories = MISTAKE_CATEGORIES.map(({ value, label, tone }) => {
+    const rows = groups.filter(group => group.category === value)
+    return { key: value, label, tone, count: rows.length, occurrences: rows.reduce((sum, group) => sum + group.occurrence_count, 0) }
+  })
+  const updates = [...memories.map(item => item.last_confirmed_at), ...groups.map(group => group.last_seen_at)].filter(Boolean).sort()
+  return {
+    total: memories.length + groups.length,
+    personal: memories.length,
+    mistakes: groups.length,
+    occurrences: groups.reduce((sum, group) => sum + group.occurrence_count, 0),
+    newThisWeek: memories.filter(item => isNew(item.created_at)).length + groups.filter(group => isNew(group.first_seen_at)).length,
+    lastUpdated: updates.at(-1) ?? null,
+    kinds,
+    categories,
+  }
 }

@@ -7,7 +7,7 @@ const now = new Date(2026, 9, 14, 12)
 const sessions = [
   { id: 'one', title: '  Travel practice  ', status: 'active', message_count: 3, created_at: new Date(2026, 9, 14, 10).toISOString() },
   { id: 'two', title: null, status: 'completed', message_count: 4, created_at: new Date(2026, 9, 12, 0).toISOString() },
-  { id: 'three', title: 'Job interview', status: 'completed', message_count: 2, created_at: new Date(2026, 9, 11, 23, 59).toISOString() },
+  { id: 'three', title: 'Job interview', summary: 'Answered questions about a nursing role.', status: 'completed', message_count: 2, created_at: new Date(2026, 9, 11, 23, 59).toISOString() },
   { id: 'four', title: 'Future session', status: 'active', message_count: 0, created_at: new Date(2026, 9, 15, 10).toISOString() },
 ]
 
@@ -32,6 +32,7 @@ test('search and date filters combine without mutating original records', () => 
   const range = [new Date(2026, 9, 12, 0), new Date(2026, 9, 14, 23, 59, 59, 999)]
   assert.deepEqual(filterSessions(sessions, { range }).map(session => session.id), ['one', 'two'])
   assert.equal(filterSessions(sessions, { query: 'missing' }).length, 0)
+  assert.equal(filterSessions(sessions, { query: 'nursing' })[0].id, 'three')
   assert.equal(sessions.length, 4)
 })
 

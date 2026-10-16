@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { AudioMutedOutlined, AudioOutlined, CaretRightOutlined, CloseOutlined, CoffeeOutlined, MessageOutlined, PauseOutlined, PhoneFilled, SendOutlined, SmileOutlined, SolutionOutlined } from '@ant-design/icons'
-import { Alert, Avatar, Button, Card, Empty, Flex, Grid, Input, Progress, Spin, Tooltip, Typography, App as AntApp, theme } from 'antd'
+import { AudioMutedOutlined, AudioOutlined, CaretRightOutlined, CloseOutlined, CoffeeOutlined, MessageOutlined, PauseOutlined, PhoneFilled, ReloadOutlined, SendOutlined, SmileOutlined, SolutionOutlined } from '@ant-design/icons'
+import { Alert, Avatar, Button, Card, Empty, Flex, Grid, Input, Progress, Skeleton, Spin, Tooltip, Typography, App as AntApp, theme } from 'antd'
+import { sessionTitle } from '../../features/sessions/presentation'
+import { useSessionTitle } from '../../features/sessions/useSessionTitle'
 import { useSessionAudio } from '../../features/settings/useSessionAudio'
 import useVoiceChat from '../../features/voice/useVoiceChat'
 import ComposerMenu from './ComposerMenu'
@@ -36,6 +38,8 @@ export default function PracticeChat({ sessionId }) {
   const microphoneSize = mobile ? token.controlHeightLG : chatDimensions.microphone
   const [audio, updateAudio] = useSessionAudio()
   const chat = useVoiceChat(message, sessionId, audio)
+  const titled = useSessionTitle(sessionId, chat.generatedTitle, message)
+  const titleBusy = titled.loading || titled.renaming || titled.regenerating
   const primaryTone = semanticTone(token)
   const [draft, setDraft] = useState('')
   const [showText, setShowText] = useState(false)
@@ -121,10 +125,18 @@ export default function PracticeChat({ sessionId }) {
     <Flex vertical className="chat-session">
       <Flex align="center" gap="small" className="chat-header" style={{ paddingBottom: token.paddingSM, marginBottom: token.marginSM, borderBottom: `${token.lineWidth}px solid ${token.colorBorderSecondary}` }}>
         <Avatar size={token.controlHeight} icon={<MessageOutlined />} style={{ color: primaryTone.color, background: primaryTone.background, flexShrink: 0 }} />
-        <Flex vertical className="chat-header-text">
-          <Typography.Title level={4} className="page-title" style={{ fontSize: token.fontSizeLG }}>Practice session</Typography.Title>
-          <Caption>Speak or type with Mira, your English tutor</Caption>
+        <Flex vertical className="chat-header-text" style={{ flex: 1 }}>
+          {titled.loading
+            ? <Skeleton.Input active size="small" aria-label="Loading title" />
+            : <Typography.Title level={4} className="page-title" style={{ fontSize: token.fontSizeLG }} editable={titleBusy ? false : {
+              text: titled.title ?? '', maxLength: 80, tooltip: 'Rename', onChange: titled.rename,
+            }}>{sessionTitle(titled)}</Typography.Title>}
+          <Caption ellipsis={{ tooltip: titled.summary }}>{titled.summary || 'Speak or type with Mira, your English tutor'}</Caption>
         </Flex>
+        <Tooltip title="Generate a new title from this conversation">
+          <Button type="text" shape="circle" icon={<ReloadOutlined />} aria-label="Regenerate title" loading={titled.regenerating}
+            disabled={titled.loading || titled.renaming || !chat.messages.some(item => item.role === 'user')} onClick={titled.regenerate} />
+        </Tooltip>
       </Flex>
       <Flex vertical gap={token.margin} className="chat-history" role="log" aria-label="Conversation with Mira" aria-live="polite">
         {!visibleMessages.length && !waitingForReply && <Empty

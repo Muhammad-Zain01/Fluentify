@@ -15,6 +15,7 @@ export const MIN_REPORT_MESSAGES = 20
 export const MIN_REPORT_WORDS = 300
 
 const dayFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 
 function validDate(value) {
   const date = value ? new Date(value) : null
@@ -56,27 +57,46 @@ export function insufficientReason(report) {
   return `Not enough practice in the last 7 days for a reliable report${needs.length ? ` — about ${needs.join(' and ')} needed` : ''}.`
 }
 
-/** Chart points from completed reports (newest first from the API), oldest first. */
+/** Chart points from completed reports (newest first from the API), oldest first; same-day reports get a time. */
 export function historyPoints(reports) {
-  return [...reports]
+  const points = [...reports]
     .filter(report => report.level)
     .reverse()
     .map(report => ({
+      date: report.completed_at,
       label: dayFormat.format(new Date(report.completed_at)),
       value: report.level.value,
       level: report.level.code,
     }))
+  const repeated = new Set(points.filter((point, index) => points.findIndex(other => other.label === point.label) !== index).map(point => point.label))
+  return points.map(point => (repeated.has(point.label) ? { ...point, label: `${point.label}, ${timeFormat.format(new Date(point.date))}` } : point))
 }
 
-/** The first report at each new shown level, newest first. */
-export function levelMilestones(reports) {
-  const reached = []
-  for (const report of [...reports].reverse()) {
-    if (report.level && reached.at(-1)?.code !== report.level.code) {
-      reached.push({ code: report.level.code, name: report.level.name, date: report.completed_at })
-    }
-  }
-  return reached.reverse()
+/** A CEFR decimal as a position a learner can read: 3.25 → "B1 · 25%" ("B1 25%" when `compact`). */
+export function levelPosition(value, { compact = false } = {}) {
+  if (!Number.isFinite(value)) return 'No evidence'
+  const whole = Math.min(CEFR_SCALE.length, Math.max(1, Math.floor(value)))
+  const percent = Math.min(99, Math.round((value - whole) * 100))
+  return compact ? `${CEFR_SCALE[whole - 1].code}${percent ? ` ${percent}%` : ''}` : `${CEFR_SCALE[whole - 1].code} · ${percent}%`
+}
+
+/** Change between two CEFR decimals in points, where 100 points is one whole level; null when either is missing. */
+export function levelChange(previous, latest) {
+  return Number.isFinite(previous) && Number.isFinite(latest) ? Math.round((latest - previous) * 100) : null
+}
+
+/** A tight axis around the values, so small moves are visible: [3.22, 3.25] → { domain: [3.1, 3.4], ticks: [3.1, …, 3.4] }. */
+export function zoomedLevelAxis(values) {
+  const finite = values.filter(Number.isFinite)
+  if (!finite.length) return { domain: [1, 7], ticks: [1, 2, 3, 4, 5, 6, 7] }
+  let low = Math.max(1, Math.floor((Math.min(...finite) - 0.05) * 10) / 10)
+  let high = Math.min(7, Math.ceil((Math.max(...finite) + 0.05) * 10) / 10)
+  if (high - low < 0.3) high = Math.min(7, low + 0.3)
+  const step = [0.1, 0.25, 0.5, 1].find(size => (high - low) / size <= 4) ?? 1
+  low = Math.floor(low / step) * step
+  high = Math.ceil(high / step) * step
+  const ticks = Array.from({ length: Math.round((high - low) / step) + 1 }, (_, index) => Math.round((low + index * step) * 100) / 100)
+  return { domain: [ticks[0], ticks.at(-1)], ticks }
 }
 
 /** What is left in the current level: "84% to B2" (with `named`, "84% to B2 Upper intermediate"). */

@@ -23,9 +23,12 @@ class TextSegmenter:
                     phrases.append(phrase)
                 continue
             if len(self._buffer) > self._max_chars:
-                split = self._buffer.rfind(" ", 0, self._max_chars)
+                split = (
+                    self._clause_end(self._max_chars // 3, self._max_chars)
+                    or self._buffer.rfind(" ", 0, self._max_chars) + 1
+                )
                 if split > 0:
-                    phrase, self._buffer = self._buffer[: split + 1], self._buffer[split + 1 :]
+                    phrase, self._buffer = self._buffer[:split], self._buffer[split:]
                     if phrase.strip():
                         phrases.append(phrase)
                     continue
@@ -58,11 +61,24 @@ class TextSegmenter:
         return phrase if phrase.strip() else ""
 
     def flush_safe_prefix(self, *, minimum_chars: int = 64) -> str | None:
-        """Return buffered text through the latest complete word, if useful."""
+        """Return buffered text through the latest clause break, else the latest complete word."""
         if len(self._buffer) < minimum_chars:
             return None
-        split = self._buffer.rfind(" ")
-        if split < minimum_chars // 2:
+        start = minimum_chars // 2
+        split = self._clause_end(start, len(self._buffer)) or self._buffer.rfind(" ") + 1
+        if split <= start:
             return None
-        phrase, self._buffer = self._buffer[: split + 1], self._buffer[split + 1 :]
+        phrase, self._buffer = self._buffer[:split], self._buffer[split:]
         return phrase
+
+    def _clause_end(self, start: int, stop: int) -> int | None:
+        """End (after whitespace) of the latest `,;:—` break in buffer[start:stop], so speech pauses naturally."""
+        for index in range(min(stop, len(self._buffer) - 1) - 1, start - 1, -1):
+            char = self._buffer[index]
+            if char not in ",;:—" or not self._buffer[index + 1].isspace():
+                continue
+            end = index + 1
+            while end < len(self._buffer) and self._buffer[end].isspace():
+                end += 1
+            return end
+        return None
