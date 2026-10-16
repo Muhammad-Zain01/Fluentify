@@ -11,14 +11,13 @@ import LevelOverviewCard, { LevelPlaceholder } from '../components/personal/Leve
 import OverviewTab from '../components/personal/OverviewTab'
 import { deleteMistakeGroup, deletePersonalMemory } from '../features/memory/api'
 import { arrangeMistakes, MISTAKE_CATEGORIES } from '../features/memory/presentation'
-import { insufficientReason, reportComparison, reportCoverage } from '../features/progress/presentation'
+import { historyPoints, insufficientReason, reportCoverage } from '../features/progress/presentation'
 import { useProgressReport } from '../features/progress/useProgressReport'
 import { chartDimensions } from '../theme/designSystem'
 
-const ProgressTab = lazy(() => import('../components/personal/ProgressTab'))
-const ReportComparisonChart = lazy(() => import('../components/personal/ReportComparisonChart'))
+const ProgressCard = lazy(() => import('../components/personal/ProgressCard'))
 
-const TABS = ['overview', 'about', 'mistakes', 'progress']
+const TABS = ['overview', 'about', 'mistakes']
 const CATEGORY_OPTIONS = [{ value: 'all', label: 'All' }, ...MISTAKE_CATEGORIES.map(({ value, label }) => ({ value, label }))]
 const SORT_OPTIONS = [{ value: 'frequent', label: 'Most frequent' }, { value: 'recent', label: 'Most recent' }]
 
@@ -164,13 +163,6 @@ export default function PersonalPage() {
           <MoreNotShown page={mistakes.page} />
         </Flex>,
     },
-    {
-      key: 'progress',
-      label: 'Progress',
-      children: <Suspense fallback={<Card style={{ minHeight: chartDimensions.loadingHeight }}><Skeleton active paragraph={{ rows: 4 }} /></Card>}>
-        <ProgressTab reports={history.reports} error={history.error} />
-      </Suspense>,
-    },
   ]
 
   return <Flex vertical gap={token.margin} className="page-content overview-page personal-page">
@@ -178,9 +170,11 @@ export default function PersonalPage() {
       action={generate} />
     <ReportAlerts report={report} retrying={retrying} onRetry={retry} />
     <LevelOverviewCard report={shown} placeholder={placeholder} />
-    {reportComparison(history.reports) && <Suspense fallback={null}>
-      <ReportComparisonChart reports={history.reports} />
-    </Suspense>}
+    {history.error
+      ? <Alert type="error" showIcon title={history.error} />
+      : historyPoints(history.reports).length > 0 && <Suspense fallback={<Card style={{ minHeight: chartDimensions.loadingHeight }}><Skeleton active paragraph={{ rows: 4 }} /></Card>}>
+        <ProgressCard reports={history.reports} />
+      </Suspense>}
     <Card styles={{ body: { paddingTop: token.paddingXS } }}>
       <Tabs activeKey={tab} onChange={selectTab} items={items} />
     </Card>
