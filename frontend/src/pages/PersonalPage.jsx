@@ -1,30 +1,26 @@
-import { ClockCircleOutlined, FireOutlined, MessageOutlined, ReloadOutlined, WarningOutlined } from '@ant-design/icons'
-import { App, Alert, Button, Card, Col, Flex, Grid, Row, Segmented, Skeleton, Spin, Tabs, theme } from 'antd'
+import { ReloadOutlined } from '@ant-design/icons'
+import { App, Alert, Button, Card, Flex, Grid, Segmented, Skeleton, Spin, Tabs, theme } from 'antd'
 import { lazy, Suspense, useState } from 'react'
 import { useLoaderData, useRevalidator, useSearchParams } from 'react-router'
 import Caption from '../components/Caption'
 import MemoryEditModal from '../components/memory/MemoryEditModal'
 import MistakeGroupList from '../components/memory/MistakeGroupList'
 import PersonalMemoryList from '../components/memory/PersonalMemoryList'
-import MetricCard from '../components/overview/MetricCard'
 import PageHeader from '../components/overview/PageHeader'
 import LevelOverviewCard, { LevelPlaceholder } from '../components/personal/LevelOverviewCard'
 import OverviewTab from '../components/personal/OverviewTab'
-import PreviewTag from '../components/personal/PreviewTag'
 import { deleteMistakeGroup, deletePersonalMemory } from '../features/memory/api'
 import { arrangeMistakes, MISTAKE_CATEGORIES } from '../features/memory/presentation'
-import { previewActivity } from '../features/personal/preview'
-import { insufficientReason, reportCoverage } from '../features/progress/presentation'
+import { insufficientReason, reportComparison, reportCoverage } from '../features/progress/presentation'
 import { useProgressReport } from '../features/progress/useProgressReport'
 import { chartDimensions } from '../theme/designSystem'
 
 const ProgressTab = lazy(() => import('../components/personal/ProgressTab'))
+const ReportComparisonChart = lazy(() => import('../components/personal/ReportComparisonChart'))
 
 const TABS = ['overview', 'about', 'mistakes', 'progress']
 const CATEGORY_OPTIONS = [{ value: 'all', label: 'All' }, ...MISTAKE_CATEGORIES.map(({ value, label }) => ({ value, label }))]
 const SORT_OPTIONS = [{ value: 'frequent', label: 'Most frequent' }, { value: 'recent', label: 'Most recent' }]
-// Stat cards: one per row on phones, two on tablets, four from laptops up.
-const statColumn = { xs: 24, sm: 12, lg: 6 }
 
 function LoadError({ error, retrying, onRetry }) {
   return <Alert type="error" showIcon title={error} action={<Button size="small" loading={retrying} onClick={onRetry}>Retry</Button>} />
@@ -73,10 +69,8 @@ export default function PersonalPage() {
   const size = mobile ? 'large' : 'middle'
   const memories = personal.page?.items ?? []
   const groups = mistakes.page?.items ?? []
-  const mistakeCount = groups.reduce((sum, group) => sum + group.occurrence_count, 0)
   // An insufficient latest report has no scores; keep showing the last completed one.
   const shown = report.latest?.status === 'completed' ? report.latest : history.reports[0] ?? null
-  const metrics = (report.latest ?? shown)?.metrics
   const busy = report.starting || Boolean(report.running)
 
   const generate = <Button type="primary" icon={<ReloadOutlined />} loading={busy} onClick={report.refresh}>
@@ -183,31 +177,13 @@ export default function PersonalPage() {
     <PageHeader title="Personal" description={shown ? `Weekly report · ${reportCoverage(shown)}` : 'Your level, your progress, and what Mira remembers about you.'}
       action={generate} />
     <ReportAlerts report={report} retrying={retrying} onRetry={retry} />
-    <Row gutter={[token.margin, token.margin]}>
-      <Col span={24}><LevelOverviewCard report={shown} placeholder={placeholder} /></Col>
-      <Col {...statColumn}>
-        <MetricCard title="Practice this week" icon={<ClockCircleOutlined />} value={previewActivity.minutesThisWeek} suffix="min"
-          caption={`Goal ${previewActivity.weeklyGoalMinutes} min`} extra={<PreviewTag />} />
-      </Col>
-      <Col {...statColumn}>
-        <MetricCard title="Day streak" icon={<FireOutlined />} tone="warning" value={previewActivity.streakDays} suffix="days"
-          caption={`${previewActivity.sessionsThisMonth} sessions this month`} extra={<PreviewTag />} />
-      </Col>
-      <Col {...statColumn}>
-        <MetricCard title="Words spoken" icon={<MessageOutlined />} tone="purple" value={metrics ? metrics.learner_words : '—'}
-          caption={metrics
-            ? `${metrics.filler_rate} fillers per 100 words · ${metrics.practice_words_used.length}/${metrics.practice_words_total} practice words`
-            : 'From your weekly report'} />
-      </Col>
-      <Col {...statColumn}>
-        <MetricCard title="Mistake groups" icon={<WarningOutlined />} tone="error" value={mistakes.page ? mistakes.page.total : '—'}
-          caption={mistakes.page ? `${mistakeCount} ${mistakeCount === 1 ? 'mistake' : 'mistakes'} counted` : 'Unavailable'} />
-      </Col>
-    </Row>
+    <LevelOverviewCard report={shown} placeholder={placeholder} />
+    {reportComparison(history.reports) && <Suspense fallback={null}>
+      <ReportComparisonChart reports={history.reports} />
+    </Suspense>}
     <Card styles={{ body: { paddingTop: token.paddingXS } }}>
       <Tabs activeKey={tab} onChange={selectTab} items={items} />
     </Card>
-    <Caption>Cards marked Preview show sample data. Everything else comes from your conversations.</Caption>
     <MemoryEditModal item={editing} onClose={() => setEditing(null)} onSaved={saved} />
   </Flex>
 }

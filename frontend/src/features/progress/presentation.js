@@ -115,6 +115,36 @@ export function progressBand(percent) {
   return PROGRESS_BANDS.find(item => value < item.below).band
 }
 
+/** The CEFR code for a decimal: 3.22 → "B1". */
+export function cefrCode(value) {
+  if (!Number.isFinite(value)) return null
+  return CEFR_SCALE[Math.min(CEFR_SCALE.length, Math.max(1, Math.floor(value))) - 1].code
+}
+
+/**
+ * The overall level and every skill in the latest two scored reports (the API
+ * lists newest first), or null when there are fewer than two to compare.
+ */
+export function reportComparison(reports) {
+  const [latest, previous] = (reports ?? []).filter(report => report.level)
+  if (!latest || !previous) return null
+  const before = Object.fromEntries(previous.skills.map(skill => [skill.key, skill.cefr]))
+  const rows = [
+    { key: 'overall', label: 'Overall', previous: previous.level.value, latest: latest.level.value },
+    ...latest.skills.map(skill => ({ key: skill.key, label: skill.label, previous: before[skill.key] ?? null, latest: skill.cefr ?? null })),
+  ]
+  return { latest, previous, rows }
+}
+
+/** The whole-level range the comparison needs, e.g. [2, 4] for values 2.96–3.72 (A2 to B2). */
+export function levelRange(rows) {
+  const values = rows.flatMap(row => [row.previous, row.latest]).filter(Number.isFinite)
+  if (!values.length) return [1, 7]
+  const low = Math.max(1, Math.floor(Math.min(...values)))
+  const high = Math.min(7, Math.floor(Math.max(...values)) + 1)
+  return [low, Math.max(high, low + 1)]
+}
+
 /** Signed change label for a skill: "+3", "−2", "±0", or "" without a previous report. */
 export function changeLabel(change) {
   if (change == null) return ''

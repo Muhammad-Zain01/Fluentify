@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import {
-  CEFR_SCALE, changeLabel, historyPoints, insufficientReason, levelMilestones, levelRemaining, progressBand, reportCoverage, skillInsights, reportPeriod, timeAgo,
+  CEFR_SCALE, cefrCode, changeLabel, historyPoints, insufficientReason, levelMilestones, levelRange, levelRemaining, progressBand, reportComparison, reportCoverage, skillInsights, reportPeriod, timeAgo,
 } from '../src/features/progress/presentation.js'
 
 const level = (code, value) => ({ code, value, name: CEFR_SCALE.find(step => step.code === code).name, progress: 0 })
@@ -117,4 +117,34 @@ test('progress through a level maps to a colour band from red to green', () => {
   assert.deepEqual([0, 4, 24, 25, 49, 50, 74, 75, 96, 100].map(progressBand),
     ['low', 'low', 'low', 'building', 'building', 'good', 'good', 'near', 'near', 'near'])
   assert.equal(progressBand(null), 'low')
+})
+
+test('the comparison lines up the overall level and each skill in the last two reports', () => {
+  const scored = (value, skills, completed) => ({ completed_at: completed, level: { value }, skills })
+  const reports = [
+    scored(3.22, [{ key: 'grammar', label: 'Grammar', cefr: 3.19 }, { key: 'pronunciation', label: 'Pronunciation', cefr: 2.5 }], 'new'),
+    { completed_at: 'unscored', level: null, skills: [] },
+    scored(3.1, [{ key: 'grammar', label: 'Grammar', cefr: 3.0 }], 'old'),
+    scored(2.5, [], 'older'),
+  ]
+  const comparison = reportComparison(reports)
+  assert.equal(comparison.latest.completed_at, 'new')
+  assert.equal(comparison.previous.completed_at, 'old', 'reports without a level are skipped')
+  assert.deepEqual(comparison.rows, [
+    { key: 'overall', label: 'Overall', previous: 3.1, latest: 3.22 },
+    { key: 'grammar', label: 'Grammar', previous: 3.0, latest: 3.19 },
+    { key: 'pronunciation', label: 'Pronunciation', previous: null, latest: 2.5 },
+  ])
+  assert.equal(reportComparison(reports.slice(0, 2)), null)
+  assert.equal(reportComparison(undefined), null)
+  assert.deepEqual([1, 3.22, 6.99, 7, null].map(cefrCode), ['A1', 'B1', 'C2', 'C2', null])
+})
+
+test('the comparison axis covers only the levels in use', () => {
+  const row = (previous, latest) => ({ previous, latest })
+  assert.deepEqual(levelRange([row(2.96, 3.22), row(3.72, 3.7)]), [2, 4])
+  assert.deepEqual(levelRange([row(3.0, 3.5)]), [3, 4])
+  assert.deepEqual(levelRange([row(6.5, 6.99)]), [6, 7])
+  assert.deepEqual(levelRange([row(null, 4.2)]), [4, 5])
+  assert.deepEqual(levelRange([row(null, null)]), [1, 7])
 })
