@@ -1,6 +1,14 @@
 """Export all models so importing this package registers Alembic metadata."""
 
 from app.models.learner_settings import LearnerSettings
+from app.models.lessons import (
+    CustomLesson,
+    LessonAttempt,
+    LessonEvidence,
+    LessonReview,
+    StudyPlan,
+    StudyPlanItem,
+)
 from app.models.memory import MistakePattern, PersonalMemory
 from app.models.message import Message
 from app.models.progress import ProgressReport, ProgressSegmentAnalysis
@@ -16,4 +24,10 @@ __all__ = [
     "MistakePattern",
     "ProgressReport",
     "ProgressSegmentAnalysis",
+    "CustomLesson",
+    "LessonAttempt",
+    "LessonEvidence",
+    "LessonReview",
+    "StudyPlan",
+    "StudyPlanItem",
 ]

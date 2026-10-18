@@ -1,12 +1,12 @@
 import {
-  AimOutlined, BulbOutlined, CheckCircleFilled, CloseCircleFilled, EditOutlined, ReadOutlined, SoundOutlined,
+  AimOutlined, BulbOutlined, CheckCircleFilled, CloseCircleFilled, EditOutlined, QuestionCircleOutlined, ReadOutlined, SoundOutlined,
   SwapOutlined,
 } from '@ant-design/icons'
-import { Avatar, Card, Col, Divider, Flex, Row, Tooltip, Typography, theme } from 'antd'
+import { Avatar, Card, Col, Divider, Flex, Progress, Row, Tag, Tooltip, Typography, theme } from 'antd'
 import { Fragment } from 'react'
 import Caption from '../Caption'
 import { semanticTone } from '../../theme/designSystem'
-import { diffWords } from '../../features/voice/replyParts'
+import { diffWords, MAX_CLUE_LEVEL } from '../../features/voice/replyParts'
 
 // Visual teaching cards shown inside a tutor reply. Every value is model text,
 // so it is rendered as plain text only. Descriptions are optional and shown only when sent.
@@ -17,6 +17,13 @@ const CARD_STYLES = {
   grammar: { label: 'Grammar pattern', icon: BulbOutlined, tone: 'primary' },
   pronunciation: { label: 'Pronunciation', icon: SoundOutlined, tone: 'purple' },
   practice: { label: 'Your turn', icon: AimOutlined, tone: 'success' },
+  clue: { label: 'Fix it yourself', icon: QuestionCircleOutlined, tone: 'warning' },
+}
+const CLUE_PROMPTS = {
+  1: 'There’s a mistake in this sentence. Can you fix it?',
+  2: 'Look again. Here is a hint.',
+  3: 'Which one is right?',
+  4: 'Here’s the answer. Say it once, then make a new sentence with it.',
 }
 
 function useCardText() {
@@ -136,7 +143,31 @@ function Practice({ data }) {
   </>
 }
 
-const BODIES = { correction: Correction, alternative: Alternative, vocabulary: Vocabulary, grammar: Grammar, pronunciation: Pronunciation, practice: Practice }
+/** The learner's own sentence and the hint for this level; the fix appears only at the last level. */
+function Clue({ data }) {
+  const { token } = theme.useToken()
+  const text = useCardText()
+  const answered = data.level === MAX_CLUE_LEVEL
+  return <Flex vertical gap={token.marginXS}>
+    <Flex align="center" gap={token.marginXS} wrap>
+      <Progress steps={MAX_CLUE_LEVEL} percent={(data.level / MAX_CLUE_LEVEL) * 100} showInfo={false} size={[token.marginSM, 4]}
+        strokeColor={answered ? token.colorSuccess : token.colorWarning} aria-label={`Hint ${data.level} of ${MAX_CLUE_LEVEL}`} />
+      <Caption>{CLUE_PROMPTS[data.level]}</Caption>
+    </Flex>
+    <Line icon={<CloseCircleFilled role="img" aria-label="Your sentence" style={{ color: token.colorWarning }} />}>
+      <Typography.Text italic style={text}>“{data.sentence}”</Typography.Text>
+    </Line>
+    {data.hint && <Caption><BulbOutlined style={{ marginInlineEnd: token.marginXXS }} />{data.hint}</Caption>}
+    {data.choices && <Flex gap={token.marginXXS} wrap role="list" aria-label="Choices">
+      {data.choices.map(choice => <Tag key={choice} role="listitem" style={{ fontSize: token.fontSize, paddingBlock: token.paddingXXS }}>{choice}</Tag>)}
+    </Flex>}
+    {answered && data.answer && <Line icon={<CheckCircleFilled role="img" aria-label="Answer" style={{ color: token.colorSuccess }} />}>
+      <Typography.Text strong style={text}>{data.answer}</Typography.Text>
+    </Line>}
+  </Flex>
+}
+
+const BODIES = { clue: Clue, correction: Correction, alternative: Alternative, vocabulary: Vocabulary, grammar: Grammar, pronunciation: Pronunciation, practice: Practice }
 
 export default function TeachingCard({ card }) {
   const { token } = theme.useToken()
@@ -146,7 +177,7 @@ export default function TeachingCard({ card }) {
   const { color, background } = semanticTone(token, style.tone)
   const Icon = style.icon
   const fixes = card.type === 'correction' ? card.data.items.length : 0
-  const label = fixes > 1 ? `${style.label}s · ${fixes}` : style.label
+  const label = card.type === 'clue' && card.data.level === MAX_CLUE_LEVEL ? 'The answer' : fixes > 1 ? `${style.label}s · ${fixes}` : style.label
   return <Card size="small" className="teaching-card" role="group" aria-label={`${label} card`}
     styles={{ body: { padding: `${token.paddingXS}px ${token.paddingSM}px` } }}>
     <Flex vertical gap={token.marginXS}>

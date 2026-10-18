@@ -1,0 +1,231 @@
+{
+  "family": "fix",
+  "description": "Lessons that repair one recurring mistake with clues, varied repetition and a final unhelped check.",
+  "lessons": [
+    {
+      "id": "subject-verb-agreement",
+      "category": "grammar",
+      "level": "A2",
+      "minutes": 12,
+      "title": "Subject–verb agreement",
+      "goal": "Match the verb to its subject, especially he, she and it in the present simple.",
+      "rule": "With he, she, it or one person or thing, add -s to the verb and use does or doesn't, never don't.",
+      "patterns": ["subject_verb_agreement", "auxiliary_verbs"],
+      "contrasts": ["I work / she works", "They don't / he doesn't", "Do you…? / Does she…?"],
+      "examples": [
+        {"said": "She don't like coffee.", "better": "She doesn't like coffee.", "why": "He, she and it take doesn't."},
+        {"said": "My brother work in a bank.", "better": "My brother works in a bank.", "why": "One person, so the verb takes -s."}
+      ],
+      "triggers": [
+        {"label": "he or she with a simple verb", "prompts": ["What does your best friend do on weekends?", "Where does your mother or father work?", "What time does your day usually start, and what does your partner or roommate do first?"]},
+        {"label": "long subjects", "prompts": ["Tell me what the people in your team do every morning.", "How does the manager of your team usually start a meeting?", "What does the person who sits next to you at work or class do all day?"]},
+        {"label": "everyone, nobody and groups", "prompts": ["In your family, who cooks, and what does everyone else do?", "Does anybody in your office work from home? What does each of them do?", "What does nobody in your family like doing?"]},
+        {"label": "questions and negatives", "prompts": ["Ask me three questions about my sister's routine.", "Tell me two things your manager doesn't do and one thing he or she always does.", "What doesn't your best friend like, and why?"]},
+        {"label": "fast description", "prompts": ["Describe a typical day of someone you admire, as quickly as you can.", "In one minute, tell me everything your neighbour does in a normal week."]}
+      ],
+      "success": {"uses": 6, "accuracy": 0.9}
+    },
+    {
+      "id": "past-simple",
+      "category": "grammar",
+      "level": "A2",
+      "minutes": 15,
+      "title": "Telling stories in the past",
+      "goal": "Talk about finished events with the past simple, including common irregular verbs.",
+      "rule": "Finished time (yesterday, last week, in 2020) takes the past simple. After did or didn't, use the base verb.",
+      "patterns": ["verb_tense"],
+      "contrasts": ["I go every day / I went yesterday", "I didn't went / I didn't go", "What did you do? / What you did?"],
+      "examples": [
+        {"said": "Yesterday I go to the market.", "better": "Yesterday I went to the market.", "why": "Yesterday is finished time."},
+        {"said": "I didn't went there.", "better": "I didn't go there.", "why": "After didn't, use the base verb."}
+      ],
+      "triggers": [
+        {"label": "a time word in the question", "prompts": ["What did you do last Saturday evening?", "What did you eat yesterday for lunch, and where?", "Where did you go on your last holiday?"]},
+        {"label": "story mode without a time word", "prompts": ["Tell me about your first day at your job or school.", "Tell me about a time you got lost.", "How did you meet your best friend?"]},
+        {"label": "switching between now and then", "prompts": ["What do you usually do on Fridays, and what did you do last Friday?", "How do you travel to work now, and how did you travel five years ago?"]},
+        {"label": "irregular verbs", "prompts": ["What did you buy, bring or find the last time you went shopping?", "What did you think, feel and say when you heard some big news recently?", "Tell me about something you broke or lost."]},
+        {"label": "reporting what happened", "prompts": ["What did your manager or teacher say in your last meeting or class?", "Tell me about an argument you saw. Who said what?"]},
+        {"label": "fast retelling", "prompts": ["Tell me the story of your last weekend in under a minute.", "Retell the story you just told me, faster this time."]}
+      ],
+      "success": {"uses": 8, "accuracy": 0.9}
+    },
+    {
+      "id": "articles",
+      "category": "grammar",
+      "level": "B1",
+      "minutes": 12,
+      "title": "A, an or the",
+      "goal": "Choose the right article: a or an for something new, the for something already known.",
+      "rule": "Use an before a vowel sound (an hour, an idea), a before a consonant sound (a university), and the when the listener knows which one.",
+      "patterns": ["articles"],
+      "contrasts": ["a university / an umbrella", "I saw a dog. The dog was huge.", "the sun, the internet, the city centre"],
+      "examples": [
+        {"said": "I have a old car.", "better": "I have an old car.", "why": "Old starts with a vowel sound."},
+        {"said": "Sun was very hot.", "better": "The sun was very hot.", "why": "There is only one sun."}
+      ],
+      "triggers": [
+        {"label": "describing things you own", "prompts": ["Describe three things on your desk right now.", "What is in your bag today?"]},
+        {"label": "first mention, then again", "prompts": ["Tell me about a strange thing you saw recently, and what happened to it.", "Describe a shop near your home and the person who works there."]},
+        {"label": "vowel sounds and unique things", "prompts": ["Describe an hour of your day you really enjoy.", "Talk about the best and the worst place in your city."]},
+        {"label": "fast description", "prompts": ["In one minute, describe your street from one end to the other.", "Describe your favourite room quickly, item by item."]}
+      ],
+      "success": {"uses": 8, "accuracy": 0.9}
+    },
+    {
+      "id": "question-formation",
+      "category": "grammar",
+      "level": "B1",
+      "minutes": 10,
+      "title": "Asking clear questions",
+      "goal": "Form questions with the right helper verb and word order.",
+      "rule": "Question word, then helper verb, then subject, then verb: Where do you live? What did she say?",
+      "patterns": ["question_formation", "word_order"],
+      "contrasts": ["Where you live? / Where do you live?", "What she said? / What did she say?", "Why he is late? / Why is he late?"],
+      "examples": [
+        {"said": "Where you live?", "better": "Where do you live?", "why": "Add the helper verb do."},
+        {"said": "What she said?", "better": "What did she say?", "why": "Past questions use did with the base verb."}
+      ],
+      "triggers": [
+        {"label": "yes/no questions", "prompts": ["I'm your new colleague. Ask me three yes or no questions about my job.", "Ask me whether I like three different things."]},
+        {"label": "wh- questions in the present", "prompts": ["Ask me where, when and why I do my morning routine.", "Interview me about my hobbies with four questions."]},
+        {"label": "past questions", "prompts": ["I just came back from a trip. Ask me four questions about it.", "Ask me what happened at my last job."]},
+        {"label": "questions about other people", "prompts": ["Ask me about my sister: where she lives, what she does and why she moved.", "Ask me three questions about my manager."]},
+        {"label": "fast interview", "prompts": ["You are a journalist. Ask me six quick questions about my life, one after another."]}
+      ],
+      "success": {"uses": 6, "accuracy": 0.9}
+    },
+    {
+      "id": "prepositions-time",
+      "category": "grammar",
+      "level": "A2",
+      "minutes": 10,
+      "title": "In, on and at for time",
+      "goal": "Use in, on and at correctly with times, days, dates and months.",
+      "rule": "At with clock times and night, on with days and dates, in with months, years and parts of the day.",
+      "patterns": ["prepositions"],
+      "markers": ["in", "on", "at"],
+      "contrasts": ["at 9 o'clock", "on Monday, on 3 May", "in June, in 2020, in the morning", "at night / in the evening"],
+      "examples": [
+        {"said": "I start work in Monday.", "better": "I start work on Monday.", "why": "Days take on."},
+        {"said": "The meeting is on 9 o'clock.", "better": "The meeting is at 9 o'clock.", "why": "Clock times take at."}
+      ],
+      "triggers": [
+        {"label": "your weekly schedule", "prompts": ["When do you usually wake up, eat and finish work?", "What do you do on Saturdays, and at what time?"]},
+        {"label": "dates and months", "prompts": ["When is your birthday, and when is your favourite holiday?", "When did you start your job or studies?"]},
+        {"label": "mixing all three", "prompts": ["Tell me your plans for next week: the days, the times and the parts of the day.", "Describe your perfect day off from the morning until night."]},
+        {"label": "fast schedule", "prompts": ["Tell me your whole next month in under a minute: dates, days and times."]}
+      ],
+      "success": {"uses": 6, "accuracy": 0.9}
+    },
+    {
+      "id": "make-or-do",
+      "category": "vocabulary",
+      "level": "B1",
+      "minutes": 12,
+      "title": "Make or do?",
+      "goal": "Use natural word combinations with make and do.",
+      "rule": "Make is for creating or causing (a decision, a mistake, money, progress). Do is for tasks and work (homework, the dishes, research, a favour).",
+      "patterns": ["collocations", "word_choice", "confused_words"],
+      "markers": ["make", "makes", "made", "making", "do", "does", "did", "doing", "done"],
+      "contrasts": ["make a mistake / do your homework", "make a decision / do research", "make money / do business"],
+      "examples": [
+        {"said": "I did a big mistake.", "better": "I made a big mistake.", "why": "We make mistakes."},
+        {"said": "Can you make me a favour?", "better": "Can you do me a favour?", "why": "We do favours."}
+      ],
+      "triggers": [
+        {"label": "chores and tasks", "prompts": ["What chores do you do at home, and which do you hate?", "What tasks did you do at work or school today?"]},
+        {"label": "decisions and mistakes", "prompts": ["Tell me about a big decision you made this year.", "What is a mistake you made that taught you something?"]},
+        {"label": "mixing both", "prompts": ["How do you make progress when you do something difficult?", "Tell me about a favour someone did for you and how it made a difference."]},
+        {"label": "fast talk", "prompts": ["In one minute, tell me everything you made and did last week."]}
+      ],
+      "success": {"uses": 6, "accuracy": 0.9}
+    },
+    {
+      "id": "full-answers",
+      "category": "fluency",
+      "level": "A2",
+      "minutes": 10,
+      "title": "Speak in full answers",
+      "goal": "Move from one-word replies to complete answers with a reason or example.",
+      "rule": "Answer, then a reason, then an example: Yes, I do, because… For example…",
+      "patterns": ["incomplete_thought", "repetition"],
+      "contrasts": ["Yes. / Yes, I do, because it helps me relax.", "Pizza. / I love pizza because it's quick, for example on busy Fridays."],
+      "examples": [
+        {"said": "Yes. Pizza.", "better": "Yes, I love pizza because it's quick and I can share it with friends.", "why": "Add a reason."}
+      ],
+      "triggers": [
+        {"label": "simple preferences", "prompts": ["Do you prefer mornings or evenings?", "Do you like cooking?"]},
+        {"label": "why questions", "prompts": ["Why did you choose your job or studies?", "Which city would you like to live in?"]},
+        {"label": "opinions with an example", "prompts": ["Is it better to work from home or from an office?", "What makes a good friend?"]},
+        {"label": "fast full answers", "prompts": ["I'll ask quick questions. Answer each with a reason and an example: tea or coffee? Summer or winter?"]}
+      ],
+      "success": {"uses": 5, "accuracy": 0.9}
+    },
+    {
+      "id": "plurals-countable",
+      "category": "grammar",
+      "level": "A2",
+      "minutes": 10,
+      "title": "Plurals and countable nouns",
+      "goal": "Use plurals, much and many, and uncountable nouns like information and advice correctly.",
+      "rule": "Countable nouns take -s and many; uncountable nouns (advice, information, furniture, news) have no plural and take much or a lot of.",
+      "patterns": ["plurals_countability"],
+      "contrasts": ["many people / much time", "some advice, not some advices", "two friends, not two friend"],
+      "examples": [
+        {"said": "She gave me many advices.", "better": "She gave me a lot of advice.", "why": "Advice is uncountable."},
+        {"said": "I have two brother.", "better": "I have two brothers.", "why": "More than one takes -s."}
+      ],
+      "triggers": [
+        {"label": "counting things", "prompts": ["How many people live in your home, and how many rooms does it have?", "How many friends do you see every week?"]},
+        {"label": "uncountable nouns", "prompts": ["What advice would you give someone starting your job?", "Where do you get your news and information?"]},
+        {"label": "much and many together", "prompts": ["Compare how much time and how many hours you spend on work and on hobbies.", "Describe the furniture and the things in your room."]},
+        {"label": "fast talk", "prompts": ["In one minute, tell me what is in your fridge right now."]}
+      ],
+      "success": {"uses": 6, "accuracy": 0.9}
+    },
+    {
+      "id": "ing-or-to",
+      "category": "grammar",
+      "level": "B1",
+      "minutes": 12,
+      "title": "-ing or to?",
+      "goal": "Choose -ing or to after common verbs like enjoy, want, decide and avoid.",
+      "rule": "Enjoy, avoid, finish, mind and suggest take -ing. Want, decide, plan, hope and need take to plus the base verb.",
+      "patterns": ["verb_forms"],
+      "contrasts": ["I enjoy to swim / I enjoy swimming", "I want going / I want to go", "I'm looking forward to seeing you"],
+      "examples": [
+        {"said": "I enjoy to cook.", "better": "I enjoy cooking.", "why": "Enjoy takes -ing."},
+        {"said": "I decided going home.", "better": "I decided to go home.", "why": "Decide takes to."}
+      ],
+      "triggers": [
+        {"label": "likes and wants", "prompts": ["What do you enjoy doing after work, and what do you want to do this weekend?", "What do you hope to do next year?"]},
+        {"label": "decisions and avoiding", "prompts": ["What have you decided to change this year, and what do you avoid doing?", "What did you plan to do last month but didn't?"]},
+        {"label": "mixing many verbs", "prompts": ["Tell me what you need to do, what you don't mind doing and what you refuse to do at work.", "What would you suggest doing on a rainy day in your city?"]},
+        {"label": "fast talk", "prompts": ["In one minute, tell me your plans and habits using as many of these verbs as you can."]}
+      ],
+      "success": {"uses": 6, "accuracy": 0.9}
+    },
+    {
+      "id": "conditionals",
+      "category": "grammar",
+      "level": "B2",
+      "minutes": 15,
+      "title": "If sentences",
+      "goal": "Talk about real and imaginary situations with if: if it rains, I'll stay; if I won, I'd travel.",
+      "rule": "Real future: if + present, will. Imaginary: if + past, would. Never will or would right after if.",
+      "patterns": ["conditionals"],
+      "contrasts": ["If it will rain / If it rains, I'll stay home", "If I would have money / If I had money, I would travel"],
+      "examples": [
+        {"said": "If I will have time, I call you.", "better": "If I have time, I'll call you.", "why": "If takes the present; the result takes will."},
+        {"said": "If I would be rich, I travel.", "better": "If I were rich, I would travel.", "why": "Imaginary situations use the past after if and would in the result."}
+      ],
+      "triggers": [
+        {"label": "real plans", "prompts": ["What will you do this weekend if the weather is bad?", "What happens at your job if someone is late?"]},
+        {"label": "imaginary situations", "prompts": ["What would you do if you didn't have to work for a year?", "If you could live anywhere, where would you live and why?"]},
+        {"label": "dilemmas", "prompts": ["If your manager offered you a promotion in another city, would you take it?", "What would you say if a friend asked you to lie for them?"]},
+        {"label": "fast what-ifs", "prompts": ["Answer quickly: if you were the boss for a day, if you lost your phone, if you met your hero."]}
+      ],
+      "success": {"uses": 6, "accuracy": 0.9}
+    }
+  ]
+}

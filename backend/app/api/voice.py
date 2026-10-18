@@ -9,6 +9,9 @@ from fastapi.responses import Response
 
 from app import settings
 from app.api.dependencies import (
+    get_lesson_catalog,
+    get_lesson_repository,
+    get_memory_embeddings,
     get_memory_repository,
     get_session_registry,
     get_session_repository,
@@ -25,6 +28,7 @@ from app.controllers.voice_session import VoiceSession
 from app.lib import protocol
 from app.lib.logger import app_logger
 from app.lib.socket_writer import SocketWriter
+from app.repositories.lessons import LessonRepository
 from app.repositories.memory import MemoryRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.vocabulary import VocabularyRepository
@@ -36,6 +40,8 @@ from app.schemas.voice import (
     SpeakRequest,
     TranscriptionResponse,
 )
+from app.services.lessons.catalog import LessonCatalog
+from app.services.memory_embeddings import MemoryEmbeddings
 from app.services.session_titles import NothingToTitle, SessionTitleService, TitleError
 from app.services.vocabulary.embeddings import VocabularyEmbeddings
 from app.services.voice.registry import SessionRegistry
@@ -53,6 +59,9 @@ RegistryDep = Annotated[SessionRegistry, Depends(get_session_registry)]
 VocabularyDep = Annotated[VocabularyRepository, Depends(get_vocabulary_repository)]
 MemoryDep = Annotated[MemoryRepository, Depends(get_memory_repository)]
 EmbeddingsDep = Annotated[VocabularyEmbeddings, Depends(get_vocabulary_embeddings)]
+MemoryEmbeddingsDep = Annotated[MemoryEmbeddings, Depends(get_memory_embeddings)]
+LessonCatalogDep = Annotated[LessonCatalog, Depends(get_lesson_catalog)]
+LessonRepositoryDep = Annotated[LessonRepository, Depends(get_lesson_repository)]
 TitlesDep = Annotated[SessionTitleService, Depends(get_session_title_service)]
 
 
@@ -169,6 +178,9 @@ async def voice_socket(
     vocabulary: VocabularyDep,
     memory: MemoryDep,
     embeddings: EmbeddingsDep,
+    memory_embeddings: MemoryEmbeddingsDep,
+    lessons: LessonCatalogDep,
+    lesson_repository: LessonRepositoryDep,
 ) -> None:
     origin = websocket.headers.get("origin")
     if origin is not None and not _origin_allowed(origin):
@@ -186,6 +198,9 @@ async def voice_socket(
         vocabulary=vocabulary,
         memory=memory,
         vocabulary_embeddings=embeddings,
+        memory_embeddings=memory_embeddings,
+        lessons=lessons,
+        lesson_repository=lesson_repository,
     )
     writer.on_failure = lambda reason: session.request_close()
     try:

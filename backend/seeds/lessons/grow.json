@@ -1,0 +1,176 @@
+{
+  "family": "grow",
+  "description": "Lessons that go beyond mistakes: connectors and complex expressions used in the learner's own sentences.",
+  "lessons": [
+    {
+      "id": "contrast-whereas",
+      "category": "fluency",
+      "level": "B2",
+      "minutes": 15,
+      "title": "Contrast with whereas and while",
+      "goal": "Compare two different facts in one sentence with whereas, while and however.",
+      "rule": "Whereas and while join two contrasting facts in one sentence. However starts a new sentence and is followed by a comma.",
+      "patterns": ["idea_connection"],
+      "expressions": ["whereas", "while", "however", "on the other hand", "unlike"],
+      "contrasts": ["but is casual and general", "whereas and while compare two facts side by side", "however links two sentences"],
+      "examples": [
+        {"said": "My brother likes cities but I like the countryside.", "better": "My brother loves cities, whereas I prefer the countryside.", "why": "Whereas sets two facts side by side."},
+        {"said": "I work a lot. But my sister not.", "better": "I work long hours. However, my sister has a lot of free time.", "why": "However links two full sentences."}
+      ],
+      "triggers": [
+        {"label": "two people", "prompts": ["Compare yourself with someone in your family.", "How are you and your best friend different?"]},
+        {"label": "then and now", "prompts": ["Compare your life now with your life five years ago.", "How is your current job or school different from your last one?"]},
+        {"label": "places and cultures", "prompts": ["Compare your home country with a country you know.", "Compare living in a city with living in a small town."]},
+        {"label": "arguments", "prompts": ["Compare working from home with working in an office.", "Compare learning online with learning in a classroom."]}
+      ],
+      "success": {"uses": 4, "distinct": 3}
+    },
+    {
+      "id": "concession-although",
+      "category": "fluency",
+      "level": "B2",
+      "minutes": 15,
+      "title": "Although, even though and despite",
+      "goal": "Say that something is true even with a problem, using although, even though and despite.",
+      "rule": "Although and even though take a full clause. Despite and in spite of take a noun or -ing.",
+      "expressions": ["although", "even though", "despite", "in spite of", "even so"],
+      "contrasts": ["although it was raining", "despite the rain", "despite being tired, not despite I was tired"],
+      "examples": [
+        {"said": "Despite I was tired, I went.", "better": "Despite being tired, I went.", "why": "Despite takes a noun or -ing, not a full clause."},
+        {"said": "It was expensive. But I bought it.", "better": "Although it was expensive, I bought it.", "why": "Although joins the problem and the result in one sentence."}
+      ],
+      "triggers": [
+        {"label": "your own choices", "prompts": ["Tell me about something you did even though it was hard.", "What do you still do despite not having much time?"]},
+        {"label": "work and study", "prompts": ["Tell me about a project that worked out despite the problems.", "What do you like about your job, although it has downsides?"]},
+        {"label": "opinions", "prompts": ["Name something popular you don't like, even though everyone else does.", "What is a habit you keep in spite of knowing it's bad?"]}
+      ],
+      "success": {"uses": 4, "distinct": 3}
+    },
+    {
+      "id": "cause-result",
+      "category": "fluency",
+      "level": "B1",
+      "minutes": 12,
+      "title": "Cause and result",
+      "goal": "Explain causes and results with because of, due to, as a result and therefore.",
+      "rule": "Because of and due to take a noun. As a result and therefore start the result, usually after a full stop or a semicolon.",
+      "patterns": ["idea_connection"],
+      "expressions": ["because of", "due to", "as a result", "therefore", "that's why", "so that"],
+      "contrasts": ["because it rained / because of the rain", "The train was late. As a result, I missed the meeting."],
+      "examples": [
+        {"said": "Because of it was late, I took a taxi.", "better": "Because of the delay, I took a taxi.", "why": "Because of takes a noun."},
+        {"said": "I was sick so therefore I stayed.", "better": "I was sick. Therefore, I stayed at home.", "why": "Use one connector, not two."}
+      ],
+      "triggers": [
+        {"label": "everyday events", "prompts": ["Tell me about a time you were late. What caused it and what happened next?", "Why did you choose your home, and what changed as a result?"]},
+        {"label": "work problems", "prompts": ["Describe a problem at work or school, its cause and its result.", "Why do some meetings fail, and what is the result?"]},
+        {"label": "bigger topics", "prompts": ["Why are cities getting more expensive, and what are the results?", "How has technology changed how people work?"]}
+      ],
+      "success": {"uses": 4, "distinct": 3}
+    },
+    {
+      "id": "adding-sequencing",
+      "category": "fluency",
+      "level": "B1",
+      "minutes": 12,
+      "title": "Adding and ordering ideas",
+      "goal": "Organise longer answers with first of all, moreover, besides and finally.",
+      "rule": "Use first of all and then to order steps, moreover and besides to add a stronger point, and finally for the last one.",
+      "expressions": ["first of all", "then", "moreover", "besides", "in addition", "finally"],
+      "contrasts": ["and, and, and / first of all…, moreover…, finally…", "moreover adds a stronger point than also"],
+      "examples": [
+        {"said": "I like it and it is cheap and it is near.", "better": "First of all, it's cheap. Moreover, it's very close to my home.", "why": "Ordering words make the points clear."}
+      ],
+      "triggers": [
+        {"label": "steps", "prompts": ["Explain how you make your favourite meal, step by step.", "Tell me how you get ready for an important day."]},
+        {"label": "reasons", "prompts": ["Give me three reasons to visit your city.", "Why should someone learn your job?"]},
+        {"label": "arguments", "prompts": ["Convince me to start a new hobby.", "Give me your best arguments for or against working four days a week."]}
+      ],
+      "success": {"uses": 4, "distinct": 3}
+    },
+    {
+      "id": "hedging",
+      "category": "fluency",
+      "level": "B2",
+      "minutes": 12,
+      "title": "Softening with hedges",
+      "goal": "Sound careful and polite by softening strong statements with I'd say, it seems and probably.",
+      "rule": "Hedges make claims less absolute: it seems that, I'd say, probably, it might be, to some extent.",
+      "patterns": ["register"],
+      "expressions": ["I'd say", "it seems", "probably", "it might be", "to some extent", "as far as I know"],
+      "contrasts": ["This plan is bad. / I'd say this plan might need some changes.", "Everyone hates it. / It seems that a lot of people don't like it."],
+      "examples": [
+        {"said": "Your idea is wrong.", "better": "I'd say your idea might not work in every case.", "why": "A hedge softens a strong claim."}
+      ],
+      "triggers": [
+        {"label": "guessing", "prompts": ["Look at your week ahead. What will probably happen?", "Why do you think your city is getting busier?"]},
+        {"label": "careful opinions", "prompts": ["What do you think of social media for children?", "Is your industry changing? How?"]},
+        {"label": "disagreeing softly", "prompts": ["I think everyone should work from home. What do you think?", "I believe cities are better than villages. Do you agree?"]}
+      ],
+      "success": {"uses": 4, "distinct": 3}
+    },
+    {
+      "id": "giving-opinions",
+      "category": "fluency",
+      "level": "B1",
+      "minutes": 12,
+      "title": "Giving opinions",
+      "goal": "Give and support opinions with natural phrases instead of only I think.",
+      "rule": "Vary I think with from my point of view, I'm convinced that, I'm not sure that, and support it with a reason.",
+      "expressions": ["from my point of view", "in my opinion", "I'm convinced that", "I'm not sure that", "I'd argue that", "personally"],
+      "contrasts": ["I think, I think, I think / personally…, I'd argue that…", "I'm convinced (strong) / I'm not sure (weak)"],
+      "examples": [
+        {"said": "I think it is good. I think people like it.", "better": "Personally, I find it useful, and I'm convinced most people like it.", "why": "Varied phrases show how sure you are."}
+      ],
+      "triggers": [
+        {"label": "everyday topics", "prompts": ["What's the best way to spend a Sunday?", "Is breakfast the most important meal?"]},
+        {"label": "work and study", "prompts": ["What makes a good manager?", "Should schools teach money skills?"]},
+        {"label": "harder questions", "prompts": ["Should companies be allowed to track their employees' computers?", "Will AI create more jobs than it removes?"]}
+      ],
+      "success": {"uses": 4, "distinct": 3}
+    },
+    {
+      "id": "phrasal-verbs",
+      "category": "vocabulary",
+      "level": "B1",
+      "minutes": 15,
+      "title": "Everyday phrasal verbs",
+      "goal": "Use common phrasal verbs naturally when talking about daily life.",
+      "rule": "Many everyday ideas sound more natural as phrasal verbs: postpone becomes put off, discover becomes figure out.",
+      "patterns": ["phrasal_verbs"],
+      "expressions": ["pick up", "run out of", "look forward to", "figure out", "put off", "give up", "come across", "turn down"],
+      "contrasts": ["postpone / put off", "discover / figure out", "refuse / turn down"],
+      "examples": [
+        {"said": "I am waiting for the holiday with excitement.", "better": "I'm looking forward to the holiday.", "why": "More natural in conversation."},
+        {"said": "We have no more milk.", "better": "We've run out of milk.", "why": "Run out of means having none left."}
+      ],
+      "triggers": [
+        {"label": "plans", "prompts": ["What are you looking forward to this month?", "What have you put off for too long?"]},
+        {"label": "problems", "prompts": ["Tell me about a problem you had to figure out recently.", "What did you run out of last week, and what did you do?"]},
+        {"label": "life choices", "prompts": ["Have you ever turned down an offer? Why?", "What is something you gave up, and how did it feel?"]}
+      ],
+      "success": {"uses": 4, "distinct": 4}
+    },
+    {
+      "id": "linking-ideas",
+      "category": "fluency",
+      "level": "B1",
+      "minutes": 15,
+      "title": "Connect your ideas",
+      "goal": "Join ideas with linking words so longer answers flow.",
+      "rule": "Give a reason (because), a contrast (however, although), a result (so, therefore) and an order (first, finally).",
+      "patterns": ["idea_connection", "run_on", "sentence_structure"],
+      "expressions": ["because", "however", "although", "so", "therefore", "for example", "on the other hand", "finally"],
+      "contrasts": ["short separate sentences / one connected answer", "and then, and then / first…, however…, finally…"],
+      "examples": [
+        {"said": "I like the city. It is noisy.", "better": "I like the city, although it is noisy.", "why": "Although joins a contrast."}
+      ],
+      "triggers": [
+        {"label": "simple opinions", "prompts": ["Do you like your city? Tell me why.", "What's your favourite season and why?"]},
+        {"label": "pros and cons", "prompts": ["What are the good and bad sides of your job?", "Is it better to rent or buy a home?"]},
+        {"label": "longer arguments", "prompts": ["Should people work fewer hours? Give reasons, examples and a conclusion.", "Is technology making people happier?"]}
+      ],
+      "success": {"uses": 5, "distinct": 4}
+    }
+  ]
+}

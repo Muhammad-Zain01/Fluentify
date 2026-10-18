@@ -70,6 +70,8 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
   const replyHoldRef = useRef(false)
   const [micHeld, setMicHeld] = useState(false)
   const [performanceCadence, setPerformanceCadence] = useState(null)
+  // A lesson conversation's latest state from the backend (`lesson.state`); null otherwise.
+  const [lesson, setLesson] = useState(null)
   const startingRef = useRef(false)
   const [activeSeconds, setActiveSeconds] = useState(0)
   const [durationWarning, setDurationWarning] = useState('')
@@ -489,6 +491,8 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
       setMessages(current => [...current, { id: turn.id, role: 'assistant', text: '', audio: [] }])
     } else if (payload.type === 'session.titled') {
       setGeneratedTitle({ id: payload.database_session_id, title: payload.title, summary: payload.summary ?? null })
+    } else if (payload.type === 'lesson.state') {
+      if (payload.lesson && typeof payload.lesson === 'object') setLesson(payload.lesson)
     } else if (payload.type === 'vocabulary.suggestions') {
       setVocabulary(current => parseSuggestions(payload) ?? current)
     } else if (payload.type === 'performance.updated') {
@@ -593,6 +597,7 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
             }
             setSessionPerformance(payload.performance ?? null)
             setVocabulary(parseSuggestions(payload.vocabulary))
+            setLesson(payload.lesson && typeof payload.lesson === 'object' ? payload.lesson : null)
             setPerformanceCadence(payload.performance_cadence ?? null)
             setConnection('connected')
             resolve(socket)
@@ -893,6 +898,7 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
     setError('')
     setSessionPerformance(null)
     setVocabulary(null)
+    setLesson(null)
     setConnection('disconnected')
     setStatus('ready')
   }
@@ -954,7 +960,7 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [databaseSessionId])
 
-  return { messages, connection, status, recording, voiceStarting, error, activeSeconds, durationWarning, performance: sessionPerformance, performanceCadence, generatedTitle, vocabulary, playingId,
+  return { messages, connection, status, recording, voiceStarting, error, activeSeconds, durationWarning, performance: sessionPerformance, performanceCadence, generatedTitle, vocabulary, lesson, playingId,
     silenceCountdown, silencePaused, silenceProgress: silenceCountdown > 0 ? Math.max(0, Math.min(100, ((SILENCE_CONFIRMATION_MS - silenceCountdown) / SILENCE_CONFIRMATION_MS) * 100)) : 0,
     muted, micHeld, turnStartedAt, sendText, startConversation, stopConversation, switchMicrophone, getMicLevel: () => micGainRef.current?.level() ?? null, toggleMute, cancelPendingSpeech, pausePendingSpeech, resumePendingSpeech, sendPendingSpeechNow, replay, reset,
     busy: busyRef.current }

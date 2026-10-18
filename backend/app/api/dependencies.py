@@ -7,9 +7,13 @@ from starlette.requests import HTTPConnection
 
 from app.contracts.providers import VoiceProviders
 from app.lib.llm.openrouter_usage import OpenRouterUsageClient
+from app.repositories.lessons import LessonRepository
 from app.repositories.memory import MemoryRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.vocabulary import VocabularyRepository
+from app.services.lessons.catalog import LessonCatalog
+from app.services.lessons.service import LessonService
+from app.services.memory_embeddings import MemoryEmbeddings
 from app.services.progress.pipeline import ProgressReportService
 from app.services.session_titles import SessionTitleService
 from app.services.settings import SettingsService
@@ -98,3 +102,19 @@ def get_session_registry(connection: HTTPConnection) -> SessionRegistry:
 
 def get_speech_service(connection: HTTPConnection) -> SpeechService:
     return cast(SpeechService, _require(connection, "speech_service", "Speech is unavailable."))
+
+
+def get_lesson_service(connection: HTTPConnection) -> LessonService:
+    return cast(LessonService, _require(connection, "lesson_service", "Lessons are unavailable."))
+
+
+def get_lesson_catalog(connection: HTTPConnection) -> LessonCatalog:
+    return cast(LessonCatalog, _require(connection, "lesson_catalog", "Lessons are unavailable."))
+
+
+def get_lesson_repository(connection: HTTPConnection) -> LessonRepository:
+    return cast(LessonRepository, _require(connection, "lesson_repository", "Lessons are unavailable."))
+
+
+def get_memory_embeddings(connection: HTTPConnection) -> MemoryEmbeddings:
+    return cast(MemoryEmbeddings, _require(connection, "memory_embeddings", "Memory recall is unavailable."))

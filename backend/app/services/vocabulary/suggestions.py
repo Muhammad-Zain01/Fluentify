@@ -39,6 +39,9 @@ from app.services.vocabulary.embeddings import VocabularyEmbeddings
 
 SendSuggestions = Callable[[dict], Awaitable[None]]
 _SPEAKERS = {"user": "learner", "assistant": "tutor"}
+# Caps include the model's reasoning, not just the short JSON answer.
+SCENARIO_MAX_TOKENS = 1500
+PICKS_MAX_TOKENS = 2500
 
 
 def scenario_json_schema() -> dict:
@@ -213,7 +216,7 @@ class VocabularySuggester:
             schema_name="vocabulary_scenario",
             timeout=self._timeout,
             model=self._model,
-            max_tokens=300,
+            max_tokens=SCENARIO_MAX_TOKENS,
         )
         scenario = clean_scenario(raw.get("scenario"))
         if scenario is None:
@@ -247,7 +250,7 @@ class VocabularySuggester:
             schema_name="vocabulary_suggestions",
             timeout=self._timeout,
             model=self._model,
-            max_tokens=900,
+            max_tokens=PICKS_MAX_TOKENS,
         )
         items = self._picked(raw.get("picks"), candidates)
         if not items:

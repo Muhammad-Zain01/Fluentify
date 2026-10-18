@@ -21,7 +21,7 @@ from app.domain.mistakes import observations_from_parts
 from app.domain.performance import PerformanceSnapshot, Scores, SessionPerformance, WindowMessage
 from app.domain.sessions import InvalidDuration, SessionTitle, validate_duration
 from app.lib.logger import app_logger
-from app.models import Message, Session
+from app.models import LessonAttempt, Message, Session
 from app.repositories.memory import record_mistakes, save_personal_memories
 
 
@@ -395,6 +395,7 @@ async def _load_record(session: AsyncSession, session_id: UUID) -> SessionRecord
 async def _remember_corrections(session: AsyncSession, session_id: UUID, parts: list[dict]) -> None:
     """Count the reply's correction-card mistakes against the learner message it answered.
 
+    In a lesson, its own target patterns are deliberate practice and are not counted.
     Runs in a savepoint: a memory failure is logged and never loses the message.
     """
     learner_text = await session.scalar(
@@ -404,6 +405,11 @@ async def _remember_corrections(session: AsyncSession, session_id: UUID, parts: 
         .limit(1)
     )
     observations = observations_from_parts(parts, learner_text) if learner_text else []
+    if observations:
+        practised = await session.scalar(
+            select(LessonAttempt.target_patterns).where(LessonAttempt.session_id == session_id)
+        )
+        observations = [item for item in observations if item.pattern_key not in (practised or ())]
     if not observations:
         return
     try:

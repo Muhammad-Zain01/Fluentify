@@ -15,13 +15,14 @@ export default function AppLayout() {
   const { pathname } = useLocation()
   const navigation = useNavigation()
   const chatRoute = useMatch(`${paths.sessions}/:sessionId`)
+  const lessonRoute = useMatch(`${paths.lessons}/:lessonId/:sessionId`)
   const screens = Grid.useBreakpoint()
   const { token } = theme.useToken()
   useRouteMeta()
   const collapsed = Boolean(chatRoute) || screens.md === false
-  const selected = pathname.startsWith(paths.sessions) ? paths.sessions : pathname
+  const selected = pathname.startsWith(paths.sessions) ? paths.sessions : pathname.startsWith(paths.lessons) ? paths.lessons : pathname
 
-  if ([paths.dashboard, paths.sessions, paths.vocabulary, paths.personal, paths.memory, paths.settings].includes(pathname)) {
+  if ([paths.dashboard, paths.sessions, paths.lessons, paths.vocabulary, paths.personal, paths.memory, paths.settings].includes(pathname)) {
     return <OverviewLayout selected={selected} busy={navigation.state !== 'idle'}>
       {navigation.state !== 'idle' && <Flex justify="center" className="route-loading" role="status" aria-label="Loading page"><Spin /></Flex>}
       <Outlet />
@@ -29,6 +30,7 @@ export default function AppLayout() {
   }
 
   if (chatRoute) return <PracticeLayout><Outlet /></PracticeLayout>
+  if (lessonRoute) return <PracticeLayout selected={paths.lessons}><Outlet /></PracticeLayout>
 
   return <Layout className="app-shell">
     {!(chatRoute && screens.sm === false) && <Layout.Sider width={240} collapsed={collapsed} collapsedWidth={64} trigger={null} className="app-sider">

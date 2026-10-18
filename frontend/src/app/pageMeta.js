@@ -23,6 +23,15 @@ export const pageMeta = {
     description: 'Practise speaking English out loud with Mira, a friendly voice tutor who replies naturally, corrects mistakes, and introduces useful vocabulary.',
     robots: 'noindex',
   },
+  lessons: {
+    title: 'Lessons',
+    description: 'Goal-based English lessons that fix one mistake at a time, plus personal lessons Mira builds from the mistakes she remembers from your sessions.',
+  },
+  lesson: {
+    title: 'Lesson',
+    description: 'Work through a goal-based English lesson with Mira: one task at a time, live progress toward each goal, and a clock against the usual lesson time.',
+    robots: 'noindex',
+  },
   vocabulary: {
     title: 'Vocabulary',
     description: 'Review the English words, phrasal verbs, phrases and idioms you have met in conversation, and track which ones you are actively using.',

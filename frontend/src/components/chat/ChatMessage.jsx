@@ -16,7 +16,19 @@ function QuotedText({ text, token }) {
   })
 }
 
-export default function ChatMessage({ item, chat }) {
+/** The learner's text with `highlight` (a sentence Mira asked them to fix) marked, when it appears. */
+function MarkedText({ text, highlight, token }) {
+  const needle = highlight?.trim().replace(/[.!?,;:]+$/, '')
+  const at = needle ? text.toLowerCase().indexOf(needle.toLowerCase()) : -1
+  if (at < 0) return <QuotedText text={text} token={token} />
+  return <>
+    {text.slice(0, at)}
+    <Typography.Text mark style={{ fontSize: 'inherit', lineHeight: 'inherit' }} aria-label="Sentence to fix">{text.slice(at, at + needle.length)}</Typography.Text>
+    {text.slice(at + needle.length)}
+  </>
+}
+
+export default function ChatMessage({ item, chat, highlight }) {
   const { token } = theme.useToken()
   const isUser = item.role === 'user'
   const text = item.text || 'Reply interrupted.'
@@ -42,7 +54,9 @@ export default function ChatMessage({ item, chat }) {
               ? <Typography.Paragraph key={index} className="message-text" style={textStyle}><QuotedText text={part.data.text.trim()} token={token} /></Typography.Paragraph>
               : <TeachingCard key={index} card={part} />)}
           </Flex>
-          : <Typography.Paragraph className="message-text" style={textStyle}><QuotedText text={text} token={token} /></Typography.Paragraph>}
+          : <Typography.Paragraph className="message-text" style={textStyle}>
+            {isUser && highlight ? <MarkedText text={text} highlight={highlight} token={token} /> : <QuotedText text={text} token={token} />}
+          </Typography.Paragraph>}
         {item.incomplete && <Caption>Reply incomplete</Caption>}
       </Card>
       {item.audio?.length > 0 && <Button

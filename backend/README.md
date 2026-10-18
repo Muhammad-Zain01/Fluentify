@@ -509,7 +509,7 @@ retired before another turn can use it.
 application lifespan and injects bound factories into sessions. Startup failures and shutdown
 close those clients; separate application instances do not share module-global
 provider clients. Explicit `LLM_MODEL` settings remain in effect; the fallback
-default remains `google/gemini-2.5-flash-lite`.
+default is `openai/gpt-6-luna`.
 
 Install test/lint tools with `.venv/bin/python -m pip install -r requirements-dev.txt`.
 Run backend checks from this directory with:

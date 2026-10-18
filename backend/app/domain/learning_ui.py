@@ -10,7 +10,15 @@ from __future__ import annotations
 import json
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    TypeAdapter,
+    ValidationError,
+    model_validator,
+)
 
 from app.domain.mistakes import PatternKey
 
@@ -20,6 +28,8 @@ MAX_CARDS_PER_REPLY = 2
 MAX_CORRECTIONS = 4
 # Text parts are a storage/transport part type, never a model card type.
 MAX_TEXT_PART_CHARS = 20_000
+# A clue card's last level gives the answer.
+MAX_CLUE_LEVEL = 4
 
 
 def _text(max_length: int) -> Any:
@@ -83,6 +93,28 @@ class PracticeData(_Strict):
     hint: Field300 = _optional()
 
 
+class ClueData(_Strict):
+    """A fix-it-yourself prompt in a lesson: the learner's own sentence and a hint, not the fix.
+
+    Levels follow the clue ladder: 1 says there is a mistake, 2 points to where,
+    3 offers a choice, 4 finally gives the answer. The answer is kept only at level 4.
+    """
+
+    sentence: Sentence
+    level: Annotated[int, Field(ge=1, le=MAX_CLUE_LEVEL)]
+    hint: Field300 = _optional()
+    choices: Annotated[list[Short], Field(min_length=2, max_length=3)] = _optional()
+    answer: Sentence = _optional()
+    pattern: PatternKey = _optional()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _answer_last(cls, value: Any) -> Any:
+        if isinstance(value, dict) and value.get("level") != MAX_CLUE_LEVEL and "answer" in value:
+            value = {key: item for key, item in value.items() if key != "answer"}
+        return value
+
+
 class CorrectionCard(_Strict):
     type: Literal["correction"]
     data: CorrectionData
@@ -113,8 +145,19 @@ class PracticeCard(_Strict):
     data: PracticeData
 
 
+class ClueCard(_Strict):
+    type: Literal["clue"]
+    data: ClueData
+
+
 VisualCard = Annotated[
-    CorrectionCard | AlternativeCard | VocabularyCard | GrammarCard | PronunciationCard | PracticeCard,
+    CorrectionCard
+    | AlternativeCard
+    | VocabularyCard
+    | GrammarCard
+    | PronunciationCard
+    | PracticeCard
+    | ClueCard,
     Field(discriminator="type"),
 ]
 _cards = TypeAdapter(VisualCard)
@@ -198,6 +241,12 @@ def card_context(card: dict[str, Any]) -> str:
             for item in data["items"]
         )
         return f"[Shown correction card — {fields}]"
+    if card["type"] == "clue":
+        fields = f"{data['sentence']} (level {data['level']}"
+        fields += f"; hint: {data['hint']}" if "hint" in data else ""
+        fields += f"; choices: {' / '.join(data['choices'])}" if "choices" in data else ""
+        fields += f"; answer: {data['answer']}" if "answer" in data else ""
+        return f"[Shown clue card — {fields})]"
     fields = "; ".join(f"{name}: {data[name]}" for name in _CONTEXT_FIELDS[card["type"]] if name in data)
     return f"[Shown {card['type']} card — {fields}]"
 
@@ -215,8 +264,11 @@ def card_speech(card: dict[str, Any]) -> str:
     """What the tutor says aloud for a card, built from its fields without the LLM.
 
     Corrections are read like a teacher would: the learner's wording, the fix and
-    why. Other card types are only shown, so they have nothing to say.
+    why. Clues quote the learner's sentence and give that level's hint, never the
+    fix until the last level. Other card types are only shown.
     """
+    if card["type"] == "clue":
+        return _clue_speech(card["data"])
     if card["type"] != "correction":
         return ""
     items = card["data"]["items"]
@@ -230,6 +282,25 @@ def card_speech(card: dict[str, Any]) -> str:
             line += f" {_sentence(item['reason'])}"
         lines.append(line)
     return " ".join(lines)
+
+
+def _clue_speech(data: dict[str, Any]) -> str:
+    sentence = data["sentence"].rstrip(".,;:!?")
+    hint = f" {_sentence(data['hint'])}" if "hint" in data else ""
+    level = data["level"]
+    if level == 1:
+        return f'You said: "{sentence}." There\'s a mistake in this sentence.{hint} Can you fix it?'
+    if level == 2:
+        return f'Let\'s look at "{sentence}" again.{hint} Try once more.'
+    if level == 3:
+        if "choices" in data:
+            options = data["choices"]
+            quoted = [f'"{item}"' for item in options]
+            listed = " or ".join(quoted) if len(quoted) == 2 else f"{', '.join(quoted[:-1])}, or {quoted[-1]}"
+            return f'In "{sentence}", which is right: {listed}?{hint}'
+        return f'One more try with "{sentence}".{hint}'
+    answer = f' The right way is: "{_sentence(data["answer"])}"' if "answer" in data else ""
+    return f"Here it is.{answer}{hint} Say it once, then make a new sentence of your own with it."
 
 
 def context_content(parts: list[dict[str, Any]]) -> str:

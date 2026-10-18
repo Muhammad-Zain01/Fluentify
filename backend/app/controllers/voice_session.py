@@ -15,21 +15,29 @@ from collections.abc import Awaitable, Callable
 
 from app import settings
 from app.contracts.conversation import SessionRecord
+from app.contracts.lessons import LessonStorageError
+from app.contracts.memory import MemoryStorageError
 from app.contracts.persistence import DurationError, PersistenceError
 from app.contracts.providers import VoiceProviders
 from app.contracts.voice import RegisteredSession
 from app.controllers.voice_event_dispatcher import VoiceEventDispatcher
+from app.domain.lessons import relevant_mistakes
 from app.domain.sessions import InvalidDuration, validate_duration
 from app.domain.settings import SPEECH_SPEED_MAX, SPEECH_SPEED_MIN
 from app.lib import protocol
 from app.lib.logger import app_logger
 from app.lib.protocol import ProtocolError
 from app.lib.socket_writer import SocketWriter
+from app.repositories.lessons import LessonRepository
 from app.repositories.memory import MemoryRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.vocabulary import VocabularyRepository
 from app.schemas.voice_commands import CaptureStartCommand, decode_command, speech_speed
+from app.services.lessons.assessor import LessonAssessor
+from app.services.lessons.catalog import LessonCatalog
+from app.services.lessons.runner import LessonRunner
 from app.services.memory_context import MemoryContext
+from app.services.memory_embeddings import MemoryEmbeddings
 from app.services.performance_evaluator import PerformanceEvaluator
 from app.services.performance_tracker import PerformanceTracker
 from app.services.session_titles import AutoTitler, SessionTitleWriter
@@ -59,6 +67,9 @@ class VoiceSession:
         vocabulary: VocabularyRepository | None,
         memory: MemoryRepository | None,
         vocabulary_embeddings: VocabularyEmbeddings | None = None,
+        memory_embeddings: MemoryEmbeddings | None = None,
+        lessons: LessonCatalog | None = None,
+        lesson_repository: LessonRepository | None = None,
     ) -> None:
         self.session_id = session_id
         self.resume_token = resume_token or protocol.new_id()
@@ -78,7 +89,17 @@ class VoiceSession:
         self._dispatcher = VoiceEventDispatcher(session_id, writer)
         self._deps = deps
         self._close_socket = close_socket
-        self._memory_context = MemoryContext(memory) if memory is not None else None
+        self._memory = memory
+        self._memory_embeddings = memory_embeddings
+        self._memory_context = (
+            MemoryContext(memory, embeddings=memory_embeddings) if memory is not None else None
+        )
+        self._lessons = lessons
+        self._lesson_repository = lesson_repository
+        # Set when this conversation is a lesson attempt; it then guides every reply.
+        self._lesson: LessonRunner | None = None
+        # Latest saved active time, which is also the lesson clock.
+        self._active_seconds = 0
         # Live vocabulary suggestions need stored sessions and stored vocabulary vectors.
         self._suggestions = (
             VocabularySuggester(
@@ -92,27 +113,21 @@ class VoiceSession:
             if persistence is not None and vocabulary is not None and vocabulary_embeddings is not None
             else None
         )
-        # Extra system messages for each reply, loaded together.
-        self._context_sources = [
-            source.messages
-            for source in (
-                ActiveVocabularyContext(
-                    vocabulary, suggested=self._suggestions.current if self._suggestions is not None else None
-                )
-                if vocabulary is not None
-                else None,
-                self._memory_context,
+        self._vocabulary_context = (
+            ActiveVocabularyContext(
+                vocabulary, suggested=self._suggestions.current if self._suggestions is not None else None
             )
-            if source is not None
-        ]
+            if vocabulary is not None
+            else None
+        )
         self._turns = VoiceTurnService(
             session_id=session_id,
             deps=deps,
             sink=self._dispatcher,
             conversations=self.conversations,
             request_close=self.request_close,
-            context=self._reply_context if self._context_sources else None,
-            on_reply_saved=self._on_reply_saved if self._suggestions is not None else None,
+            context=self._reply_context,
+            on_reply_saved=self._on_reply_saved,
         )
         self._capture_service = CaptureService(
             session_id=session_id,
@@ -130,7 +145,7 @@ class VoiceSession:
                 send=self._send_performance,
                 send_failed=self._send_performance_failed,
                 is_open=lambda: self._performance_target() is not None,
-                on_saved=self._memory_context.invalidate if self._memory_context is not None else None,
+                on_saved=self._on_memory_saved if self._memory_context is not None else None,
             )
             if persistence is not None
             else None
@@ -150,8 +165,26 @@ class VoiceSession:
         self._start_timeout_task = asyncio.create_task(self._start_timeout_loop())
 
     async def _reply_context(self) -> list[dict[str, str]]:
-        results = await asyncio.gather(*(source() for source in self._context_sources))
+        """Extra system messages for each reply, loaded together; the lesson's state goes last.
+
+        A lesson keeps one focus, so the general vocabulary list is left out of it.
+        """
+        sources = []
+        if self._vocabulary_context is not None and self._lesson is None:
+            sources.append(self._vocabulary_context.messages())
+        if self._memory_context is not None:
+            sources.append(self._memory_context.messages())
+        if self._lesson is not None:
+            sources.append(self._lesson.messages())
+        results = await asyncio.gather(*sources)
         return [message for messages in results for message in messages]
+
+    def _on_memory_saved(self) -> None:
+        """An evaluation saved memory: reload it for the next reply and embed what is new."""
+        self._memory_context.invalidate()
+        if self._memory_embeddings is not None:
+            with contextlib.suppress(RuntimeError):
+                self._registry.tasks.start(self._memory_embeddings.backfill_quietly())
 
     # ------------------------------------------------------------------
     # Inbound events
@@ -276,6 +309,7 @@ class VoiceSession:
             return
         performance = None
         vocabulary = None
+        lesson = None
         duration_seconds = 0
         if self._persistence is not None:
             try:
@@ -289,9 +323,12 @@ class VoiceSession:
             except PersistenceError as error:
                 await self._send_session_error("database", str(error), close=True)
                 return
+            self._active_seconds = duration_seconds
+            # A lesson is known first: it changes what the evaluation remembers.
+            lesson = await self._restore_lesson()
             performance = await self._restore_performance()
             await self._restore_titles()
-            if self._suggestions is not None:
+            if self._suggestions is not None and self._lesson is None:
                 vocabulary = await self._restore_vocabulary()
         self.started = True
         if self._start_timeout_task is not None:
@@ -321,6 +358,7 @@ class VoiceSession:
                 restored=restored,
                 performance=performance,
                 vocabulary=vocabulary,
+                lesson=lesson,
                 history=([_client_message(m) for m in self.history] if restored else None),
             )
         )
@@ -385,6 +423,14 @@ class VoiceSession:
             self._titles.on_learner_message()
         if self._suggestions is not None:
             self._suggestions.on_learner_message(text)
+        history = self.conversations.snapshot()
+        tutor_text = next(
+            (message["content"] for message in reversed(history[:-1]) if message["role"] == "assistant"), ""
+        )
+        if self._memory_context is not None:
+            self._memory_context.on_learner_message(text, tutor_text)
+        if self._lesson is not None:
+            self._lesson.on_learner_message(text, tutor_text)
         return True
 
     # ------------------------------------------------------------------
@@ -473,7 +519,11 @@ class VoiceSession:
         return suggestions
 
     def _on_reply_saved(self) -> None:
-        self._suggestions.on_reply(self.conversations.snapshot())
+        history = self.conversations.snapshot()
+        if self._lesson is not None:
+            self._lesson.on_reply_saved(history[-1].get("parts") or [] if history else [])
+        elif self._suggestions is not None:
+            self._suggestions.on_reply(history)
 
     async def _send_vocabulary(self, suggestions: dict) -> None:
         if target := self._performance_target():
@@ -482,6 +532,53 @@ class VoiceSession:
     async def send_vocabulary(self, suggestions: dict) -> None:
         await self._writer.send_control(
             protocol.event("vocabulary.suggestions", session_id=self.session_id, **suggestions)
+        )
+
+    # ------------------------------------------------------------------
+    # Lessons
+    # ------------------------------------------------------------------
+
+    async def _restore_lesson(self) -> dict | None:
+        """Guide this conversation as a lesson when it is a lesson attempt; never blocks a session."""
+        self._lesson = None
+        if self._lessons is None or self._lesson_repository is None:
+            return None
+        database_id = uuid.UUID(self._database_session_id)
+        try:
+            attempt = await self._lesson_repository.attempt_for_session(database_id)
+            spec = await self._lessons.get(attempt["lesson_id"]) if attempt is not None else None
+        except LessonStorageError:
+            return None
+        if attempt is None or spec is None:
+            return None
+        mistakes = []
+        if self._memory is not None and spec.patterns:
+            with contextlib.suppress(MemoryStorageError):
+                # Broad patterns such as word choice hold unrelated mistakes too: keep the lesson's own.
+                mistakes = relevant_mistakes(spec, await self._memory.mistake_examples(spec.patterns, 30), 3)
+        if self._memory_context is not None:
+            self._memory_context.include_mistakes = False
+        if self._performance is not None:
+            self._performance.collect_memories = False
+        self._lesson = LessonRunner(
+            spec=spec,
+            attempt=attempt,
+            tasks=self._registry.tasks,
+            assessor=LessonAssessor(self._deps.create_llm()),
+            repository=self._lesson_repository,
+            send=self._send_lesson_state,
+            elapsed_seconds=lambda: self._active_seconds,
+            mistakes=mistakes,
+        )
+        return self._lesson.state()
+
+    async def _send_lesson_state(self, state: dict) -> None:
+        if target := self._performance_target():
+            await target.send_lesson_state(state)
+
+    async def send_lesson_state(self, state: dict) -> None:
+        await self._writer.send_control(
+            protocol.event("lesson.state", session_id=self.session_id, lesson=state)
         )
 
     @property
@@ -560,6 +657,8 @@ class VoiceSession:
                     saved = await self._persistence.complete(identity, total)
                 else:
                     saved = await self._persistence.update_duration(identity, total)
+                if isinstance(saved, int):
+                    self._active_seconds = max(self._active_seconds, saved)
             except PersistenceError as error:
                 await self._duration_error(
                     "session_inactive" if isinstance(error, DurationError) else "database", str(error)
@@ -613,6 +712,12 @@ class VoiceSession:
         if self._memory_context is not None:
             # Pick up mistakes remembered during the conversation that just ended.
             self._memory_context.invalidate()
+            self._memory_context.cancel()
+            self._memory_context.include_mistakes = True
+        if self._performance is not None:
+            self._performance.collect_memories = True
+        self._lesson = None
+        self._active_seconds = 0
         await self._set_status("ready")
         # Reset starts a distinct durable session and delivers its own baseline.
         self.started = False
@@ -700,6 +805,8 @@ class VoiceSession:
             cleanup.push_async_callback(self._turns.drop_tts)
             cleanup.push_async_callback(self._turns.cancel, reason)
             cleanup.push_async_callback(self._stop_lifecycle_tasks)
+            if self._memory_context is not None:
+                cleanup.callback(self._memory_context.cancel)
             await self._capture_service.close()
 
     async def _stop_lifecycle_tasks(self) -> None:

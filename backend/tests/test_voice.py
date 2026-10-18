@@ -10,6 +10,9 @@ from support.providers import voice_providers
 from support.voice import FakeBatch, make_deps, receive_until, sender, start
 
 from app.api.dependencies import (
+    get_lesson_catalog,
+    get_lesson_repository,
+    get_memory_embeddings,
     get_memory_repository,
     get_session_repository,
     get_vocabulary_embeddings,
@@ -311,6 +314,9 @@ class SocketTests(unittest.TestCase):
         app.dependency_overrides[get_vocabulary_repository] = lambda: None
         app.dependency_overrides[get_memory_repository] = lambda: None
         app.dependency_overrides[get_vocabulary_embeddings] = lambda: None
+        app.dependency_overrides[get_memory_embeddings] = lambda: None
+        app.dependency_overrides[get_lesson_catalog] = lambda: None
+        app.dependency_overrides[get_lesson_repository] = lambda: None
         app.state.session_registry = SessionRegistry()
         self.addCleanup(lambda: asyncio.run(http_client.aclose()))
         # No lifespan context: selected local speech models are not loaded.

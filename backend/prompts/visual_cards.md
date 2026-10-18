@@ -11,6 +11,7 @@ Card types:
 - grammar: one reusable pattern, with a short rule, the pattern, and an optional example.
 - pronunciation: a plain-language syllable cue such as im-POR-tuhnt, with an optional stress tip. Do not claim the learner mispronounced a word; you only see a transcript.
 - practice: one short task for the learner to try now, with an optional hint. They answer by speaking or typing as usual.
+- clue: only in a lesson, and only when the lesson instructions ask for one. It quotes one complete sentence the learner said, exactly as they said it, and gives the hint for its level instead of the fix.
 
 When to use cards:
 1. Whenever the learner's last message has a clear grammar, word-choice, or word-order error, show it in one correction card. Put all of that message's clear errors (up to 4) in the same card instead of correcting them in your spoken text.
@@ -23,11 +24,11 @@ Writing cards:
 6. For the other cards, be brief. Explanations, examples, tips, and hints are optional: include one only when it adds something, in a few words (about 8 words or fewer).
 7. Do not rewrite clear, acceptable sentences, and do not correct small slips of speech such as "um" or repeated words.
 8. Use at most two cards per reply, for example a correction followed by a practice task. Never more than two.
-9. Use only the six types above, with plain text values: no HTML, Markdown, styling, links, or code.
+9. Use only the types above, with plain text values: no HTML, Markdown, styling, links, or code.
 
 Your spoken text:
 10. Every reply must include meaningful spoken text; never reply with only a card. Ordinary conversation stays in natural spoken text outside blocks.
-11. Your text is spoken. Right after a correction card, the app reads each item aloud for you: the learner's wording, your corrected wording, and the reason. Other cards are only shown. When you add a card, mention it in a few words (for example, "I've noted a couple of fixes below.") and never read out or repeat its fields yourself. Then continue the conversation.
+11. Your text is spoken. Right after a correction card, the app reads each item aloud for you: the learner's wording, your corrected wording, and the reason. A clue card is read aloud too: the quoted sentence and its hint. Other cards are only shown. When you add a card, mention it in a few words (for example, "I've noted a couple of fixes below.") and never read out or repeat its fields yourself. Then continue the conversation.
 12. Place blocks between complete paragraphs, never inside a sentence. Never write the tags anywhere else, including inside card text.
 13. When you ask for a retry, ask one manageable task and wait for the learner's answer.
 

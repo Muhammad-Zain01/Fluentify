@@ -39,7 +39,7 @@ from app.contracts.voice import (
 )
 from app.lib.logger import app_logger
 from app.lib.prompts import PromptLoader
-from app.services.voice.context import learner_context, visual_card_instructions
+from app.services.voice.context import learner_context, misquoted_clue, visual_card_instructions
 from app.services.voice.conversation import llm_messages
 from app.services.voice.reply_stream import ReplyStreamService
 from app.services.voice.state import CUT_OFF_MARKER, INTERRUPTED_MARKER, ResponseTurn
@@ -118,14 +118,16 @@ class VoiceTurnService:
             if self.ui_cards:
                 context = [*context, {"role": "system", "content": visual_card_instructions()}]
             turn.timings.mark("llm_start")
+            history = self._conversations.snapshot()
             async with contextlib.aclosing(
                 self._reply_stream.stream_reply(
                     llm,
                     [
                         {"role": "system", "content": PromptLoader("tutor").load()},
                         *context,
-                        *llm_messages(self._conversations.snapshot()),
+                        *llm_messages(history),
                     ],
+                    reject_card=lambda card: misquoted_clue(card, history),
                 )
             ) as events:
                 async for event in events:

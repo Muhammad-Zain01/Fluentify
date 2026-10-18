@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.contracts.llm import EmbeddingError
 from app.contracts.memory import MemoryNotFound, MemoryStorageError
 from app.domain.evidence import quoted_from
 from app.domain.learning_ui import CardError, card_json_schema, validate_card
@@ -30,6 +31,7 @@ from app.models import Message, MistakePattern, PersonalMemory
 from app.repositories.memory import MemoryRepository, record_mistakes, save_personal_memories
 from app.repositories.sessions import SessionRepository
 from app.services.memory_context import MemoryContext, tutor_instruction
+from app.services.memory_embeddings import MemoryEmbeddings
 
 
 def correction(*items):
@@ -217,24 +219,25 @@ class MemoryContextTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("About them", text)
         self.assertIn("Mistakes they keep making", text)
 
-    async def test_loads_once_until_invalidated(self):
+    async def test_loads_core_once_until_invalidated(self):
         store = Mock(spec=MemoryRepository)
-        store.tutor_memory = AsyncMock(return_value=([personal_record()], []))
+        store.tutor_core = AsyncMock(return_value=([personal_record()], []))
         context = MemoryContext(store)
         first = await context.messages()
         self.assertEqual(await context.messages(), first)
         self.assertEqual(first[0]["role"], "system")
-        store.tutor_memory.assert_awaited_once()
-        kwargs = store.tutor_memory.await_args.kwargs
+        store.tutor_core.assert_awaited_once()
+        kwargs = store.tutor_core.await_args.kwargs
         self.assertEqual(kwargs["today"], datetime.now(UTC).date())
+        self.assertEqual(kwargs["events_until"], kwargs["today"] + timedelta(days=7))
         self.assertLess(kwargs["mistakes_since"], datetime.now(UTC) - timedelta(days=29))
         context.invalidate()
         await context.messages()
-        self.assertEqual(store.tutor_memory.await_count, 2)
+        self.assertEqual(store.tutor_core.await_count, 2)
 
     async def test_empty_memory_adds_nothing(self):
         store = Mock(spec=MemoryRepository)
-        store.tutor_memory = AsyncMock(return_value=([], []))
+        store.tutor_core = AsyncMock(return_value=([], []))
         self.assertEqual(await MemoryContext(store).messages(), [])
 
     async def test_failures_and_timeouts_add_nothing_and_retry_next_reply(self):
@@ -244,11 +247,71 @@ class MemoryContextTests(unittest.IsolatedAsyncioTestCase):
         for side_effect in (MemoryStorageError("down"), slow):
             with self.subTest(side_effect=side_effect):
                 store = Mock(spec=MemoryRepository)
-                store.tutor_memory = AsyncMock(side_effect=side_effect)
+                store.tutor_core = AsyncMock(side_effect=side_effect)
                 context = MemoryContext(store, timeout=0.01)
                 self.assertEqual(await context.messages(), [])
-                store.tutor_memory = AsyncMock(return_value=([personal_record()], []))
+                store.tutor_core = AsyncMock(return_value=([personal_record()], []))
                 self.assertEqual(len(await context.messages()), 1)
+
+    def recalling(self, *, recall=None, wait=0.2):
+        store = Mock(spec=MemoryRepository)
+        core = personal_record()
+        store.tutor_core = AsyncMock(return_value=([core], [mistake_record()]))
+        embeddings = Mock(spec=MemoryEmbeddings)
+        embeddings.recall = recall or AsyncMock(return_value=[])
+        return MemoryContext(store, embeddings=embeddings, recall_wait=wait), embeddings, core
+
+    async def test_recalled_memories_join_core_memory_without_duplicates(self):
+        hobby = personal_record(
+            category="interests", memory_key="interest.photography", label="Hobby", value="Photography"
+        )
+        context, embeddings, core = self.recalling()
+        embeddings.recall = AsyncMock(return_value=[hobby, core])
+        context.on_learner_message("I took some pictures at the beach", "What did you do on Sunday?")
+        text = (await context.messages())[0]["content"]
+        self.assertIn("- Hobby: Photography", text)
+        self.assertEqual(text.count("- Profession: Software developer"), 1)
+        query = embeddings.recall.await_args.args[0]
+        self.assertIn("What did you do on Sunday?", query)
+        self.assertIn("pictures at the beach", query)
+
+    async def test_short_messages_keep_the_previous_results(self):
+        hobby = personal_record(memory_key="interest.chess", label="Hobby", value="Chess")
+        context, embeddings, _ = self.recalling()
+        embeddings.recall = AsyncMock(return_value=[hobby])
+        context.on_learner_message("I played a long game yesterday")
+        await context.messages()
+        context.on_learner_message("yes, okay")
+        self.assertIn("Chess", (await context.messages())[0]["content"])
+        embeddings.recall.assert_awaited_once()
+
+    async def test_a_slow_search_does_not_hold_the_reply_and_helps_the_next_one(self):
+        hobby = personal_record(memory_key="interest.chess", label="Hobby", value="Chess")
+        release = asyncio.Event()
+
+        async def slow(query, *, today):
+            await release.wait()
+            return [hobby]
+
+        context, _, _ = self.recalling(recall=AsyncMock(side_effect=slow), wait=0.01)
+        context.on_learner_message("Tell me about the tournament last week")
+        self.assertNotIn("Chess", (await context.messages())[0]["content"])
+        release.set()
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        self.assertIn("Chess", (await context.messages())[0]["content"])
+
+    async def test_a_failed_search_still_gives_core_memory(self):
+        context, _, _ = self.recalling(recall=AsyncMock(side_effect=EmbeddingError("down")))
+        context.on_learner_message("I want to talk about my new job")
+        messages = await context.messages()
+        self.assertIn("Profession", messages[0]["content"])
+
+    async def test_lessons_leave_out_the_general_mistake_list(self):
+        context, _, _ = self.recalling()
+        self.assertIn("Mistakes they keep making", (await context.messages())[0]["content"])
+        context.include_mistakes = False
+        self.assertNotIn("Mistakes they keep making", (await context.messages())[0]["content"])
 
 
 class MemoryApiTests(unittest.TestCase):
@@ -452,7 +515,7 @@ class PostgresMemoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(stale)
         self.assertEqual((await self.personal()).value, "Nurse")
 
-    async def test_tutor_memory_skips_past_events_and_old_mistakes(self):
+    async def test_tutor_core_keeps_upcoming_events_only(self):
         today = date(2026, 10, 15)
         async with self.factory.begin() as session:
             await save_personal_memories(
@@ -462,9 +525,10 @@ class PostgresMemoryTests(unittest.IsolatedAsyncioTestCase):
                     self.draft(memory_key=f"event.{self.marker}_soon", event_date=date(2026, 10, 20)),
                 ],
             )
-        personal, mistakes = await self.store.tutor_memory(
+        personal, mistakes = await self.store.tutor_core(
             today=today,
-            personal_limit=100,
+            events_until=today + timedelta(days=7),
+            core_limit=100,
             mistakes_since=datetime.now(UTC) + timedelta(days=365),
             mistake_limit=3,
         )

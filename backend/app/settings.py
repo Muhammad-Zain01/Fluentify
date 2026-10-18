@@ -43,7 +43,7 @@ KOKORO_BASE_URL = os.getenv("KOKORO_BASE_URL", "http://127.0.0.1:8880/v1").rstri
 
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
-LLM_MODEL = os.getenv("LLM_MODEL", "google/gemini-2.5-flash-lite")
+LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-6-luna")
 LLM_MAX_HISTORY = int(os.getenv("LLM_MAX_HISTORY", "20"))
 LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
 
@@ -77,11 +77,25 @@ EMBEDDING_TIMEOUT_SECONDS = float(os.getenv("EMBEDDING_TIMEOUT_SECONDS", "20"))
 # Live vocabulary suggestions: after each tutor reply a cheap model describes the
 # conversation, the closest VOCABULARY_SHORTLIST words are found by embedding, and
 # the model picks at most VOCABULARY_SUGGESTIONS_MAX of them for the session panel.
-VOCABULARY_SUGGEST_MODEL = os.getenv("VOCABULARY_SUGGEST_MODEL", "google/gemini-2.5-flash-lite").strip()
+VOCABULARY_SUGGEST_MODEL = os.getenv("VOCABULARY_SUGGEST_MODEL", "openai/gpt-6-luna").strip()
 VOCABULARY_SUGGEST_MESSAGES = _env_int("VOCABULARY_SUGGEST_MESSAGES", 6)
 VOCABULARY_SHORTLIST = _env_int("VOCABULARY_SHORTLIST", 40)
 VOCABULARY_SUGGESTIONS_MAX = _env_int("VOCABULARY_SUGGESTIONS_MAX", 8)
 VOCABULARY_SUGGEST_TIMEOUT_SECONDS = float(os.getenv("VOCABULARY_SUGGEST_TIMEOUT_SECONDS", "20"))
+
+# Lessons: a cheap model checks every learner message against the lesson; the
+# tutor model writes personal lessons. Memory is recalled by meaning for each reply.
+LESSON_ASSESS_MODEL = os.getenv("LESSON_ASSESS_MODEL", "openai/gpt-6-luna").strip()
+LESSON_ASSESS_TIMEOUT_SECONDS = float(os.getenv("LESSON_ASSESS_TIMEOUT_SECONDS", "20"))
+# How long a lesson reply waits for the check of the message it answers before going on without it.
+LESSON_ASSESS_WAIT_SECONDS = float(os.getenv("LESSON_ASSESS_WAIT_SECONDS", "2"))
+LESSON_GENERATE_MODEL = os.getenv("LESSON_GENERATE_MODEL", "").strip() or LLM_MODEL
+LESSON_GENERATE_TIMEOUT_SECONDS = float(os.getenv("LESSON_GENERATE_TIMEOUT_SECONDS", "60"))
+MEMORY_RECALL_LIMIT = _env_int("MEMORY_RECALL_LIMIT", 5)
+# Cosine distance (0 = same meaning, 2 = opposite) above which a memory is not related.
+MEMORY_RECALL_MAX_DISTANCE = float(os.getenv("MEMORY_RECALL_MAX_DISTANCE", "0.75"))
+# How long a reply waits for this turn's memory search before using the previous results.
+MEMORY_RECALL_WAIT_SECONDS = float(os.getenv("MEMORY_RECALL_WAIT_SECONDS", "0.3"))
 
 # Recordings are transcribed locally by Parakeet (MLX); spoken output uses local Kokoro-FastAPI.
 TTS_PROVIDER = os.getenv("TTS_PROVIDER", "kokoro_fastapi").strip().lower()
@@ -131,6 +145,18 @@ def config_problems() -> list[str]:
         problems.append("PROGRESS_REPORT_SEGMENT_TOKENS must be at least 1000.")
     if PROGRESS_REPORT_TIMEOUT_SECONDS <= 0:
         problems.append("PROGRESS_REPORT_TIMEOUT_SECONDS must be greater than 0.")
+    if not LESSON_ASSESS_MODEL:
+        problems.append("LESSON_ASSESS_MODEL must name an OpenRouter model.")
+    if LESSON_ASSESS_TIMEOUT_SECONDS <= 0 or LESSON_GENERATE_TIMEOUT_SECONDS <= 0:
+        problems.append("Lesson timeouts must be greater than 0.")
+    if not 0 <= LESSON_ASSESS_WAIT_SECONDS <= 5:
+        problems.append("LESSON_ASSESS_WAIT_SECONDS must be between 0 and 5.")
+    if not 1 <= MEMORY_RECALL_LIMIT <= 20:
+        problems.append("MEMORY_RECALL_LIMIT must be between 1 and 20.")
+    if not 0 < MEMORY_RECALL_MAX_DISTANCE <= 2:
+        problems.append("MEMORY_RECALL_MAX_DISTANCE must be greater than 0 and at most 2.")
+    if MEMORY_RECALL_WAIT_SECONDS < 0:
+        problems.append("MEMORY_RECALL_WAIT_SECONDS cannot be negative.")
     if not EMBEDDING_MODEL:
         problems.append("EMBEDDING_MODEL must name an embedding model.")
     if EMBEDDING_TIMEOUT_SECONDS <= 0:

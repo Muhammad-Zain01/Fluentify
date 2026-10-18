@@ -77,3 +77,42 @@ final full stop; examples are full sentences.
   priority category, because they matter for novels more than conversation.
 - **Idioms** are mostly left for a later seed, apart from a few very common
   ones that work as collocations.
+
+## Lessons (`lessons/`)
+
+The lesson library: one file per family (`fix`, `grow`, `style`, `roleplay`).
+Unlike vocabulary, lessons are **not** loaded into the database: the backend
+reads and validates them at startup (`load_lesson_seed` in
+`app/lib/seed_files.py`) and refers to them by id. Generated lessons are stored
+in `custom_lessons`. Fields and family rules are defined by `LessonSpec` in
+`app/domain/lessons.py`; each family's phases and teaching instructions are in
+`prompts/lessons/<family>.md`.
+
+```json
+{
+  "family": "fix",
+  "description": "What this file covers.",
+  "lessons": [
+    {
+      "id": "past-simple", "category": "grammar", "level": "A2", "minutes": 15,
+      "title": "Telling stories in the past",
+      "goal": "Talk about finished events with the past simple.",
+      "rule": "Finished time takes the past simple. After did or didn't, use the base verb.",
+      "patterns": ["verb_tense"],
+      "examples": [{"said": "Yesterday I go", "better": "Yesterday I went", "why": "Finished time."}],
+      "triggers": [{"label": "a time word in the question", "prompts": ["What did you do last Saturday evening?"]}],
+      "success": {"uses": 8, "accuracy": 0.9}
+    }
+  ]
+}
+```
+
+`triggers` are levels of questions that make the target necessary, from easy to
+hard; the lesson moves up and down them to keep practice hard but doable.
+Grow, style and role-play lessons list target `expressions`; style lessons add
+`styles` and role-plays a `scenario` with goals.
+
+Fix lessons about word choice can list `markers`, the words every target use
+contains ("make", "made", "do", "did"…). The answer checker then counts only
+uses that say a marker, or corrections that just swap one in, and the lesson
+shows only past mistakes about those words.

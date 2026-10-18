@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import settings
 from app.api.dashboard import router as dashboard_router
+from app.api.lessons import router as lessons_router
 from app.api.memory import router as memory_router
 from app.api.progress import router as progress_router
 from app.api.settings import router as settings_router
@@ -33,6 +34,7 @@ def create_app() -> FastAPI:
     app.include_router(progress_router)
     app.include_router(settings_router)
     app.include_router(dashboard_router)
+    app.include_router(lessons_router)
 
     @app.get("/health")
     async def health(session: AsyncSession = Depends(get_db)) -> dict[str, str]:

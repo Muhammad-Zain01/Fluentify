@@ -191,7 +191,7 @@ class CardSchemaTests(unittest.TestCase):
         schema = card_json_schema()
         self.assertEqual(
             set(schema["discriminator"]["mapping"]),
-            {"correction", "alternative", "vocabulary", "grammar", "pronunciation", "practice"},
+            {"correction", "alternative", "vocabulary", "grammar", "pronunciation", "practice", "clue"},
         )
         self.assertNotIn("version", json.dumps(schema))
         prompt = visual_card_instructions()

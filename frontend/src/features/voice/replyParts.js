@@ -46,9 +46,31 @@ function validateCorrection(data) {
   return items.every(Boolean) ? { items } : null
 }
 
+// A clue quotes the learner's sentence and gives a hint for its level (1–4); only level 4 has the answer.
+const CLUE_FIELDS = { sentence: 'sentence', hint: 'field', answer: 'sentence', pattern: 'key' }
+export const MAX_CLUE_LEVEL = 4
+
+function validateClue(data) {
+  if (!isObject(data)) return null
+  const { level, choices, ...rest } = data
+  if (!Number.isInteger(level) || level < 1 || level > MAX_CLUE_LEVEL) return null
+  const fields = validateFields(rest, CLUE_FIELDS, new Set(['hint', 'answer', 'pattern']))
+  if (!fields || (fields.answer && level !== MAX_CLUE_LEVEL)) return null
+  if (choices !== undefined) {
+    if (!Array.isArray(choices) || choices.length < 2 || choices.length > 3) return null
+    if (!choices.every(choice => typeof choice === 'string' && choice.trim() && choice.trim().length <= LIMITS.short)) return null
+    return { ...fields, level, choices: choices.map(choice => choice.trim()) }
+  }
+  return { ...fields, level }
+}
+
 /** A normalized `{type, data}` card, or null when the payload must be ignored. */
 export function validateCard(value) {
   if (!isObject(value) || Object.keys(value).length !== 2 || !isObject(value.data)) return null
+  if (value.type === 'clue') {
+    const data = validateClue(value.data)
+    return data && { type: value.type, data }
+  }
   if (value.type === 'correction') {
     const data = validateCorrection(value.data)
     return data && { type: value.type, data }

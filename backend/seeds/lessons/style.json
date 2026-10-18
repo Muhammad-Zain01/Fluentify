@@ -1,0 +1,106 @@
+{
+  "family": "style",
+  "description": "Lessons on conversation styles: saying the same thing in the right tone for the situation.",
+  "lessons": [
+    {
+      "id": "business-vs-casual",
+      "category": "conversation",
+      "level": "B1",
+      "minutes": 15,
+      "title": "Business or casual?",
+      "goal": "Switch between a relaxed casual style with friends and a clear professional style at work.",
+      "rule": "Casual English is short and direct (Hey, can't make it). Business English is complete, polite and specific (Unfortunately, I won't be able to attend).",
+      "patterns": ["register"],
+      "expressions": ["unfortunately", "I'm afraid", "could we", "I'd appreciate it if", "would it be possible", "just to confirm"],
+      "styles": {"source": "casual chat with a friend", "target": "professional message to a manager"},
+      "contrasts": ["Can't make it. / Unfortunately, I won't be able to attend.", "Send me the file. / Could you send me the file, please?", "Got it. / Thanks, that's clear."],
+      "examples": [
+        {"said": "Hey boss, I can't come tomorrow.", "better": "Unfortunately, I won't be able to come in tomorrow.", "why": "Work messages are complete and polite."}
+      ],
+      "success": {"uses": 4, "distinct": 3}
+    },
+    {
+      "id": "polite-requests",
+      "category": "conversation",
+      "level": "A2",
+      "minutes": 10,
+      "title": "Polite requests",
+      "goal": "Ask for things politely with could you, would you mind and I was wondering if.",
+      "rule": "Make requests softer with could or would, and add please or a reason. The softer the phrase, the bigger the request.",
+      "patterns": ["register"],
+      "expressions": ["could you", "would you mind", "I was wondering if", "is there any chance", "please", "would it be okay if"],
+      "styles": {"source": "direct command", "target": "polite request"},
+      "contrasts": ["Give me a minute. / Could you give me a minute?", "Help me. / Would you mind helping me?", "I want a day off. / I was wondering if I could take a day off."],
+      "examples": [
+        {"said": "Give me the report today.", "better": "Could you send me the report today, please?", "why": "Could you and please make it a request."}
+      ],
+      "success": {"uses": 4, "distinct": 3}
+    },
+    {
+      "id": "disagreeing-politely",
+      "category": "conversation",
+      "level": "B2",
+      "minutes": 12,
+      "title": "Disagreeing politely",
+      "goal": "Disagree clearly without sounding rude, at work and with friends.",
+      "rule": "Acknowledge the other view first, then disagree softly and give a reason: I see your point, but…",
+      "expressions": ["I see your point, but", "I'm not sure I agree", "that's true, however", "I see it a bit differently", "with respect", "fair enough, but"],
+      "styles": {"source": "blunt disagreement", "target": "polite disagreement"},
+      "contrasts": ["You're wrong. / I see your point, but I see it a bit differently.", "No, that's bad. / I'm not sure that would work, because…"],
+      "examples": [
+        {"said": "No, your plan is bad.", "better": "I see your point, but I'm not sure the plan will work on time.", "why": "Acknowledge first, then disagree with a reason."}
+      ],
+      "success": {"uses": 4, "distinct": 3}
+    },
+    {
+      "id": "small-talk",
+      "category": "conversation",
+      "level": "A2",
+      "minutes": 10,
+      "title": "Small talk that flows",
+      "goal": "Keep a light, friendly chat going with follow-up questions and short reactions.",
+      "rule": "Answer, add one detail, then ask something back. React with short phrases like Oh really? or That sounds great.",
+      "expressions": ["how about you", "oh really", "that sounds great", "what about", "by the way", "I know what you mean"],
+      "styles": {"source": "one-word answers", "target": "friendly small talk"},
+      "contrasts": ["Fine. / Pretty good, thanks. Busy week, but fun. How about you?", "Yes. / Oh really? What was it like?"],
+      "examples": [
+        {"said": "Good.", "better": "Pretty good, thanks! I finally had a quiet weekend. How about you?", "why": "Add a detail and ask back."}
+      ],
+      "success": {"uses": 4, "distinct": 3}
+    },
+    {
+      "id": "meeting-phrases",
+      "category": "conversation",
+      "level": "B1",
+      "minutes": 12,
+      "title": "Phrases for work meetings",
+      "goal": "Sound professional and friendly in meetings and work updates.",
+      "rule": "Short set phrases signal structure: open, check understanding, agree on next steps.",
+      "patterns": ["register"],
+      "expressions": ["as discussed", "follow up", "on the same page", "touch base", "keep me posted", "circle back", "next steps"],
+      "styles": {"source": "everyday chat", "target": "meeting language"},
+      "contrasts": ["Tell me later. / Keep me posted.", "We think the same now? / Are we on the same page?", "Let's talk again. / Let's touch base next week."],
+      "examples": [
+        {"said": "Tell me the news later.", "better": "Keep me posted.", "why": "A friendly, professional request."},
+        {"said": "We think the same now?", "better": "Are we on the same page?", "why": "A natural way to check agreement."}
+      ],
+      "success": {"uses": 4, "distinct": 4}
+    },
+    {
+      "id": "bad-news-gently",
+      "category": "conversation",
+      "level": "B2",
+      "minutes": 12,
+      "title": "Giving bad news gently",
+      "goal": "Share bad news or say no kindly and clearly.",
+      "rule": "Prepare the listener, give the news clearly, show you understand, then offer a next step.",
+      "expressions": ["I'm afraid", "unfortunately", "I'm sorry to say", "I understand this is", "what we can do is", "the good news is"],
+      "styles": {"source": "blunt news", "target": "gentle, clear news"},
+      "contrasts": ["The project is cancelled. / I'm afraid the project has been cancelled, but what we can do is…", "No. / Unfortunately, that won't be possible this week."],
+      "examples": [
+        {"said": "You didn't get the job.", "better": "I'm sorry to say we chose another candidate, but we'd love to keep your details.", "why": "Soften, be clear, offer something."}
+      ],
+      "success": {"uses": 4, "distinct": 3}
+    }
+  ]
+}

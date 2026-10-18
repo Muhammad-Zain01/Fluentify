@@ -8,6 +8,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app import settings
+from app.domain.lessons import FAMILIES, LessonSpec
 from app.domain.vocabulary import Category, VocabularyEntry, normalize_term
 
 SEEDS_DIR = settings.BACKEND_DIR / "seeds"
@@ -58,3 +59,43 @@ def load_vocabulary_seed(directory: Path | None = None) -> list[dict]:
             seen[key] = path.name
             entries.append(entry.model_dump())
     return entries
+
+
+class LessonSeedFile(BaseModel):
+    """One family's lessons: each lesson inherits the file's `family`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    family: str
+    description: str = Field(min_length=1, max_length=500)
+    lessons: list[dict] = Field(min_length=1)
+
+
+def load_lesson_seed(directory: Path | None = None) -> list[LessonSpec]:
+    """The lesson library, read at startup from backend/seeds/lessons/ (never stored in the database).
+
+    Every lesson is validated like a generated one, and each id may appear only once.
+    """
+    directory = directory or SEEDS_DIR / "lessons"
+    paths = sorted(directory.glob("*.json"))
+    if not paths:
+        raise SeedError(f"No lesson seed files found in {directory}.")
+    lessons: list[LessonSpec] = []
+    seen: dict[str, str] = {}
+    for path in paths:
+        try:
+            seed = LessonSeedFile.model_validate(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, json.JSONDecodeError, ValidationError) as error:
+            raise SeedError(f"{path.name}: {error}") from None
+        if seed.family not in FAMILIES:
+            raise SeedError(f"{path.name}: unknown lesson family {seed.family!r}.")
+        for index, raw in enumerate(seed.lessons, start=1):
+            try:
+                lesson = LessonSpec.model_validate({"family": seed.family, **raw})
+            except ValidationError as error:
+                raise SeedError(f"{path.name} lesson {index} ({raw.get('id', '?')}): {error}") from None
+            if lesson.id in seen:
+                raise SeedError(f"{path.name}: lesson {lesson.id!r} is already in {seen[lesson.id]}.")
+            seen[lesson.id] = path.name
+            lessons.append(lesson)
+    return lessons

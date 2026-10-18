@@ -320,6 +320,15 @@ class TrackerTests(unittest.IsolatedAsyncioTestCase):
         await self.finish(tracker)
         self.assertEqual(self.evaluator.evaluate.await_count, 2)
 
+    async def test_a_lesson_keeps_scores_but_saves_no_personal_memories(self):
+        tracker = self.make(evaluate=AsyncMock(return_value=Evaluation(snapshot(6), [Mock()])))
+        tracker.collect_memories = False
+        for _ in range(5):
+            tracker.on_learner_message()
+        await self.finish(tracker)
+        self.assertEqual(self.persistence.save_performance.await_args.args[2], [])
+        self.send.assert_awaited_once()
+
     async def test_memories_are_saved_with_the_snapshot_and_refresh_the_tutor_context(self):
         drafts = [Mock()]
         on_saved = Mock()

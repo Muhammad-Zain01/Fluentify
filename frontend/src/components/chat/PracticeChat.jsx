@@ -29,7 +29,10 @@ const conversationStarters = [
   { label: 'Talk about my day', icon: <CoffeeOutlined />, text: 'I would like to practice talking about my day. Can you ask me about it?' },
 ]
 
-export default function PracticeChat({ sessionId }) {
+const defaultEmptyCopy = { title: 'Ready when you are', description: 'Tap the microphone to speak, or pick a topic to start typing.' }
+
+// Lessons reuse the chat with their own header, starters, quick actions and side panels.
+export default function PracticeChat({ sessionId, renderHeader, starters = conversationStarters, emptyCopy = defaultEmptyCopy, renderToolbar, renderPanels, highlight }) {
   const { message } = AntApp.useApp()
   const { token } = theme.useToken()
   const mobile = Grid.useBreakpoint().sm === false
@@ -50,6 +53,10 @@ export default function PracticeChat({ sessionId }) {
   const voiceActive = chat.recording || chat.voiceStarting
   // Empty tutor turns are hidden; the composer loader stands in until the reply text is revealed.
   const visibleMessages = chat.messages.filter(item => item.role !== 'assistant' || item.text || item.incomplete)
+  // A lesson marks the sentence its open clue quotes, in the learner's latest message that contains it.
+  const highlightText = highlight?.(chat) || null
+  const highlightId = highlightText ? visibleMessages.findLast(item => item.role === 'user'
+    && item.text?.toLowerCase().includes(highlightText.trim().replace(/[.!?,;:]+$/, '').toLowerCase()))?.id : null
   const waitingForReply = ['transcribing', 'thinking', 'queued'].includes(chat.status) || visibleMessages.length < chat.messages.length
   const speechPending = chat.silenceCountdown > 0 || chat.silencePaused
   // A live microphone switches only while listening, never mid-reply or with speech waiting to send.
@@ -124,6 +131,7 @@ export default function PracticeChat({ sessionId }) {
       <Card className="lesson-chat-card" styles={{ body: { padding: token.paddingSM, height: '100%', display: 'flex', flexDirection: 'column' } }}>
     <Flex vertical className="chat-session">
       <Flex align="center" gap="small" className="chat-header" style={{ paddingBottom: token.paddingSM, marginBottom: token.marginSM, borderBottom: `${token.lineWidth}px solid ${token.colorBorderSecondary}` }}>
+        {renderHeader ? renderHeader(chat) : <>
         <Avatar size={token.controlHeight} icon={<MessageOutlined />} style={{ color: primaryTone.color, background: primaryTone.background, flexShrink: 0 }} />
         <Flex vertical className="chat-header-text" style={{ flex: 1 }}>
           {titled.loading
@@ -137,6 +145,7 @@ export default function PracticeChat({ sessionId }) {
           <Button type="text" shape="circle" icon={<ReloadOutlined />} aria-label="Regenerate title" loading={titled.regenerating}
             disabled={titled.loading || titled.renaming || !chat.messages.some(item => item.role === 'user')} onClick={titled.regenerate} />
         </Tooltip>
+        </>}
       </Flex>
       <Flex vertical gap={token.margin} className="chat-history" role="log" aria-label="Conversation with Mira" aria-live="polite">
         {!visibleMessages.length && !waitingForReply && <Empty
@@ -144,19 +153,20 @@ export default function PracticeChat({ sessionId }) {
           image={<Avatar size={chatDimensions.emptyIcon} icon={<AudioOutlined />} style={{ color: primaryTone.color, background: primaryTone.background, fontSize: token.fontSizeHeading2 }} />}
           styles={{ image: { height: 'auto', marginBottom: token.marginSM } }}
           description={<Flex vertical align="center" gap={token.marginXXS}>
-            <Typography.Title level={4} className="page-title" style={{ fontSize: token.fontSizeHeading4 }}>Ready when you are</Typography.Title>
-            <Typography.Text type="secondary">Tap the microphone to speak, or pick a topic to start typing.</Typography.Text>
+            <Typography.Title level={4} className="page-title" style={{ fontSize: token.fontSizeHeading4 }}>{emptyCopy.title}</Typography.Title>
+            <Typography.Text type="secondary">{emptyCopy.description}</Typography.Text>
           </Flex>}
         >
           <Flex wrap justify="center" gap="small" role="group" aria-label="Conversation starters">
-            {conversationStarters.map(starter => <Button key={starter.label} size="small" shape="round" icon={starter.icon} disabled={unavailable} onClick={() => { void chat.sendText(starter.text) }}>{starter.label}</Button>)}
+            {starters.map(starter => <Button key={starter.label} size="small" shape="round" type={starter.primary ? 'primary' : 'default'} icon={starter.icon} disabled={unavailable} onClick={() => { void chat.sendText(starter.text) }}>{starter.label}</Button>)}
           </Flex>
         </Empty>}
-        {visibleMessages.map(item => <ChatMessage key={item.id} item={item} chat={chat} />)}
+        {visibleMessages.map(item => <ChatMessage key={item.id} item={item} chat={chat} highlight={item.id === highlightId ? highlightText : null} />)}
         <div ref={bottomRef} />
       </Flex>
 
       <Flex vertical gap={token.marginXXS} className="chat-composer" style={{ paddingTop: 0 }}>
+        {renderToolbar && visibleMessages.length > 0 && renderToolbar({ chat, unavailable })}
         {chat.error && <Alert type="error" showIcon title={chat.error} />}
         {chat.durationWarning && <Typography.Text type="warning" role="status">{chat.durationWarning}</Typography.Text>}
         {showText && <Flex align="flex-end" gap={token.marginXS} className="text-message-composer" role="group" aria-label="Message composer" style={{
@@ -253,6 +263,6 @@ export default function PracticeChat({ sessionId }) {
     </Flex>
       </Card>
     </Flex>
-    <LessonPanels activeSeconds={chat.activeSeconds} live={chat.recording} performance={chat.performance} cadence={chat.performanceCadence} messages={chat.messages} suggestions={chat.vocabulary} />
+    {renderPanels ? renderPanels(chat) : <LessonPanels activeSeconds={chat.activeSeconds} live={chat.recording} performance={chat.performance} cadence={chat.performanceCadence} messages={chat.messages} suggestions={chat.vocabulary} />}
   </Flex>
 }

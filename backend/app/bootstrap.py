@@ -21,14 +21,20 @@ from app.lib.database import engine, session_factory
 from app.lib.llm.openrouter import OpenRouterLlm
 from app.lib.llm.openrouter_usage import OpenRouterUsageClient
 from app.lib.logger import app_logger
+from app.lib.seed_files import load_lesson_seed
 from app.lib.stt import providers as stt_adapters
 from app.lib.tasks import TaskSupervisor
 from app.lib.tts.kokoro_fastapi import KokoroFastApiTts, fetch_voice_ids
+from app.repositories.lessons import LessonRepository
 from app.repositories.memory import MemoryRepository
 from app.repositories.progress import ProgressRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.settings import SettingsRepository
 from app.repositories.vocabulary import VocabularyRepository
+from app.services.lessons.catalog import LessonCatalog
+from app.services.lessons.generator import LessonGenerator
+from app.services.lessons.service import LessonService
+from app.services.memory_embeddings import MemoryEmbeddings
 from app.services.progress.analyser import SegmentAnalyser
 from app.services.progress.pipeline import PROMPT_VERSION as PROGRESS_PROMPT_VERSION
 from app.services.progress.pipeline import ProgressReportService
@@ -151,13 +157,15 @@ def create_progress_service(
     )
 
 
-async def backfill_embeddings(embeddings: VocabularyEmbeddings) -> None:
+async def backfill_embeddings(embeddings: VocabularyEmbeddings, memory: MemoryEmbeddings) -> None:
+    """Vectors for vocabulary and personal memories saved while embeddings were unavailable."""
     try:
         await embeddings.backfill()
     except Exception as error:
         app_logger.event(
             "vocabulary.embeddings.backfill_failed", level=logging.WARNING, error=type(error).__name__
         )
+    await memory.backfill_quietly()
 
 
 @asynccontextmanager
@@ -218,7 +226,22 @@ async def lifespan(app: FastAPI):
         # like report tasks, it stops before the providers and the database (LIFO).
         embedding_tasks = TaskSupervisor()
         resources.push_async_callback(embedding_tasks.close)
-        embedding_tasks.start(backfill_embeddings(app.state.vocabulary_embeddings))
+        app.state.memory_embeddings = MemoryEmbeddings(runtime.create_embedder(), app.state.memory_repository)
+        embedding_tasks.start(
+            backfill_embeddings(app.state.vocabulary_embeddings, app.state.memory_embeddings)
+        )
+        try:
+            library = load_lesson_seed()
+        except Exception as error:
+            raise RuntimeError(f"The lesson library could not load: {error}") from error
+        app.state.lesson_repository = LessonRepository(session_factory)
+        app.state.lesson_catalog = LessonCatalog(library, app.state.lesson_repository)
+        app.state.lesson_service = LessonService(
+            app.state.lesson_catalog,
+            app.state.lesson_repository,
+            app.state.memory_repository,
+            LessonGenerator(runtime.create_llm()),
+        )
         app.state.vocabulary_definer = VocabularyDefiner(runtime.create_llm())
         app.state.speech_service = SpeechService(app.state.voice_providers)
         app.state.usage_reader = OpenRouterUsageClient(dashboard_client)

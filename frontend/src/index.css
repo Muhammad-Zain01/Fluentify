@@ -132,6 +132,7 @@ body {
 .overview-page.vocabulary-page,
 .overview-page.personal-page,
 .overview-page.memory-page,
+.overview-page.lessons-page,
 .overview-page.settings-page {
   width: 100%;
   max-width: none;
@@ -287,6 +288,55 @@ body {
 .sessions-date-filter {
   width: 280px;
   max-width: 100%;
+}
+
+.lessons-search {
+  width: 280px;
+  max-width: 100%;
+}
+
+.lesson-card {
+  height: 100%;
+}
+
+.lesson-card-copy,
+.lesson-detail {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The 30-day strip: equal day buttons that wrap to the available width. */
+.plan-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.plan-days .plan-day {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Today's lessons as rows divided by thin lines. */
+.plan-rows > .plan-row {
+  padding-block: 14px;
+  border-top: 1px solid var(--ant-color-border-secondary);
+}
+
+.plan-rows > .plan-row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.plan-rows > .plan-row:last-child {
+  padding-bottom: 0;
+}
+
+/* Keeps actions aligned along the bottom of each row of lesson cards. */
+.lesson-card-footer {
+  margin-top: auto;
 }
 
 .chat-column {
@@ -616,6 +666,7 @@ body {
   .overview-page.dashboard-page,
   .overview-page.sessions-page,
   .overview-page.vocabulary-page,
+  .overview-page.lessons-page,
   .overview-page.settings-page {
     padding: var(--space-sm);
   }
@@ -633,6 +684,7 @@ body {
   }
 
   .sessions-date-filter,
+  .lessons-search,
   .data-table-search,
   .data-table-toolbar-end {
     width: 100%;

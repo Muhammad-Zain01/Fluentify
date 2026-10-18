@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 
 from app import settings
 from app.contracts.llm import Completed, LlmClient, StreamError, TextDelta, ToolCallDelta
@@ -42,7 +42,14 @@ class ReplyStreamService:
             settings.VOICE_TTS_FIRST_FLUSH_WAIT_MS if flush_wait_ms is None else flush_wait_ms
         ) / 1000
 
-    async def stream_reply(self, llm: LlmClient, messages: list[dict[str, str]]) -> AsyncIterator[ReplyEvent]:
+    async def stream_reply(
+        self,
+        llm: LlmClient,
+        messages: list[dict[str, str]],
+        *,
+        reject_card: Callable[[dict], str | None] | None = None,
+    ) -> AsyncIterator[ReplyEvent]:
+        """`reject_card` returns why a valid card must still be dropped, such as a clue that misquotes."""
         segmenter = TextSegmenter(max_chars=self._max_phrase_chars)
         blocks = VisualBlockParser()
         tool_calls = ToolCallAssembler()
@@ -93,6 +100,9 @@ class ReplyStreamService:
                                 yield SpeechPhrase(remainder)
                             if isinstance(item, BlockDropped):
                                 yield ReplyCardDropped(item.reason)
+                                continue
+                            if reject_card is not None and (reason := reject_card(item.card)):
+                                yield ReplyCardDropped(reason)
                                 continue
                             yield ReplyCard(item.card)
                             spoken = True

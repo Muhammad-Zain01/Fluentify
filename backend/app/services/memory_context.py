@@ -1,24 +1,38 @@
 """Give the tutor what it remembers about the learner as one extra system message.
 
-The message is loaded once per voice session and reused for every reply, so
-memory adds no database read to the reply path and keeps the prompt prefix
-stable for provider caching. It is reloaded after an evaluation saves new
-memory. A storage problem means no memory hint for that reply, never a failure.
+Two parts make up the message:
+
+- Core memory, loaded once per voice session and reused for every reply: the
+  learner's preferences, basic facts (work, studies, family, where they live),
+  events coming up soon, and their most frequent recent mistakes. It is
+  reloaded after an evaluation saves new memory.
+- Recalled memory: after each learner message, the memories closest in meaning
+  to what is being talked about are searched for in the background. A reply
+  waits only briefly for that search and otherwise uses the previous results.
+
+A storage or embedding problem means no memory hint for that reply, never a failure.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from datetime import UTC, datetime, timedelta
 
-from app.contracts.memory import MistakePatternRecord, PersonalMemoryRecord
+from app import settings
+from app.contracts.llm import EmbeddingError
+from app.contracts.memory import MemoryStorageError, MistakePatternRecord, PersonalMemoryRecord
 from app.lib.logger import app_logger
 from app.repositories.memory import MemoryRepository
+from app.services.memory_embeddings import MemoryEmbeddings
 
-PERSONAL_LIMIT = 20
+CORE_LIMIT = 12
+EVENT_DAYS = 7
 MISTAKE_LIMIT = 3
 MISTAKE_RECENT_DAYS = 30
+# Shorter messages ("yes", "okay, sure") say too little to search on.
+RECALL_MIN_WORDS = 4
 
 _SECTIONS = (
     ("fact", "About them"),
@@ -62,34 +76,80 @@ def tutor_instruction(personal: list[PersonalMemoryRecord], mistakes: list[Mista
 
 
 class MemoryContext:
-    def __init__(self, store: MemoryRepository, *, timeout: float = 2.0) -> None:
+    def __init__(
+        self,
+        store: MemoryRepository,
+        *,
+        embeddings: MemoryEmbeddings | None = None,
+        timeout: float = 2.0,
+        recall_wait: float | None = None,
+    ) -> None:
         self._store = store
+        self._embeddings = embeddings
         self._timeout = timeout
-        self._cached: list[dict[str, str]] | None = None
+        self._recall_wait = settings.MEMORY_RECALL_WAIT_SECONDS if recall_wait is None else recall_wait
+        self._core: tuple[list[PersonalMemoryRecord], list[MistakePatternRecord]] | None = None
+        self._recalled: list[PersonalMemoryRecord] = []
+        self._recall_task: asyncio.Task | None = None
+        # A lesson brings its own mistakes, so the general list would only distract.
+        self.include_mistakes = True
 
     def invalidate(self) -> None:
-        """Reload on the next reply, after new memory was saved."""
-        self._cached = None
+        """Reload core memory on the next reply, after new memory was saved."""
+        self._core = None
+
+    def on_learner_message(self, text: str, context: str = "") -> None:
+        """Start recalling memories related to the new message; earlier searches are out of date."""
+        if self._embeddings is None or len(text.split()) < RECALL_MIN_WORDS:
+            return
+        self.cancel()
+        query = f"{context.strip()}\n{text.strip()}".strip()
+        self._recall_task = asyncio.create_task(self._recall(query))
+
+    def cancel(self) -> None:
+        if self._recall_task is not None and not self._recall_task.done():
+            self._recall_task.cancel()
+        self._recall_task = None
+
+    async def _recall(self, query: str) -> None:
+        try:
+            self._recalled = await self._embeddings.recall(query, today=datetime.now(UTC).date())
+        except asyncio.CancelledError:
+            raise
+        except (EmbeddingError, MemoryStorageError) as error:
+            app_logger.event("memory.recall.failed", level=logging.WARNING, error=type(error).__name__)
 
     async def messages(self) -> list[dict[str, str]]:
-        if self._cached is None:
+        core = await self._load_core()
+        if self._recall_task is not None and not self._recall_task.done():
+            # Never cancelled here: a late result still helps the next reply.
+            with contextlib.suppress(Exception):
+                await asyncio.wait({self._recall_task}, timeout=self._recall_wait)
+        personal, mistakes = core if core is not None else ([], [])
+        known = {memory["id"] for memory in personal}
+        personal = [*personal, *(memory for memory in self._recalled if memory["id"] not in known)]
+        mistakes = mistakes if self.include_mistakes else []
+        if not personal and not mistakes:
+            return []
+        return [{"role": "system", "content": tutor_instruction(personal, mistakes)}]
+
+    async def _load_core(self) -> tuple[list[PersonalMemoryRecord], list[MistakePatternRecord]] | None:
+        if self._core is None:
             try:
-                self._cached = await asyncio.wait_for(self._load(), self._timeout)
+                self._core = await asyncio.wait_for(self._load(), self._timeout)
             except Exception as error:
                 app_logger.event(
                     "memory.context.unavailable", error=error.__class__.__name__, level=logging.WARNING
                 )
-                return []
-        return self._cached
+                return None
+        return self._core
 
-    async def _load(self) -> list[dict[str, str]]:
+    async def _load(self) -> tuple[list[PersonalMemoryRecord], list[MistakePatternRecord]]:
         now = datetime.now(UTC)
-        personal, mistakes = await self._store.tutor_memory(
+        return await self._store.tutor_core(
             today=now.date(),
-            personal_limit=PERSONAL_LIMIT,
+            events_until=now.date() + timedelta(days=EVENT_DAYS),
+            core_limit=CORE_LIMIT,
             mistakes_since=now - timedelta(days=MISTAKE_RECENT_DAYS),
             mistake_limit=MISTAKE_LIMIT,
         )
-        if not personal and not mistakes:
-            return []
-        return [{"role": "system", "content": tutor_instruction(personal, mistakes)}]

@@ -1,0 +1,145 @@
+{
+  "family": "roleplay",
+  "description": "Role-plays of real situations: Mira plays a character, the learner reaches the scene's goals, then debriefs and replays the weakest moment.",
+  "lessons": [
+    {
+      "id": "job-interview",
+      "category": "conversation",
+      "level": "B2",
+      "minutes": 20,
+      "title": "Job interview",
+      "goal": "Answer common interview questions with clear, structured examples.",
+      "rule": "Situation, task, action, result. End with what you learned or achieved.",
+      "expressions": ["I was responsible for", "I led", "as a result", "one of my strengths", "I learned", "for example"],
+      "scenario": {
+        "setting": "A job interview for a role the learner chooses at the start.",
+        "mira_role": "A friendly but demanding hiring manager.",
+        "learner_role": "The candidate.",
+        "goals": ["Introduce yourself and your experience", "Describe one achievement with a clear result", "Answer a question about a weakness", "Ask the interviewer a good question"]
+      },
+      "examples": [
+        {"said": "I am good worker.", "better": "One of my strengths is staying organised under pressure.", "why": "Specific and professional."}
+      ],
+      "success": {"distinct": 3}
+    },
+    {
+      "id": "salary-negotiation",
+      "category": "conversation",
+      "level": "B2",
+      "minutes": 15,
+      "title": "Asking for a raise",
+      "goal": "Ask for a higher salary confidently, with reasons, and respond to pushback.",
+      "rule": "State the request, back it with results, stay calm when they push back, and suggest a next step.",
+      "expressions": ["I'd like to discuss", "based on my results", "I was hoping for", "would you be open to", "I understand, however", "could we revisit"],
+      "scenario": {
+        "setting": "A one-to-one meeting in the learner's current job.",
+        "mira_role": "The learner's manager, who has a tight budget.",
+        "learner_role": "An employee asking for a raise.",
+        "goals": ["Open the topic clearly", "Give two concrete reasons", "Respond calmly to the budget objection", "Agree on a next step"]
+      },
+      "success": {"distinct": 3}
+    },
+    {
+      "id": "customer-complaint",
+      "category": "conversation",
+      "level": "B1",
+      "minutes": 12,
+      "title": "Making a complaint",
+      "goal": "Complain about a product or service firmly but politely and get a solution.",
+      "rule": "Explain the problem with facts, say how it affected you, and ask for a specific solution.",
+      "expressions": ["I'm calling about", "unfortunately", "I'd like a refund", "would it be possible to", "I expected", "could you look into"],
+      "scenario": {
+        "setting": "A phone call to a shop about a broken laptop the learner bought last week.",
+        "mira_role": "A customer service agent who first offers only a repair.",
+        "learner_role": "The customer.",
+        "goals": ["Explain the problem clearly", "Say what solution you want", "Politely refuse the first offer", "Agree on a solution and a date"]
+      },
+      "success": {"distinct": 3}
+    },
+    {
+      "id": "standup-update",
+      "category": "conversation",
+      "level": "B1",
+      "minutes": 10,
+      "title": "Daily stand-up update",
+      "goal": "Give a short, clear team update: what you did, what's next and what blocks you.",
+      "rule": "Yesterday, today, blockers. Keep each part to one or two sentences.",
+      "expressions": ["yesterday I", "today I'm going to", "I'm blocked by", "I need help with", "on track", "I'll follow up"],
+      "scenario": {
+        "setting": "A daily team stand-up meeting.",
+        "mira_role": "The team lead running the stand-up, who asks follow-up questions.",
+        "learner_role": "A team member giving their update.",
+        "goals": ["Say what you finished", "Say what you will do today", "Explain one blocker and what you need"]
+      },
+      "success": {"distinct": 3}
+    },
+    {
+      "id": "deadline-extension",
+      "category": "conversation",
+      "level": "B2",
+      "minutes": 12,
+      "title": "Asking for more time",
+      "goal": "Ask your manager for a deadline extension without sounding unprofessional.",
+      "rule": "Warn early, explain the reason briefly, propose a new date and say what you can deliver now.",
+      "expressions": ["I wanted to give you a heads-up", "it's taking longer than expected", "would it be possible to", "I can deliver", "by the end of", "in the meantime"],
+      "scenario": {
+        "setting": "A quick call with the learner's manager two days before a deadline.",
+        "mira_role": "A busy manager who is worried about the client.",
+        "learner_role": "The person responsible for the work.",
+        "goals": ["Raise the problem early and clearly", "Explain the reason briefly", "Propose a new date", "Offer something you can deliver now"]
+      },
+      "success": {"distinct": 3}
+    },
+    {
+      "id": "cafe-order",
+      "category": "conversation",
+      "level": "A2",
+      "minutes": 8,
+      "title": "At a café",
+      "goal": "Order food and drinks, ask about options and handle a small problem.",
+      "rule": "Use I'd like or could I have, ask short questions about options, and say thanks.",
+      "expressions": ["I'd like", "could I have", "do you have", "is it possible to", "can I get", "that's all, thanks"],
+      "scenario": {
+        "setting": "A busy café at lunchtime.",
+        "mira_role": "A friendly barista. One item is sold out.",
+        "learner_role": "A customer.",
+        "goals": ["Order a drink and something to eat", "Ask about an option or ingredient", "Choose something else when an item is sold out"]
+      },
+      "success": {"distinct": 3}
+    },
+    {
+      "id": "doctor-appointment",
+      "category": "conversation",
+      "level": "B1",
+      "minutes": 12,
+      "title": "At the doctor's",
+      "goal": "Describe symptoms clearly, answer questions and understand advice.",
+      "rule": "Say what hurts, since when and how bad it is; then check that you understood the advice.",
+      "expressions": ["I've had", "since", "it hurts when", "it started", "how often should I", "just to check"],
+      "scenario": {
+        "setting": "A doctor's appointment about a headache and tiredness.",
+        "mira_role": "A calm doctor who asks questions and gives advice.",
+        "learner_role": "The patient.",
+        "goals": ["Describe the symptoms and how long you've had them", "Answer the doctor's questions", "Check that you understood the advice"]
+      },
+      "success": {"distinct": 3}
+    },
+    {
+      "id": "meeting-new-people",
+      "category": "conversation",
+      "level": "A2",
+      "minutes": 10,
+      "title": "Meeting someone new",
+      "goal": "Start a conversation with a stranger at a party and keep it going.",
+      "rule": "Introduce yourself, find something in common, ask open questions and end politely.",
+      "expressions": ["nice to meet you", "how do you know", "what do you do", "that's interesting", "how about you", "it was great talking to you"],
+      "scenario": {
+        "setting": "A friend's birthday party where the learner knows almost nobody.",
+        "mira_role": "Another guest who is friendly but a little shy.",
+        "learner_role": "A guest starting a conversation.",
+        "goals": ["Introduce yourself and start the conversation", "Find something you have in common", "Ask two open questions", "End the conversation politely"]
+      },
+      "success": {"distinct": 3}
+    }
+  ]
+}

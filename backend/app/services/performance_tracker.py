@@ -57,6 +57,9 @@ class PerformanceTracker:
         self._task: asyncio.Task | None = None
         # Last step reached by the running evaluation, for failure logs.
         self._stage = "load"
+        # Lesson answers are practice sentences, not facts about the learner, so a lesson
+        # session keeps its scores but saves no personal memories.
+        self.collect_memories = True
 
     @property
     def task(self) -> asyncio.Task | None:
@@ -135,7 +138,8 @@ class PerformanceTracker:
         self._stage = "evaluate"
         evaluation = await self._evaluator.evaluate(batch, previous)
         self._stage = "save"
-        saved = await self._persistence.save_performance(session_id, evaluation.snapshot, evaluation.memories)
+        memories = evaluation.memories if self.collect_memories else []
+        saved = await self._persistence.save_performance(session_id, evaluation.snapshot, memories)
         if saved is None:
             app_logger.event("performance.stale", session_id=str(session_id))
             return False
@@ -145,7 +149,7 @@ class PerformanceTracker:
             session_id=str(session_id),
             evaluated_through=snapshot.evaluated_through,
             mistakes=len(snapshot.mistakes),
-            memories=len(evaluation.memories),
+            memories=len(memories),
             **snapshot.scores.model_dump(),
         )
         if self._on_saved is not None:

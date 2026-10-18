@@ -15,7 +15,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from asyncpg import PostgresError
-from sqlalchemy import case, delete, func, literal_column, or_, select, update
+from sqlalchemy import and_, case, delete, func, literal_column, null, or_, select, update
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.contracts.memory import (
     MemoryNotFound,
     MemoryStorageError,
+    MistakeExample,
     MistakePatternRecord,
     PersonalMemoryChanges,
     PersonalMemoryRecord,
@@ -34,6 +35,8 @@ from app.lib.logger import app_logger
 from app.models import MistakePattern, PersonalMemory
 
 MistakeSort = Literal["frequent", "recent"]
+# Facts in these areas describe who the learner is, so every reply knows them without a search.
+CORE_CATEGORIES = ("work", "education", "family_people", "location")
 # Built from an integer constant, never from input.
 _KEEP_RECENT = literal_column(f"'$[0 to {MAX_RECENT_EXAMPLES - 1}]'::jsonpath")
 _MISTAKE_ORDER = {
@@ -73,6 +76,8 @@ async def save_personal_memories(session: AsyncSession, memories: Sequence[Perso
                     "event_date": new.event_date,
                     # Updated means the fact changed; confirmed means it was said again.
                     "updated_at": case((changed, func.now()), else_=PersonalMemory.updated_at),
+                    # A changed fact means something else, so its vector is written again.
+                    "embedding": case((changed, null()), else_=PersonalMemory.embedding),
                     "last_confirmed_at": func.now(),
                 },
                 where=PersonalMemory.manually_edited.is_(False),
@@ -195,7 +200,12 @@ class MemoryRepository:
             row = await session.scalar(
                 update(PersonalMemory)
                 .where(PersonalMemory.id == memory_id)
-                .values(**changes, manually_edited=True, updated_at=func.now())
+                .values(
+                    **changes,
+                    manually_edited=True,
+                    updated_at=func.now(),
+                    **({"embedding": None} if {"label", "value"} & changes.keys() else {}),
+                )
                 .returning(PersonalMemory)
             )
             if row is None:
@@ -238,19 +248,40 @@ class MemoryRepository:
             if deleted is None:
                 raise MemoryNotFound("This mistake group no longer exists.")
 
-    async def tutor_memory(
-        self, *, today: date, personal_limit: int, mistakes_since: datetime, mistake_limit: int
+    async def tutor_core(
+        self,
+        *,
+        today: date,
+        events_until: date,
+        core_limit: int,
+        mistakes_since: datetime,
+        mistake_limit: int,
     ) -> tuple[list[PersonalMemoryRecord], list[MistakePatternRecord]]:
-        """Active memories (no past events) and the most frequent recent mistake groups."""
-        async with self._transaction("tutor_memory") as session:
+        """What every reply should know without searching, and the most frequent recent mistakes.
+
+        Core memories are the learner's preferences, their basic facts (work, studies, family,
+        where they live) and events coming up soon. Everything else is recalled by meaning.
+        """
+        async with self._transaction("tutor_core") as session:
             personal = await session.scalars(
                 select(PersonalMemory)
                 .where(
                     PersonalMemory.status == "active",
-                    or_(PersonalMemory.event_date.is_(None), PersonalMemory.event_date >= today),
+                    or_(
+                        PersonalMemory.kind == "preference",
+                        and_(
+                            PersonalMemory.kind == "fact",
+                            PersonalMemory.category.in_(CORE_CATEGORIES),
+                        ),
+                        and_(
+                            PersonalMemory.kind == "event",
+                            PersonalMemory.event_date >= today,
+                            PersonalMemory.event_date <= events_until,
+                        ),
+                    ),
                 )
                 .order_by(PersonalMemory.last_confirmed_at.desc())
-                .limit(personal_limit)
+                .limit(core_limit)
             )
             personal_records = [_personal_record(row) for row in personal]
             mistakes = await session.scalars(
@@ -260,3 +291,61 @@ class MemoryRepository:
                 .limit(mistake_limit)
             )
             return personal_records, [_mistake_record(row) for row in mistakes]
+
+    async def mistake_examples(self, patterns: Sequence[str], limit: int) -> list[MistakeExample]:
+        """The learner's newest examples of these mistake patterns, for a lesson on them."""
+        if not patterns:
+            return []
+        async with self._transaction("mistake_examples") as session:
+            rows = await session.scalars(
+                select(MistakePattern)
+                .where(MistakePattern.pattern_key.in_(list(patterns)))
+                .order_by(MistakePattern.last_seen_at.desc())
+            )
+            examples = [example for row in rows for example in row.recent_examples]
+            return examples[:limit]
+
+    async def memories_needing_embeddings(self, model: str, limit: int) -> list[PersonalMemoryRecord]:
+        async with self._transaction("memories_needing_embeddings") as session:
+            rows = await session.scalars(
+                select(PersonalMemory)
+                .where(
+                    or_(
+                        PersonalMemory.embedding.is_(None),
+                        PersonalMemory.embedding_model.is_distinct_from(model),
+                    )
+                )
+                .order_by(PersonalMemory.id)
+                .limit(limit)
+            )
+            return [_personal_record(row) for row in rows]
+
+    async def save_memory_embeddings(self, vectors: dict[UUID, list[float]], model: str) -> None:
+        """Store vectors without touching `updated_at`: embedding is not an edit."""
+        async with self._transaction("save_memory_embeddings") as session:
+            for memory_id, vector in vectors.items():
+                await session.execute(
+                    update(PersonalMemory)
+                    .where(PersonalMemory.id == memory_id)
+                    .values(embedding=vector, embedding_model=model)
+                )
+
+    async def recall(
+        self, vector: list[float], *, model: str, today: date, limit: int, max_distance: float
+    ) -> list[PersonalMemoryRecord]:
+        """Active memories closest in meaning to `vector`, nearest first, within `max_distance`."""
+        distance = PersonalMemory.embedding.cosine_distance(vector)
+        async with self._transaction("recall") as session:
+            rows = await session.scalars(
+                select(PersonalMemory)
+                .where(
+                    PersonalMemory.status == "active",
+                    PersonalMemory.embedding.is_not(None),
+                    PersonalMemory.embedding_model == model,
+                    or_(PersonalMemory.event_date.is_(None), PersonalMemory.event_date >= today),
+                    distance <= max_distance,
+                )
+                .order_by(distance)
+                .limit(limit)
+            )
+            return [_personal_record(row) for row in rows]

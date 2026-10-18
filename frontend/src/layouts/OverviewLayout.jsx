@@ -9,14 +9,11 @@ import { semanticTone, shellDimensions } from '../theme/designSystem'
 const primaryItems = [
   { key: paths.dashboard, icon: <HomeOutlined />, label: <Link to={paths.dashboard}>Dashboard</Link> },
   { key: paths.sessions, icon: <AudioOutlined />, label: <Link to={paths.sessions}>Sessions</Link> },
+  { key: paths.lessons, icon: <BookOutlined />, label: <Link to={paths.lessons}>Lessons</Link> },
   { key: paths.vocabulary, icon: <SnippetsOutlined />, label: <Link to={paths.vocabulary}>Vocabulary</Link> },
   { key: paths.personal, icon: <UserOutlined />, label: <Link to={paths.personal}>Personal</Link> },
   { key: paths.memory, icon: <DatabaseOutlined />, label: <Link to={paths.memory}>Memory</Link> },
   { key: paths.settings, icon: <SettingOutlined />, label: <Link to={paths.settings}>Settings</Link> },
-]
-
-const upcomingItems = [
-  { key: 'lessons', icon: <BookOutlined />, label: 'Lessons', title: 'Lessons — coming soon', disabled: true },
 ]
 
 function NewSessionButton({ collapsed, block }) {
@@ -33,8 +30,6 @@ function NewSessionButton({ collapsed, block }) {
 export function AppSidebar({ selected, collapsed }) {
   const { token } = theme.useToken()
   const brandTone = semanticTone(token)
-  const navItems = collapsed ? [...primaryItems, ...upcomingItems]
-    : [...primaryItems, { type: 'group', key: 'soon', label: 'Coming soon', children: upcomingItems }]
 
   return <Layout.Sider theme="light" width={shellDimensions.sidebar} collapsed={collapsed} collapsedWidth={shellDimensions.collapsedSidebar} trigger={null} className="overview-sider" style={{ borderInlineEnd: `${token.lineWidth}px solid ${token.colorBorderSecondary}` }}>
     <Flex vertical className="overview-sider-content" style={{ paddingBlock: token.paddingSM }}>
@@ -45,7 +40,7 @@ export function AppSidebar({ selected, collapsed }) {
       <Flex justify="center" style={{ padding: `${token.paddingSM}px ${collapsed ? 0 : token.paddingSM}px` }}>
         <NewSessionButton collapsed={collapsed} block={!collapsed} />
       </Flex>
-      <Menu mode="inline" aria-label="Main navigation" selectedKeys={[selected]} items={navItems} style={{ borderInlineEnd: 0 }} />
+      <Menu mode="inline" aria-label="Main navigation" selectedKeys={[selected]} items={primaryItems} style={{ borderInlineEnd: 0 }} />
     </Flex>
   </Layout.Sider>
 }

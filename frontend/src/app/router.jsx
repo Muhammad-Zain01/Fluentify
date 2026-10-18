@@ -7,6 +7,7 @@ import { dashboardLoader, overviewLoader, practiceLoader, shouldRevalidateSessio
 import { vocabularyLoader } from '../features/vocabulary/loaders'
 import { personalLoader } from '../features/personal/loaders'
 import { memoryLoader, shouldRevalidateMemory } from '../features/memory/loaders'
+import { lessonSessionLoader, lessonsLoader, shouldRevalidateLessons } from '../features/lessons/loaders'
 import { pageMeta } from './pageMeta'
 import { paths } from './paths'
 
@@ -25,6 +26,14 @@ export const routes = [{
     {
       path: `${paths.sessions}/:sessionId`, handle: { meta: pageMeta.practice }, loader: practiceLoader, ErrorBoundary: RouteErrorPage,
       lazy: async () => ({ Component: (await import('../pages/PracticePage')).default }),
+    },
+    {
+      path: paths.lessons, handle: { meta: pageMeta.lessons }, loader: lessonsLoader, shouldRevalidate: shouldRevalidateLessons, ErrorBoundary: RouteErrorPage,
+      lazy: async () => ({ Component: (await import('../pages/LessonsPage')).default }),
+    },
+    {
+      path: `${paths.lessons}/:lessonId/:sessionId`, handle: { meta: pageMeta.lesson }, loader: lessonSessionLoader, ErrorBoundary: RouteErrorPage,
+      lazy: async () => ({ Component: (await import('../pages/LessonSessionPage')).default }),
     },
     {
       path: paths.vocabulary, handle: { meta: pageMeta.vocabulary }, loader: vocabularyLoader, ErrorBoundary: RouteErrorPage,

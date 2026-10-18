@@ -8,10 +8,12 @@ validated by `app.domain`, so adding one needs no migration.
 from datetime import date, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Index, Integer, String, func, text
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Index, Integer, String, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.contracts.vocabulary import EMBEDDING_DIMENSIONS
 from app.lib.orm import Base
 
 
@@ -46,6 +48,10 @@ class PersonalMemory(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Meaning vector of "label: value", so replies can recall the memories that fit the conversation.
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS), deferred=True)
+    # The model that wrote `embedding`; memories from another model are embedded again.
+    embedding_model: Mapped[str | None] = mapped_column(Text)
 
 
 class MistakePattern(Base):

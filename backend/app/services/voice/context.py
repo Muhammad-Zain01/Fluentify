@@ -1,7 +1,10 @@
 """Compose tutor instructions independently of the selected LLM adapter."""
 
 import json
+from collections.abc import Sequence
 
+from app.contracts.conversation import HistoryMessage
+from app.domain.evidence import quoted_from
 from app.domain.learning_ui import card_json_schema
 from app.domain.settings import LearnerPreferences
 from app.lib.prompts import PromptLoader
@@ -34,3 +37,17 @@ def learner_context(preferences: LearnerPreferences) -> dict[str, str]:
             "Keep the tutor's existing selective-correction rules."
         ),
     }
+
+
+# A clue may quote one of the learner's last few messages: retries come after the original.
+CLUE_QUOTE_MESSAGES = 4
+
+
+def misquoted_clue(card: dict, history: Sequence[HistoryMessage]) -> str | None:
+    """Why a clue card must be dropped: its sentence is not words the learner really said."""
+    if card["type"] != "clue":
+        return None
+    learner = [message["content"] for message in history if message["role"] == "user"][-CLUE_QUOTE_MESSAGES:]
+    if any(quoted_from(card["data"]["sentence"], text) for text in learner):
+        return None
+    return "clue sentence is not quoted from the learner"

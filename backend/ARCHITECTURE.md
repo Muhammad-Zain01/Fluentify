@@ -59,6 +59,7 @@ app/
     memory.py
     settings.py
     dashboard.py
+    lessons.py                      # lessons, attempts, personal lessons, study plan
   schemas/
     voice.py
     voice_commands.py
@@ -74,12 +75,21 @@ app/
     sessions.py
     settings.py
     vocabulary.py
-    memory.py                       # personal memories and mistake groups
+    memory.py                       # personal memories, mistake groups, memory vectors
+    lessons.py                      # attempts, evidence, reviews, plans, generated lessons
   services/
     settings.py
     performance_evaluator.py
     performance_tracker.py
-    memory_context.py               # cached learner memory for tutor replies
+    memory_context.py               # core memory plus memories recalled by meaning
+    memory_embeddings.py            # memory vectors: backfill and recall
+    lessons/
+      catalog.py                    # seeded library plus generated lessons
+      context.py                    # lesson method, family, brief and state prompts
+      runner.py                     # one attempt inside its voice session
+      assessor.py                   # per-message lesson assessment
+      generator.py                  # personal lessons written by the tutor model
+      service.py                    # lesson and study-plan use cases
     vocabulary/
       service.py
       definer.py
