@@ -253,7 +253,6 @@ async def lifespan(app: FastAPI):
             lessons=app.state.lesson_service,
             lesson_repository=app.state.lesson_repository,
             catalog=app.state.lesson_catalog,
-            memory=app.state.memory_repository,
             credits=OpenRouterUsageClient(dashboard_client),
         )
         yield

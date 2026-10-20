@@ -1,20 +1,16 @@
-import { BookOutlined, CaretRightOutlined, CommentOutlined, FireFilled, HistoryOutlined, ReadOutlined, RightOutlined } from '@ant-design/icons'
-import { Alert, App as AntApp, Avatar, Button, Card, Col, Empty, Flex, Progress, Row, Statistic, Tag, Typography, theme } from 'antd'
+import { BookOutlined, FireFilled } from '@ant-design/icons'
+import { Alert, App as AntApp, Button, Card, Col, Empty, Flex, Progress, Row, Statistic, Tag, Typography, theme } from 'antd'
 import { Link, useNavigate, useRevalidator } from 'react-router'
 import { paths } from '../../app/paths'
-import { durationLabel, sessionKindLabel, toMinutes, trend } from '../../features/dashboard/presentation'
+import { toMinutes, trend } from '../../features/dashboard/presentation'
 import { updatePlanItem } from '../../features/lessons/api'
 import { useStartLesson } from '../../features/lessons/useStartLesson'
-import { changeLabel, timeAgo } from '../../features/progress/presentation'
-import { dashboardDimensions, semanticTone } from '../../theme/designSystem'
+import { changeLabel } from '../../features/progress/presentation'
 import Caption from '../Caption'
-import MistakeExample from '../MistakeExample'
 import { SlotRow } from '../lessons/StudyPlan'
 import PanelHeading from './PanelHeading'
 
 const CUSTOM_PREFIX = 'for-you-'
-const kindIcons = { conversation: <CommentOutlined />, lesson: <ReadOutlined />, review: <HistoryOutlined /> }
-const kindTones = { conversation: 'primary', lesson: 'success', review: 'purple' }
 
 function PanelEmpty({ description, action }) {
   const { token } = theme.useToken()
@@ -143,29 +139,6 @@ function SkillsCard({ level }) {
   </Card>
 }
 
-function FocusAreasCard({ areas, startLesson, starting }) {
-  const { token } = theme.useToken()
-  return <Card className="overview-panel" styles={{ body: { display: 'flex', flexDirection: 'column', height: '100%' } }}>
-    <PanelHeading title="Focus areas" description="Mistakes that keep coming back" action={areas.length > 0 && <ViewAll to={`${paths.memory}?tab=mistakes`}>View all</ViewAll>} />
-    {areas.length === 0
-      ? <PanelEmpty description="No recurring mistakes yet. They appear here as you practise." />
-      : <Flex vertical role="list" aria-label="Focus areas">
-        {areas.map((area, index) => <Flex vertical gap={token.marginXS} key={area.pattern_key} role="listitem"
-          style={{ paddingBlock: token.paddingSM, borderTop: index ? `${token.lineWidth}px solid ${token.colorBorderSecondary}` : undefined, paddingTop: index ? token.paddingSM : 0 }}>
-          <Flex justify="space-between" align="flex-start" gap="small">
-            <Flex vertical gap={2} className="dashboard-row-copy">
-              <Typography.Text strong>{area.label}</Typography.Text>
-              <Caption>{area.count} {area.count === 1 ? 'time' : 'times'} · last {timeAgo(area.last_seen_at)}</Caption>
-            </Flex>
-            {area.lesson_id && <Button size="small" icon={<CaretRightOutlined />} loading={starting === `focus-${area.pattern_key}`}
-              onClick={() => startLesson({ id: area.lesson_id }, { key: `focus-${area.pattern_key}` })} aria-label={`Practise ${area.label}`}>Practise</Button>}
-          </Flex>
-          {area.example && <MistakeExample said={area.example.said} better={area.example.better} />}
-        </Flex>)}
-      </Flex>}
-  </Card>
-}
-
 function VocabularyCard({ vocabulary }) {
   const { token } = theme.useToken()
   const navigate = useNavigate()
@@ -186,35 +159,7 @@ function VocabularyCard({ vocabulary }) {
   </Card>
 }
 
-function sessionPath(session) {
-  return session.kind !== 'conversation' && session.lesson_id ? paths.lesson(session.lesson_id, session.id) : paths.practice(session.id)
-}
-
-function RecentSessionsCard({ sessions }) {
-  const { token } = theme.useToken()
-  const navigate = useNavigate()
-  return <Card className="overview-panel" styles={{ body: { display: 'flex', flexDirection: 'column', height: '100%' } }}>
-    <PanelHeading title="Recent sessions" description="Your latest conversations, lessons and reviews" action={sessions.length > 0 && <ViewAll to={paths.sessions} />} />
-    {sessions.length === 0
-      ? <PanelEmpty description="No sessions yet." action={<Button type="primary" onClick={() => navigate(paths.sessions)}>Start practising</Button>} />
-      : <Flex vertical role="list" aria-label="Recent sessions">
-        {sessions.map((session, index) => {
-          const title = session.title?.trim() || 'Untitled session'
-          return <Flex key={session.id} gap="small" align="center" role="listitem" className="dashboard-list-row"
-            style={{ minHeight: dashboardDimensions.listRow, paddingBlock: token.paddingXS, borderTop: index ? `${token.lineWidth}px solid ${token.colorBorderSecondary}` : undefined }}>
-            <Avatar shape="square" size={dashboardDimensions.listAvatar} icon={kindIcons[session.kind]} style={{ ...semanticTone(token, kindTones[session.kind]), flexShrink: 0 }} aria-hidden="true" />
-            <Flex vertical gap={2} className="dashboard-row-copy">
-              <Typography.Text strong ellipsis={{ tooltip: title }}>{title}</Typography.Text>
-              <Caption>{[sessionKindLabel(session.kind), session.seconds > 0 && durationLabel(session.seconds), timeAgo(session.started_at)].filter(Boolean).join(' · ')}</Caption>
-            </Flex>
-            <Button type="text" size="small" icon={<RightOutlined />} aria-label={`Open ${title}`} onClick={() => navigate(sessionPath(session))} />
-          </Flex>
-        })}
-      </Flex>}
-  </Card>
-}
-
-/** Today's work, skills, recurring mistakes, vocabulary and recent sessions from `/api/dashboard`. */
+/** Today's work, skills and vocabulary from `/api/dashboard`. */
 export default function DashboardPanels({ dashboard }) {
   const { token } = theme.useToken()
   const { starting, error, startLesson, clearError } = useStartLesson()
@@ -229,10 +174,6 @@ export default function DashboardPanels({ dashboard }) {
           <VocabularyCard vocabulary={dashboard.vocabulary} />
         </Flex>
       </Col>
-    </Row>
-    <Row gutter={[token.margin, token.margin]}>
-      <Col xs={24} lg={12}><FocusAreasCard areas={dashboard.focus_areas} startLesson={startLesson} starting={starting} /></Col>
-      <Col xs={24} lg={12}><RecentSessionsCard sessions={dashboard.recent_sessions} /></Col>
     </Row>
   </Flex>
 }

@@ -1,4 +1,4 @@
-"""The dashboard in one read: practice, level, lessons, vocabulary, mistakes and credits.
+"""The dashboard in one read: practice, level, lessons, vocabulary and credits.
 
 Every number comes from stored practice. Sections without data yet come back
 empty (None or zero) so the client can show what to do first. Credits come from
@@ -12,9 +12,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from app.contracts.dashboard import SessionActivity
 from app.contracts.lessons import AttemptRecord, ReviewRecord
-from app.contracts.memory import MistakePatternRecord
 from app.domain.dashboard import (
     PracticeEntry,
     clamp_weeks,
@@ -26,11 +24,9 @@ from app.domain.dashboard import (
     streak_days,
 )
 from app.domain.lessons import LessonSpec
-from app.domain.study_plan import CatalogEntry, Need, lessons_for_needs
 from app.lib.llm.openrouter_usage import OpenRouterUsageClient, OpenRouterUsageError
 from app.repositories.dashboard import DashboardRepository
 from app.repositories.lessons import LessonRepository
-from app.repositories.memory import MemoryRepository
 from app.services.lessons.catalog import LessonCatalog
 from app.services.lessons.service import LessonService
 from app.services.progress.pipeline import ProgressReportService
@@ -38,8 +34,6 @@ from app.services.settings import SettingsService
 
 # The streak looks back this far; a longer streak shows as this many days.
 STREAK_LOOKBACK_DAYS = 366
-RECENT_SESSIONS = 5
-FOCUS_AREAS = 5
 CREDITS_TIMEOUT_SECONDS = 5
 
 
@@ -53,7 +47,6 @@ class DashboardService:
         lessons: LessonService,
         lesson_repository: LessonRepository,
         catalog: LessonCatalog,
-        memory: MemoryRepository,
         credits: OpenRouterUsageClient,
     ) -> None:
         self._store = store
@@ -62,7 +55,6 @@ class DashboardService:
         self._lessons = lessons
         self._lesson_repository = lesson_repository
         self._catalog = catalog
-        self._memory = memory
         self._credits = credits
 
     async def overview(self, *, zone: ZoneInfo, weeks: int, now: datetime | None = None) -> dict[str, Any]:
@@ -81,7 +73,6 @@ class DashboardService:
             attempts,
             reviews,
             lessons,
-            (mistakes, _),
             credits,
         ) = await asyncio.gather(
             self._store.sessions_since(local_midnight(today - timedelta(days=STREAK_LOOKBACK_DAYS))),
@@ -94,7 +85,6 @@ class DashboardService:
             self._lesson_repository.list_attempts(),
             self._lesson_repository.list_reviews(),
             self._catalog.all(),
-            self._memory.list_mistakes(limit=FOCUS_AREAS),
             self._read_credits(),
         )
         preferences = self._settings.snapshot()
@@ -135,8 +125,6 @@ class DashboardService:
             "reports": reports,
             "lessons": _lesson_stats(attempts, reviews, today),
             "vocabulary": vocabulary,
-            "focus_areas": _focus_areas(mistakes, self._catalog.library),
-            "recent_sessions": [_recent(session, specs) for session in _recent_sessions(sessions)],
             "credits": credits,
         }
 
@@ -221,41 +209,4 @@ def _lesson_stats(attempts: list[AttemptRecord], reviews: list[ReviewRecord], to
         "reviews_due": sum(
             review["next_review_on"] is not None and review["next_review_on"] <= today for review in reviews
         ),
-    }
-
-
-def _focus_areas(mistakes: list[MistakePatternRecord], library: list[LessonSpec]) -> list[dict[str, Any]]:
-    """The most frequent mistakes, each with its latest example and the library lesson that practises it."""
-    catalog = [CatalogEntry(lesson.id, lesson.family, tuple(lesson.patterns)) for lesson in library]
-    areas = []
-    for mistake in mistakes:
-        found = lessons_for_needs([Need(mistake["pattern_key"], mistake["occurrence_count"])], catalog)
-        example = next(iter(mistake["recent_examples"]), None)
-        areas.append(
-            {
-                "pattern_key": mistake["pattern_key"],
-                "label": mistake["label"],
-                "category": mistake["category"],
-                "count": mistake["occurrence_count"],
-                "last_seen_at": mistake["last_seen_at"].isoformat(),
-                "example": {"said": example["said"], "better": example["better"]} if example else None,
-                "lesson_id": found[0] if found else None,
-            }
-        )
-    return areas
-
-
-def _recent_sessions(sessions: list[SessionActivity]) -> list[SessionActivity]:
-    return [session for session in sessions if session["message_count"] > 0][:RECENT_SESSIONS]
-
-
-def _recent(session: SessionActivity, specs: dict[str, LessonSpec]) -> dict[str, Any]:
-    spec = specs.get(session["lesson_id"] or "")
-    return {
-        "id": str(session["id"]),
-        "title": session["title"] or (spec.title if spec else None),
-        "kind": practice_kind(session["attempt_kind"]),
-        "lesson_id": session["lesson_id"],
-        "seconds": session["duration_seconds"],
-        "started_at": session["started_at"].isoformat(),
     }

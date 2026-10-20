@@ -11,8 +11,6 @@ from pydantic import BaseModel
 from app.contracts.progress import ProgressReportRecord
 from app.schemas.progress import CefrLevel, SkillScore
 
-PracticeKind = Literal["conversation", "lesson", "review"]
-
 
 class Learner(BaseModel):
     name: str
@@ -102,31 +100,6 @@ class Vocabulary(BaseModel):
     added_last_month: int
 
 
-class MistakeExample(BaseModel):
-    said: str
-    better: str
-
-
-class FocusArea(BaseModel):
-    pattern_key: str
-    label: str
-    category: str
-    count: int
-    last_seen_at: datetime
-    example: MistakeExample | None
-    # The library lesson that practises this pattern, if there is one.
-    lesson_id: str | None
-
-
-class RecentSession(BaseModel):
-    id: UUID
-    title: str | None
-    kind: PracticeKind
-    lesson_id: str | None
-    seconds: int
-    started_at: datetime
-
-
 class Credits(BaseModel):
     remaining: float | None
     used: float | None
@@ -141,8 +114,6 @@ class DashboardResponse(BaseModel):
     level: Level | None
     lessons: Lessons
     vocabulary: Vocabulary
-    focus_areas: list[FocusArea]
-    recent_sessions: list[RecentSession]
     credits: Credits
 
     @classmethod

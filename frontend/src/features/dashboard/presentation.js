@@ -70,7 +70,3 @@ export function greeting(name) {
   const shown = name?.trim()
   return shown ? `Welcome back, ${shown} 👋` : 'Welcome back 👋'
 }
-
-export function sessionKindLabel(kind) {
-  return { conversation: 'Conversation', lesson: 'Lesson', review: 'Review' }[kind] || 'Conversation'
-}

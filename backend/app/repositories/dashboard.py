@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.contracts.dashboard import DashboardStorageError, SessionActivity, VocabularyCounts
 from app.lib.logger import app_logger
-from app.models import LessonAttempt, Message, Session, VocabularyItem
+from app.models import LessonAttempt, Session, VocabularyItem
 
 
 class DashboardRepository:
@@ -32,20 +32,9 @@ class DashboardRepository:
             ) from None
 
     async def sessions_since(self, since: datetime) -> list[SessionActivity]:
-        """Sessions started at or after `since`, newest first, with their lesson attempt if any."""
-        message_count = (
-            select(func.count(Message.id)).where(Message.session_id == Session.id).scalar_subquery()
-        )
+        """Sessions started at or after `since`, newest first, with their lesson attempt's kind if any."""
         statement = (
-            select(
-                Session.id,
-                Session.title,
-                Session.started_at,
-                Session.duration_seconds,
-                message_count.label("message_count"),
-                LessonAttempt.kind.label("attempt_kind"),
-                LessonAttempt.lesson_id,
-            )
+            select(Session.started_at, Session.duration_seconds, LessonAttempt.kind.label("attempt_kind"))
             .outerjoin(LessonAttempt, LessonAttempt.session_id == Session.id)
             .where(Session.started_at >= since)
             .order_by(Session.started_at.desc())
@@ -54,13 +43,9 @@ class DashboardRepository:
             rows = (await session.execute(statement)).mappings()
             return [
                 {
-                    "id": row["id"],
-                    "title": row["title"],
                     "started_at": row["started_at"],
                     "duration_seconds": row["duration_seconds"],
-                    "message_count": row["message_count"] or 0,
                     "attempt_kind": row["attempt_kind"],
-                    "lesson_id": row["lesson_id"],
                 }
                 for row in rows
             ]

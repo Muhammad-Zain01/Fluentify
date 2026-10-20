@@ -113,9 +113,9 @@ The page uses Flex for its vertical stack and Ant Design Row/Col for grids.
    The fourth MetricCard, Credits (`DashboardCreditsCard`, OpenRouter usage, success-tinted wallet icon), shows the remaining credit for the configured API key as “0.53 USD” (two decimals, “USD” as the suffix, never a $ sign) with the caption “0.97 USD used”. Credits come with the rest of the dashboard; when OpenRouter fails only this card shows “—”, the caption “Credits are unavailable” and a small text Retry icon button (with a tooltip) that reloads the dashboard. There is no separate credits panel.
    The four cards use 16px gutters: one per row on phones, two per row from sm, and all four in a single row from lg (992px). There is no Total Sessions card. Never split them into uneven rows on desktop.
 3. Chart row: Practice activity spans 15/24 columns and Practice mix 9/24 at xl and above. Below xl they stack. One Segmented control on Practice activity switches both between 4 and 8 weeks.
-4. Panel row: Today (daily-goal ring, streak and today's plan slots or due reviews, reusing the study plan's `SlotRow`), Skills (the latest report's five skills with level tags and score bars) and Focus areas (top recurring mistakes with one example and a Practise button when a library lesson covers the pattern). Three columns at xxl, two at lg, stacked below.
-5. Last row: Vocabulary (saved, practising, added this month vs last) at 10/24 and Recent sessions (last five, typed Conversation / Lesson / Review) at 14/24 from lg.
-6. Every panel has an empty state with the next step (generate a report, build a study plan, add vocabulary, start practising) instead of zeros or sample data.
+4. Panel row: Today (daily-goal ring, streak and today's plan slots or due reviews, reusing the study plan's `SlotRow`) at 14/24, beside a column with Skills (the latest report's five skills with level tags and score bars) above Vocabulary (saved, practising, added this month vs last) at 10/24, from xl. Below xl they stack.
+5. Every panel has an empty state with the next step (generate a report, build a study plan, add vocabulary) instead of zeros or sample data.
+6. There are no Focus areas or Recent sessions panels; recurring mistakes live on Memory and sessions on Sessions. Don't reintroduce them unless asked.
 
 ### Chart specifications
 
@@ -250,7 +250,7 @@ Not offered on purpose: account deletion (Danger Zone), account preferences (lan
 
 ## 9. Data, state and accessibility
 
-The dashboard shows only real data. `dashboardLoader` makes one `GET /api/dashboard` request with the browser's IANA time zone, so days, streaks, “today” and the month boundaries follow the learner's calendar; a failed load uses the route error page. Every number is counted on the backend from stored sessions (active time), lesson attempts and reviews, the study plan, completed weekly reports, mistake memory, vocabulary and settings. The client only formats and slices it (for example the 4 / 8 week toggle). Do not infer learning accuracy from session/message counts, and keep unmeasured skills (pronunciation, listening) off the dashboard.
+The dashboard shows only real data. `dashboardLoader` makes one `GET /api/dashboard` request with the browser's IANA time zone, so days, streaks, “today” and the month boundaries follow the learner's calendar; a failed load uses the route error page. Every number is counted on the backend from stored sessions (active time), lesson attempts and reviews, the study plan, completed weekly reports, vocabulary and settings. The client only formats and slices it (for example the 4 / 8 week toggle). Do not infer learning accuracy from session/message counts, and keep unmeasured skills (pronunciation, listening) off the dashboard.
 
 - Use labels for every icon-only action and accessible names for search/filter/range controls.
 - Retain semantic heading levels, keyboard activation, visible Ant Design focus states, modal escape/close actions, and chart labels.

@@ -66,29 +66,8 @@ class PracticeRuleTests(unittest.TestCase):
         self.assertEqual(previous_month_start(date(2026, 1, 15)), date(2025, 12, 1))
 
 
-def session(started_at: datetime, seconds: int, attempt_kind=None, lesson_id=None, messages=4):
-    return {
-        "id": uuid4(),
-        "title": None if lesson_id else "Weekend plans",
-        "started_at": started_at,
-        "duration_seconds": seconds,
-        "message_count": messages,
-        "attempt_kind": attempt_kind,
-        "lesson_id": lesson_id,
-    }
-
-
-def mistake(pattern_key: str, count: int, label: str):
-    return {
-        "id": uuid4(),
-        "category": "grammar",
-        "pattern_key": pattern_key,
-        "label": label,
-        "occurrence_count": count,
-        "recent_examples": [{"said": "He go", "better": "He goes", "why": "", "seen_at": "2026-10-19"}],
-        "first_seen_at": datetime(2026, 9, 1, tzinfo=UTC),
-        "last_seen_at": datetime(2026, 10, 19, tzinfo=UTC),
-    }
+def session(started_at: datetime, seconds: int, attempt_kind=None):
+    return {"started_at": started_at, "duration_seconds": seconds, "attempt_kind": attempt_kind}
 
 
 def report(cefr: float, skills=()):
@@ -114,7 +93,6 @@ def build_service(
     plan=None,
     attempts=(),
     reviews=(),
-    mistakes=(),
     credits=None,
     vocabulary=None,
 ):
@@ -132,8 +110,6 @@ def build_service(
     repository = Mock()
     repository.list_attempts = AsyncMock(return_value=list(attempts))
     repository.list_reviews = AsyncMock(return_value=list(reviews))
-    memory = Mock()
-    memory.list_mistakes = AsyncMock(return_value=(list(mistakes), len(mistakes)))
     reader = Mock()
     reader.get_credits = AsyncMock(
         side_effect=credits if isinstance(credits, Exception) else None,
@@ -146,7 +122,6 @@ def build_service(
         lessons=lessons,
         lesson_repository=repository,
         catalog=FakeCatalog(),
-        memory=memory,
         credits=reader,
     )
     return service, store
@@ -170,8 +145,6 @@ class DashboardServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             overview["lessons"], {"completed": 0, "in_progress": 0, "mastered": 0, "reviews_due": 0}
         )
-        self.assertEqual(overview["focus_areas"], [])
-        self.assertEqual(overview["recent_sessions"], [])
         self.assertEqual(overview["credits"], {"remaining": 1.68, "used": 0.32, "error": None})
 
     async def test_practice_is_bucketed_by_local_day_and_kind(self):
@@ -180,9 +153,9 @@ class DashboardServiceTests(unittest.IsolatedAsyncioTestCase):
         service, store = build_service(
             sessions=[
                 session(late, 600),
-                session(datetime(2026, 10, 19, 10, tzinfo=UTC), 300, "lesson", "past-simple"),
-                session(datetime(2026, 10, 12, 10, tzinfo=UTC), 120, "review", "articles"),
-                session(datetime(2026, 10, 11, 10, tzinfo=UTC), 0, messages=0),
+                session(datetime(2026, 10, 19, 10, tzinfo=UTC), 300, "lesson"),
+                session(datetime(2026, 10, 12, 10, tzinfo=UTC), 120, "review"),
+                session(datetime(2026, 10, 11, 10, tzinfo=UTC), 0),
             ]
         )
         overview = await service.overview(zone=KARACHI, weeks=2, now=NOW)
@@ -197,10 +170,6 @@ class DashboardServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(overview["practice"]["last_7_days_seconds"], 900)
         self.assertEqual(overview["practice"]["previous_7_days_seconds"], 120)
         self.assertEqual(days["2026-10-12"]["review"], 120)
-        recent = overview["recent_sessions"]
-        self.assertEqual([item["kind"] for item in recent], ["conversation", "lesson", "review"])
-        # A lesson session without a title shows its lesson's title.
-        self.assertEqual(recent[1]["title"], next(spec.title for spec in LIBRARY if spec.id == "past-simple"))
 
     async def test_today_lists_plan_slots_and_resumes_open_lessons(self):
         session_id = uuid4()
@@ -307,15 +276,6 @@ class DashboardServiceTests(unittest.IsolatedAsyncioTestCase):
             [("articles", "review", True)],
         )
 
-    async def test_focus_areas_link_to_a_lesson_when_one_practises_the_pattern(self):
-        service, _ = build_service(
-            mistakes=[mistake("verb_tense", 9, "Verb tense"), mistake("not_in_library", 2, "Rare")]
-        )
-        areas = (await service.overview(zone=KARACHI, weeks=8, now=NOW))["focus_areas"]
-        self.assertEqual(areas[0]["lesson_id"], "past-simple")
-        self.assertEqual(areas[0]["example"], {"said": "He go", "better": "He goes"})
-        self.assertIsNone(areas[1]["lesson_id"])
-
     async def test_credit_failure_only_empties_credits(self):
         service, _ = build_service(credits=OpenRouterUsageError("OpenRouter credits are unavailable."))
         overview = await service.overview(zone=KARACHI, weeks=8, now=NOW)
@@ -355,8 +315,6 @@ class DashboardApiTests(unittest.TestCase):
                 "level",
                 "lessons",
                 "vocabulary",
-                "focus_areas",
-                "recent_sessions",
                 "credits",
             },
         )
