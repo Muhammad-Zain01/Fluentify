@@ -11,12 +11,13 @@ Fields:
   - `correct`: true when they got the target right there.
   - `better`: when `correct` is false, the same words corrected; an empty string when correct.
 
-  Be strict about what counts. Only the lesson's target counts: mistakes in other grammar or vocabulary are never uses and never errors. If the learner's words are natural, correct English, they are not an error, even when the target word would also fit: "I started working", "I took the first class", "I ordered some books" and "create a project" are fine and are not make/do uses at all. Never change a correct word into the target word. A sentence that does not need the target is not a use. When unsure, leave it out.
+  Only the lesson's target counts; other mistakes are never uses. Natural, correct English is never an error, even when the target word would also fit ("I took the first class" is not a make/do use). When unsure, leave it out.
 - `clue_result`: when there is an open clue: `fixed` if the message repairs the mistake in the clued sentence, `still_wrong` if they tried and the mistake is still there, `none` if they did not try. Always `none` when there is no open clue.
 - `new_sentence`: true when the learner made a sentence of their own with the target, not a repetition of one the tutor gave or one they already said.
 - `expressions_used`: lesson expressions used correctly and naturally, copied exactly from the lesson's list. Never list an expression the learner did not say.
 - `expressions_misused`: lesson expressions the learner tried but used wrongly, copied exactly from the list.
 - `style_ok`: style lessons only: true if the message is in the target style, false if it is not. Null for other lessons or when the message is not an attempt.
+- `not_applicable`: topics the learner says do not fit their life, in one or two words each ("best friend", "job", "chores"). Usually empty.
 - `goals_achieved`: role-play steps only: the numbers (starting at 0) of the scenario goals this message clearly achieves. Empty otherwise.
 
 Return only the JSON object matching the schema.

@@ -128,6 +128,7 @@ class VoiceSession:
             request_close=self.request_close,
             context=self._reply_context,
             on_reply_saved=self._on_reply_saved,
+            lesson_card=self._lesson_card,
         )
         self._capture_service = CaptureService(
             session_id=session_id,
@@ -178,6 +179,9 @@ class VoiceSession:
             sources.append(self._lesson.messages())
         results = await asyncio.gather(*sources)
         return [message for messages in results for message in messages]
+
+    def _lesson_card(self, card: dict) -> dict | str:
+        return self._lesson.review_card(card) if self._lesson is not None else card
 
     def _on_memory_saved(self) -> None:
         """An evaluation saved memory: reload it for the next reply and embed what is new."""

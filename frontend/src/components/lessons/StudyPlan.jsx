@@ -34,7 +34,7 @@ function BuildPlan({ needs, building, onBuild }) {
   </Card>
 }
 
-function SlotRow({ slot, lesson, next, starting, readOnly, onStart, onSkip }) {
+export function SlotRow({ slot, lesson, next, starting, readOnly, onStart, onSkip }) {
   const { token } = theme.useToken()
   const compact = Grid.useBreakpoint().sm === false
   const done = slot.status === 'done'

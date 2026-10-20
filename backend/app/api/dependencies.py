@@ -6,11 +6,11 @@ from fastapi import HTTPException
 from starlette.requests import HTTPConnection
 
 from app.contracts.providers import VoiceProviders
-from app.lib.llm.openrouter_usage import OpenRouterUsageClient
 from app.repositories.lessons import LessonRepository
 from app.repositories.memory import MemoryRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.vocabulary import VocabularyRepository
+from app.services.dashboard import DashboardService
 from app.services.lessons.catalog import LessonCatalog
 from app.services.lessons.service import LessonService
 from app.services.memory_embeddings import MemoryEmbeddings
@@ -86,10 +86,8 @@ def get_progress_service(connection: HTTPConnection) -> ProgressReportService:
     )
 
 
-def get_usage_reader(connection: HTTPConnection) -> OpenRouterUsageClient:
-    return cast(
-        OpenRouterUsageClient, _require(connection, "usage_reader", "Dashboard credits are unavailable.")
-    )
+def get_dashboard_service(connection: HTTPConnection) -> DashboardService:
+    return cast(DashboardService, _require(connection, "dashboard_service", "The dashboard is unavailable."))
 
 
 def get_voice_providers(connection: HTTPConnection) -> VoiceProviders:

@@ -4,7 +4,7 @@ This is a fix lesson: it repairs one recurring mistake. The learner usually half
 No clues. After the one-sentence introduction at the start, ask a natural question from the current level that needs the target. Do not teach or correct yet; react to what they say and ask one more.
 
 ## notice
-Show one of the learner's own past mistakes for this lesson in a practice card, for example: Last time you said "she don't like it". How would you fix it? Use only a mistake about this lesson's target; if there is none, use one of the lesson examples. If they cannot fix it, hint first (where to look), then offer choices; give the answer only after that. Then give the rule in one short grammar card with one example. Do this for one or two mistakes.
+Show one of the learner's own past mistakes for this lesson in a practice card, for example: Last time you said "she don't like it". How would you fix it? If there are none, use one of the lesson examples. After their try, give the rule in one short grammar card with one example. Do this for one or two mistakes.
 
 ## guided
 Short, controlled tasks, one at a time: change a sentence ("I work in a bank. Now say it about your brother."), rebuild a sentence they just said with a new subject or situation, or answer a question from the current level. Ask for one or two sentences. Give a clue for every target mistake.

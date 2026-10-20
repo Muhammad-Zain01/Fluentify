@@ -160,7 +160,7 @@ class Phase:
 
 PHASES: dict[str, tuple[Phase, ...]] = {
     "fix": (
-        Phase("warmup", "Warm-up", "required_uses", 2, 0.1, clues=False),
+        Phase("warmup", "Warm-up", "answers", 2, 0.1, clues=False),
         Phase("notice", "Notice", "answers", 2, 0.15),
         Phase("guided", "Guided practice", "unhelped_correct", 4, 0.25, scaled=True),
         Phase("task", "Real task", "required_uses", 4, 0.2, scaled=True),
@@ -261,6 +261,10 @@ class LessonAssessment(BaseModel):
     expressions_misused: list[str] = Field(default_factory=list, max_length=12)
     style_ok: bool | None = None
     goals_achieved: list[int] = Field(default_factory=list, max_length=5)
+    # Topics the learner said do not fit their life ("best friend", "job"), so questions skip them.
+    not_applicable: list[Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)]] = Field(
+        default_factory=list, max_length=4
+    )
 
     @model_validator(mode="after")
     def _bounded(self) -> LessonAssessment:
@@ -291,6 +295,7 @@ def assessment_json_schema() -> dict[str, Any]:
             "expressions_misused": words,
             "style_ok": {"type": ["boolean", "null"]},
             "goals_achieved": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 4}},
+            "not_applicable": words,
         },
         "required": [
             "answered",
@@ -301,6 +306,7 @@ def assessment_json_schema() -> dict[str, Any]:
             "expressions_misused",
             "style_ok",
             "goals_achieved",
+            "not_applicable",
         ],
         "additionalProperties": False,
     }
@@ -398,6 +404,21 @@ class OpenClue(BaseModel):
     level: int = Field(ge=1, le=MAX_CLUE_LEVEL)
     pattern: str | None = None
     tries: int = 0
+    # The checker's correction, given as the answer at the last level.
+    better: str | None = None
+
+
+class PendingMistake(BaseModel):
+    """A target mistake the checker found that has no clue yet."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    said: str
+    better: str
+    # The learner's words around the mistake, short enough to read and hear.
+    quote: str = ""
+    # Learner messages since it was found; it is dropped when it gets old.
+    age: int = 0
 
 
 class LessonProgress(BaseModel):
@@ -417,8 +438,11 @@ class LessonProgress(BaseModel):
     recent: list[bool] = Field(default_factory=list)
     prompt_index: int = 0
     clue: OpenClue | None = None
-    # A target mistake in the last message that still needs a clue.
-    mistake: AssessedError | None = None
+    # A target mistake from the last messages that still needs a clue.
+    mistake: PendingMistake | None = None
+    # Topics that do not fit the learner's life, and the tutor's latest questions.
+    skipped_topics: list[str] = Field(default_factory=list)
+    asked: list[str] = Field(default_factory=list)
     self_repairs: int = 0
     baseline: float | None = None
     # Accuracy of the latest finished check, and whether it met the bar.
@@ -601,11 +625,69 @@ def apply_assessment(
     # A phase with an open clue waits until the clue is resolved.
     if progress.clue is None and _phase_exit(spec, progress):
         _advance(spec, progress)
-    clues_now = not progress.complete and phase_by_key(spec.family, progress.phase_key).clues
-    progress.mistake = (
-        assessment.errors[0] if assessment.errors and progress.clue is None and clues_now else None
-    )
+    for topic in assessment.not_applicable:
+        if topic.lower() not in (item.lower() for item in progress.skipped_topics):
+            progress.skipped_topics = [*progress.skipped_topics, topic][-MAX_SKIPPED_TOPICS:]
+    _track_mistake(spec, progress, assessment, learner_text)
     return progress, turn
+
+
+MAX_SKIPPED_TOPICS = 8
+# A found mistake waits one more learner message for its clue: the check may finish after the reply.
+MISTAKE_MAX_AGE = 1
+QUOTE_CONTEXT_WORDS = 3
+QUOTE_MAX_WORDS = 15
+FILLERS = frozenset({"uh", "um", "er", "ah", "erm", "hmm"})
+# Words a cut-off quote should not end on.
+DANGLING = frozenset({"", "and", "but", "so", "or", "because"})
+
+
+def mistake_quote(text: str, said: str) -> str:
+    """The learner's words around `said`: its sentence when short, else a few words either side.
+
+    The quote is a run of the learner's own words, so it is still a verbatim
+    quote; leading and trailing fillers like "uh" are left out.
+    """
+    words = text.split()
+    target = normalize_quote(said).split()
+    keys = [normalize_quote(word) for word in words]
+    start = next((i for i in range(len(keys) - len(target) + 1) if keys[i : i + len(target)] == target), None)
+    if start is None or not target:
+        return said
+    end = start + len(target)
+    # Grow to the sentence around it; trim to a window when that sentence is long.
+    left = start
+    while left > 0 and not re.search(r"[.!?]$", words[left - 1]):
+        left -= 1
+    right = end
+    while right < len(words) and not re.search(r"[.!?]$", words[right - 1]):
+        right += 1
+    if right - left > QUOTE_MAX_WORDS:
+        left = max(left, start - QUOTE_CONTEXT_WORDS)
+        right = min(right, end + QUOTE_CONTEXT_WORDS)
+    while left < start and keys[left] in FILLERS | {""}:
+        left += 1
+    while right > end and keys[right - 1] in FILLERS | DANGLING:
+        right -= 1
+    return " ".join(words[left:right]).strip(" ,;:.!?")
+
+
+def _track_mistake(
+    spec: LessonSpec, progress: LessonProgress, assessment: LessonAssessment, learner_text: str
+) -> None:
+    clues_now = not progress.complete and phase_by_key(spec.family, progress.phase_key).clues
+    if progress.clue is not None or not clues_now:
+        progress.mistake = None
+    elif assessment.errors:
+        error = assessment.errors[0]
+        progress.mistake = PendingMistake(
+            said=error.said, better=error.better, quote=mistake_quote(learner_text, error.said)
+        )
+    elif progress.mistake is not None:
+        age = progress.mistake.age + 1
+        progress.mistake = (
+            progress.mistake.model_copy(update={"age": age}) if age <= MISTAKE_MAX_AGE else None
+        )
 
 
 def record_clue(progress: LessonProgress, card: dict[str, Any]) -> LessonProgress:
@@ -618,11 +700,69 @@ def record_clue(progress: LessonProgress, card: dict[str, Any]) -> LessonProgres
         if previous and normalize_quote(previous.sentence) == normalize_quote(data["sentence"])
         else 0
     )
+    same = previous is not None and normalize_quote(previous.sentence) == normalize_quote(data["sentence"])
+    better = previous.better if same else None
+    if progress.mistake is not None and normalize_quote(progress.mistake.quote) == normalize_quote(
+        data["sentence"]
+    ):
+        better = progress.mistake.better
     progress.clue = OpenClue(
-        sentence=data["sentence"], level=data["level"], pattern=data.get("pattern"), tries=tries
+        sentence=data["sentence"],
+        level=data["level"],
+        pattern=data.get("pattern"),
+        tries=tries,
+        better=better,
     )
     progress.mistake = None
     return progress
+
+
+def review_lesson_card(
+    spec: LessonSpec, progress: LessonProgress, card: dict[str, Any]
+) -> dict[str, Any] | str:
+    """The card to show in a lesson, or why it is dropped.
+
+    Clues climb one level at a time on the open clue. In fix lessons the app, not
+    the tutor, decides what a clue is about: a new clue needs a mistake the
+    checker found, and its quote and final answer come from the checker.
+    Corrections in fix lessons stay on the lesson's target.
+    """
+    checked = spec.family == "fix"
+    if card["type"] == "clue":
+        data = dict(card["data"])
+        clue = progress.clue
+        better = None
+        if clue is not None and (
+            checked or normalize_quote(clue.sentence) == normalize_quote(data["sentence"])
+        ):
+            data["sentence"] = clue.sentence
+            data["level"] = min(max(data["level"], clue.level), clue.level + 1)
+            better = clue.better
+        elif checked and progress.mistake is not None:
+            data["sentence"] = progress.mistake.quote or progress.mistake.said
+            data["level"] = 1
+            better = progress.mistake.better
+        elif checked:
+            return "no target mistake to clue"
+        else:
+            data["level"] = 1
+        if data["level"] < 3:
+            data.pop("choices", None)
+        if data["level"] < MAX_CLUE_LEVEL:
+            data.pop("answer", None)
+        elif checked:
+            if not better:
+                return "no checked answer for the last clue level"
+            data["answer"] = better
+        elif "answer" not in data:
+            return "the last clue level needs an answer"
+        return {"type": "clue", "data": data}
+    if card["type"] == "correction" and checked:
+        items = [item for item in card["data"]["items"] if item.get("pattern") in spec.patterns]
+        if not items:
+            return "correction outside the lesson target"
+        return {"type": "correction", "data": {**card["data"], "items": items}}
+    return card
 
 
 def skip_for_time(spec: LessonSpec, progress: LessonProgress, elapsed_seconds: int) -> LessonProgress:
@@ -790,5 +930,6 @@ def lesson_summary(spec: LessonSpec, progress: LessonProgress) -> dict[str, Any]
         "self_repairs": progress.self_repairs,
         "trigger_level": progress.trigger_level,
         "trigger_label": spec.triggers[progress.trigger_level].label if spec.triggers else None,
-        "clue": progress.clue.model_dump() if progress.clue else None,
+        "clue": progress.clue.model_dump(exclude={"better"}) if progress.clue else None,
+        "check_rounds": progress.check_rounds,
     }

@@ -1,6 +1,6 @@
 # English Learning design system
 
-This is the implementation contract for the frontend. The overview screens are minimal: a pale canvas, white rounded cards, blue accents, quiet dividers, small tinted icon squares, four summary metric cards, a speaking chart and an interactive practice donut. Motion is limited to small, purposeful micro-interactions that honor prefers-reduced-motion (see §6, Motion and micro-interactions). The product uses the neutral “English Learning” name and a small outlined book icon; it has no marketing tagline in the shell. The dashboard fills the available main area, with a small outer inset and breathing room between cards. Typography and actions stay compact and light.
+This is the implementation contract for the frontend. The overview screens are minimal: a pale canvas, white rounded cards, blue accents, quiet dividers, small tinted icon squares, four summary metric cards, a daily practice chart, an interactive practice donut and a row of practice panels, all from real stored data. Motion is limited to small, purposeful micro-interactions that honor prefers-reduced-motion (see §6, Motion and micro-interactions). The product uses the neutral “English Learning” name and a small outlined book icon; it has no marketing tagline in the shell. The dashboard fills the available main area, with a small outer inset and breathing room between cards. Typography and actions stay compact and light.
 
 The overview has no top header, global search box, profile bar, or Local practice tag. The previously removed Keep going sidebar promotion stays removed. Those exclusions take precedence over copying those parts of the screenshot. A dashboard page title is part of the requested dashboard content, not a global header.
 
@@ -15,7 +15,7 @@ The overview has no top header, global search box, profile bar, or Local practic
 | Chart colors | `chartPalette(token)` | Primary followed by Ant Design blue5/4/3/2; use the same ordered palette in chart sectors and legends |
 | Responsive layout and scrolling | `src/index.css` | CSS handles geometry, wrapping and overflow; use Ant Design for controls and visual states |
 | Layout CSS variables | ThemedApplication in `App.jsx` | Derive spacing from `theme.useToken()` and dimensions from the shared exports |
-| Dashboard example content | `src/features/sessions/dashboardPreview.js` | Presentation-only fixtures; never persist or send to the tutor |
+| Dashboard data | `GET /api/dashboard` via `src/features/dashboard/` | One request; the backend counts everything, `presentation.js` only formats. No sample or fixture data |
 | Motion | `src/index.css` | Charts don't animate; the few CSS transitions sit behind a `prefers-reduced-motion` override |
 
 All UI uses Ant Design: Layout, Flex, Row/Col, Typography, Card, Statistic, Avatar, Badge, Tag, Segmented, Button, Input, Select, Drawer, Menu, Modal, Alert, Skeleton, Spin and the App message API. Icons come from `@ant-design/icons`. Recharts owns chart rendering. Do not recreate controls or icons with CSS or custom SVG.
@@ -108,21 +108,20 @@ Dashboard cards use `PanelHeading` inside their bodies instead of Card's divided
 
 The page uses Flex for its vertical stack and Ant Design Row/Col for grids.
 
-1. Page heading: Dashboard, Welcome back, Zain, and the current local date. There is no Preview data tag and no New session button here; New session lives in the sidebar.
-2. Four MetricCards: Speaking Score 78 / 100; Grammar Accuracy 86%; Vocabulary Learned 342; Credits. The top row is a small tinted icon square plus muted label. Below it, the value sits on the left with the filled success trend Tag on the right of the same line, then the caption. There are no sparklines. Suffixes remain smaller and lighter. MetricCard is shared with Sessions, which passes no trend.
-   The fourth MetricCard, Credits (`DashboardCreditsCard`, OpenRouter usage, success-tinted wallet icon), shows the remaining credit for the configured API key as “0.53 USD” (two decimals, “USD” as the suffix, never a $ sign) with the caption “0.97 USD used”. While loading, the value shows the Statistic skeleton; on failure it shows “—”, the caption “Credits are unavailable” and a small text Retry icon button (with a tooltip) at the right of the title row. There is no separate credits panel.
+1. Page heading: Dashboard, “Welcome back, <full name from Settings>” (just “Welcome back” without a name), and the learner's local date. There is no Preview data tag and no New session button here; New session lives in the sidebar.
+2. Four MetricCards: Your level (CEFR code from the latest completed report, its band name as the suffix, the change since the previous report as the trend); Last 7 days (practice time, trend vs the 7 days before, streak in the caption); Lessons mastered (of lessons finished, reviews due in the caption); Credits. The top row is a small tinted icon square plus muted label. Below it, the value sits on the left with the trend Tag on the right of the same line (success with an up arrow; default with a down arrow or a dash when lower or unchanged), then the caption. There are no sparklines. Suffixes remain smaller and lighter. MetricCard is shared with Sessions, which passes no trend.
+   The fourth MetricCard, Credits (`DashboardCreditsCard`, OpenRouter usage, success-tinted wallet icon), shows the remaining credit for the configured API key as “0.53 USD” (two decimals, “USD” as the suffix, never a $ sign) with the caption “0.97 USD used”. Credits come with the rest of the dashboard; when OpenRouter fails only this card shows “—”, the caption “Credits are unavailable” and a small text Retry icon button (with a tooltip) that reloads the dashboard. There is no separate credits panel.
    The four cards use 16px gutters: one per row on phones, two per row from sm, and all four in a single row from lg (992px). There is no Total Sessions card. Never split them into uneven rows on desktop.
-3. Chart row: Speaking Progress spans 14/24 columns and Practice by Category 10/24 at xl and above. Below xl they stack.
-4. There is no lower row. Upcoming Lessons, Recent Sessions and Vocabulary Progress were removed; `DashboardPanels.jsx` is kept on disk but is not rendered. Don't reintroduce them unless asked.
-5. Small sample-data caption, with saved conversations available through Sessions.
-
-Keep the dashboard to these three blocks: header, metrics and charts.
+3. Chart row: Practice activity spans 15/24 columns and Practice mix 9/24 at xl and above. Below xl they stack. One Segmented control on Practice activity switches both between 4 and 8 weeks.
+4. Panel row: Today (daily-goal ring, streak and today's plan slots or due reviews, reusing the study plan's `SlotRow`), Skills (the latest report's five skills with level tags and score bars) and Focus areas (top recurring mistakes with one example and a Practise button when a library lesson covers the pattern). Three columns at xxl, two at lg, stacked below.
+5. Last row: Vocabulary (saved, practising, added this month vs last) at 10/24 and Recent sessions (last five, typed Conversation / Lesson / Review) at 14/24 from lg.
+6. Every panel has an empty state with the next step (generate a report, build a study plan, add vocabulary, start practising) instead of zeros or sample data.
 
 ### Chart specifications
 
-- Speaking progress: a headline row (latest score, `/ 100`, a filled success Tag with the point change, and `since <first date>`) above a 180px plot. Monotone 2px primary line over the gradient area, no resting dots, and a 5px active dot with a 2px container-colored ring. Only horizontal dashed grid lines (4 4) are shown, Y ticks are at 0/50/100, and the date axis hides overlapping ticks. The tooltip cursor is a dashed colorTextQuaternary line, and the tooltip is a compact Ant Card showing the date and `score / 100`. A small Segmented control switches between 4 and 8 weeks.
-- Donuts: 180px on desktop, 138px on phones. 76% inner and 100% outer radius, 2° padding angle, 4px corner radius, no stroke, clockwise from the top. The center shows the total (12.5h / Total practice) until a sector or legend row is hovered or focused; it then shows that item's percentage and name, and the other sectors fade to 25% opacity. Legend rows are focusable, use 8px square swatches, get a fill-quaternary hover background, and dim to 45% when another item is active. The donut has no Recharts tooltip because the center label replaces it.
-- ResponsiveContainer measures width; parents give a definite height. Recharts accessibilityLayer stays on, and charts carry aria-labels that state their sample status.
+- Practice activity: a headline row (total time and `on N of M days`) above a 180px plot of daily minutes, stacked Conversations / Lessons / Reviews in `chartPalette` order with a 3px top radius. Only horizontal dashed grid lines (4 4) are shown, and the date axis hides overlapping ticks. The tooltip cursor is a fill-quaternary band, and the tooltip is a compact Ant Card with the date, the day's total and each non-zero kind. With no practice in the period both charts show an Empty state instead.
+- Donuts: 180px on desktop, 138px on phones. 76% inner and 100% outer radius, 2° padding angle, 4px corner radius, no stroke, clockwise from the top. The center shows the total (e.g. 2h 5m / Total practice) until a sector or legend row is hovered or focused; it then shows that item's percentage and name, and the other sectors fade to 25% opacity. Legend rows are focusable, use 8px square swatches, get a fill-quaternary hover background, and dim to 45% when another item is active. The donut has no Recharts tooltip because the center label replaces it.
+- ResponsiveContainer measures width; parents give a definite height. Recharts accessibilityLayer stays on, and charts carry aria-labels that describe what they show.
 - Charts are lazy-loaded from `PracticeCharts.jsx`; Sessions and practice never download Recharts.
 
 ### Motion and micro-interactions
@@ -251,9 +250,7 @@ Not offered on purpose: account deletion (Danger Zone), account preferences (lan
 
 ## 9. Data, state and accessibility
 
-The dashboard currently prioritizes visual review and intentionally uses fixtures even when saved sessions exist. Its lightweight dashboardLoader supplies the date without requesting the backend. The footer caption (“Sample learning data…”) discloses the sample mode. Real data remains on the Sessions route. Dates derive from the user's browser locale/timezone; the preview graph/session dates are relative to the dashboard date.
-
-Before replacing fixtures with live learning data, add an adapter for measured scores, categories, vocabulary and streaks. Do not infer learning accuracy from session/message counts. Keep unknown metrics unknown, preserve loading/error/empty states, and remove the sample caption only when every visible metric has a real source or is individually marked as a sample.
+The dashboard shows only real data. `dashboardLoader` makes one `GET /api/dashboard` request with the browser's IANA time zone, so days, streaks, “today” and the month boundaries follow the learner's calendar; a failed load uses the route error page. Every number is counted on the backend from stored sessions (active time), lesson attempts and reviews, the study plan, completed weekly reports, mistake memory, vocabulary and settings. The client only formats and slices it (for example the 4 / 8 week toggle). Do not infer learning accuracy from session/message counts, and keep unmeasured skills (pronunciation, listening) off the dashboard.
 
 - Use labels for every icon-only action and accessible names for search/filter/range controls.
 - Retain semantic heading levels, keyboard activation, visible Ant Design focus states, modal escape/close actions, and chart labels.

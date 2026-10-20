@@ -4,7 +4,7 @@ import json
 from collections.abc import Sequence
 
 from app.contracts.conversation import HistoryMessage
-from app.domain.evidence import quoted_from
+from app.domain.evidence import normalize_quote, quoted_from
 from app.domain.learning_ui import card_json_schema
 from app.domain.settings import LearnerPreferences
 from app.lib.prompts import PromptLoader
@@ -51,3 +51,30 @@ def misquoted_clue(card: dict, history: Sequence[HistoryMessage]) -> str | None:
     if any(quoted_from(card["data"]["sentence"], text) for text in learner):
         return None
     return "clue sentence is not quoted from the learner"
+
+
+def review_card(card: dict, history: Sequence[HistoryMessage]) -> dict | str:
+    """The card to show, or why it is dropped.
+
+    Speech-to-text decides the learner's punctuation and capitals, so a fix that
+    changes only those is no fix, and an answer equal to their words is no answer.
+    """
+    if reason := misquoted_clue(card, history):
+        return reason
+    data = card["data"]
+    if card["type"] == "correction":
+        items = [
+            item
+            for item in data["items"]
+            if normalize_quote(item["original"]) != normalize_quote(item["corrected"])
+        ]
+        if not items:
+            return "correction changes only punctuation"
+        return {**card, "data": {**data, "items": items}}
+    if (
+        card["type"] == "clue"
+        and data.get("answer")
+        and normalize_quote(data["answer"]) == normalize_quote(data["sentence"])
+    ):
+        return "clue answer repeats the learner's words"
+    return card

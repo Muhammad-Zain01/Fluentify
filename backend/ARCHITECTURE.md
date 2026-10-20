@@ -77,8 +77,10 @@ app/
     vocabulary.py
     memory.py                       # personal memories, mistake groups, memory vectors
     lessons.py                      # attempts, evidence, reviews, plans, generated lessons
+    dashboard.py                    # read-only practice and vocabulary aggregates
   services/
     settings.py
+    dashboard.py                    # the whole dashboard in one read
     performance_evaluator.py
     performance_tracker.py
     memory_context.py               # core memory plus memories recalled by meaning

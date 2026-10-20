@@ -139,6 +139,9 @@ export default function LessonSessionPanels({ lesson, sessionId, chat, state }) 
 
   return <Flex vertical gap={token.marginSM} className="lesson-panels">
     {state.complete && <LessonComplete lesson={lesson} state={state} seconds={chat.activeSeconds} />}
+    {state.check_rounds > 0 && !state.complete && state.check_accuracy != null && <Alert type="info" showIcon
+      title={`Final check: ${Math.round(state.check_accuracy * 100)}%`}
+      description={`It needs ${state.criteria.find(item => item.id === 'accuracy')?.target ?? 90}%. One more round of practice, then another check.`} />}
     {state.clue && !state.complete && <Alert type="warning" showIcon icon={<QuestionCircleOutlined />}
       title="Fix your sentence" description={<>“{state.clue.sentence}” — try again in your next message. Hint {state.clue.level} of 4.</>} />}
     <GoalProgress lesson={lesson} state={state} started={started} />

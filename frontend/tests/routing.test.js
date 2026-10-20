@@ -46,10 +46,6 @@ test('session loader forwards navigation cancellation; practice route never crea
   const overview = await loaders.overviewLoader({ request })
   assert.equal(overview.sessions.length, 0)
   assert.equal(Number.isNaN(Date.parse(overview.asOf)), false)
-  const listCalls = calls.length
-  const dashboard = loaders.dashboardLoader()
-  assert.equal(Number.isNaN(Date.parse(dashboard.asOf)), false)
-  assert.equal(calls.length, listCalls, 'dashboard preview must load without requesting the sessions backend')
   const shouldReload = (current, next) => loaders.shouldRevalidateSessions({
     currentUrl: new URL(current, 'http://localhost'), nextUrl: new URL(next, 'http://localhost'), defaultShouldRevalidate: true,
   })

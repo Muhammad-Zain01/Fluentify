@@ -1,31 +1,22 @@
-import { ArrowUpOutlined } from '@ant-design/icons'
-import { Card, Col, Flex, Grid, Row, Segmented, Tag, Typography, theme } from 'antd'
-import { useId, useState } from 'react'
-import { Area, AreaChart, CartesianGrid, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { dashboardPreview, previewProgress } from '../../features/sessions/dashboardPreview'
+import { Card, Col, Empty, Flex, Grid, Row, Segmented, Typography, theme } from 'antd'
+import { useState } from 'react'
+import { Bar, BarChart, CartesianGrid, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { activityRows, durationLabel, PRACTICE_KINDS, practiceMix } from '../../features/dashboard/presentation'
 import { chartDimensions, chartPalette } from '../../theme/designSystem'
 import Caption from '../Caption'
 import PanelHeading from './PanelHeading'
 
-
-function ChartTooltip({ active, payload, label }) {
+function ActivityTooltip({ active, payload, label }) {
   const { token } = theme.useToken()
   if (!active || !payload?.length) return null
+  const total = payload.reduce((sum, item) => sum + item.value, 0)
   return <Card size="small" role="status" styles={{ body: { padding: `${token.paddingXXS}px ${token.paddingXS}px` } }} style={{ boxShadow: token.boxShadowSecondary }}>
     <Flex vertical>
       <Caption>{label}</Caption>
-      <Typography.Text strong>{payload[0].value} / 100</Typography.Text>
+      <Typography.Text strong>{total} min</Typography.Text>
+      {payload.filter(item => item.value > 0).map(item => <Caption key={item.dataKey}>{item.name}: {item.value} min</Caption>)}
     </Flex>
   </Card>
-}
-
-function AreaGradient({ id, color }) {
-  return <defs>
-    <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stopColor={color} stopOpacity={0.22} />
-      <stop offset="100%" stopColor={color} stopOpacity={0} />
-    </linearGradient>
-  </defs>
 }
 
 export function DistributionChart({ data, value, caption, small = false, label }) {
@@ -66,45 +57,54 @@ export function DistributionChart({ data, value, caption, small = false, label }
   </Flex>
 }
 
-function SpeakingProgress({ now }) {
+function NoPractice() {
+  return <Flex justify="center" align="center" style={{ minHeight: chartDimensions.plotHeight }}>
+    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No practice in this period yet." />
+  </Flex>
+}
+
+function PracticeActivity({ rows, weeks, onWeeks }) {
   const { token } = theme.useToken()
-  const gradient = useId()
-  const [weeks, setWeeks] = useState(8)
-  const data = previewProgress(now, weeks)
-  const latest = data.at(-1).score
+  const colors = chartPalette(token)
+  const total = rows.reduce((sum, row) => sum + PRACTICE_KINDS.reduce((day, kind) => day + row[kind.key], 0), 0)
+  const practised = rows.filter(row => PRACTICE_KINDS.some(kind => row[kind.key] > 0)).length
   const tickStyle = { fill: token.colorTextTertiary, fontSize: token.fontSizeSM, fontFamily: token.fontFamily }
   return <Card className="overview-panel">
-    <PanelHeading title="Speaking Progress" description="Your speaking score over time" action={<Segmented size="small" aria-label="Speaking progress time range" value={weeks} onChange={setWeeks} options={[{ value: 4, label: '4 weeks' }, { value: 8, label: '8 weeks' }]} />} />
+    <PanelHeading title="Practice activity" description="Minutes you practised each day"
+      action={<Segmented size="small" aria-label="Practice activity time range" value={weeks} onChange={onWeeks} options={[{ value: 4, label: '4 weeks' }, { value: 8, label: '8 weeks' }]} />} />
     <Flex align="baseline" gap="small" wrap style={{ marginBottom: token.marginSM }}>
-      <Typography.Text strong style={{ fontSize: token.fontSizeHeading2, lineHeight: 1 }}>{latest}</Typography.Text>
-      <Typography.Text type="secondary">/ 100</Typography.Text>
-      <Tag color="success" icon={<ArrowUpOutlined />}>{latest - data[0].score} pts</Tag>
-      <Caption>since {data[0].label}</Caption>
+      <Typography.Text strong style={{ fontSize: token.fontSizeHeading2, lineHeight: 1 }}>{durationLabel(total * 60)}</Typography.Text>
+      <Caption>on {practised} of {rows.length} days</Caption>
     </Flex>
-    <ResponsiveContainer width="100%" height={chartDimensions.plotHeight} minWidth={0}>
-      <AreaChart data={data} accessibilityLayer aria-label="Sample speaking scores over time, out of 100" margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-        <AreaGradient id={gradient} color={token.colorPrimary} />
+    {total === 0 ? <NoPractice /> : <ResponsiveContainer width="100%" height={chartDimensions.plotHeight} minWidth={0}>
+      <BarChart data={rows} accessibilityLayer aria-label={`Minutes practised each day over the last ${weeks} weeks`} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
         <CartesianGrid vertical={false} stroke={token.colorBorderSecondary} strokeDasharray="4 4" />
         <XAxis dataKey="label" axisLine={false} tickLine={false} tick={tickStyle} height={28} minTickGap={18} />
-        <YAxis domain={[0, 100]} ticks={[0, 50, 100]} axisLine={false} tickLine={false} tick={tickStyle} width={28} />
-        <Tooltip content={<ChartTooltip />} cursor={{ stroke: token.colorTextQuaternary, strokeDasharray: '3 3' }} animationDuration={150} />
-        <Area key={weeks} type="monotone" dataKey="score" name="Speaking score" stroke={token.colorPrimary} strokeWidth={2} fill={`url(#${gradient})`} dot={false}
-          activeDot={{ r: 5, fill: token.colorPrimary, stroke: token.colorBgContainer, strokeWidth: 2 }} isAnimationActive={false} />
-      </AreaChart>
-    </ResponsiveContainer>
+        <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={tickStyle} width={32} />
+        <Tooltip content={<ActivityTooltip />} cursor={{ fill: token.colorFillQuaternary }} animationDuration={150} />
+        {PRACTICE_KINDS.map((kind, index) => <Bar key={kind.key} dataKey={kind.key} name={kind.label} stackId="practice" fill={colors[index]}
+          radius={index === PRACTICE_KINDS.length - 1 ? [3, 3, 0, 0] : 0} isAnimationActive={false} />)}
+      </BarChart>
+    </ResponsiveContainer>}
   </Card>
 }
 
-export default function PracticeCharts({ now }) {
+/** Daily practice minutes and the conversation / lesson / review split over the chosen weeks. */
+export default function PracticeCharts({ days }) {
   const { token } = theme.useToken()
+  const [weeks, setWeeks] = useState(4)
+  const shown = days.slice(-weeks * 7)
+  const mix = practiceMix(shown)
+  const summary = mix.sectors.map(sector => `${sector.name.toLowerCase()} ${sector.value}%`).join(', ')
   return <Row gutter={[token.margin, token.margin]}>
-    <Col xs={24} xl={14}>
-      <SpeakingProgress now={now} />
+    <Col xs={24} xl={15}>
+      <PracticeActivity rows={activityRows(days, weeks)} weeks={weeks} onWeeks={setWeeks} />
     </Col>
-    <Col xs={24} xl={10}>
+    <Col xs={24} xl={9}>
       <Card className="overview-panel">
-        <PanelHeading title="Practice by Category" description="Time spent in each practice area" />
-        <DistributionChart data={dashboardPreview.categories} value="12.5h" caption="Total practice" label="Sample practice distribution: conversation 38%, pronunciation 22%, grammar 18%, listening 12%, vocabulary 10%" />
+        <PanelHeading title="Practice mix" description={`Where your time went in the last ${weeks} weeks`} />
+        {mix.total === 0 ? <NoPractice />
+          : <DistributionChart data={mix.sectors} value={durationLabel(mix.total)} caption="Total practice" label={`Practice time: ${summary}`} />}
       </Card>
     </Col>
   </Row>

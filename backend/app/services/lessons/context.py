@@ -65,12 +65,8 @@ def lesson_brief(spec: LessonSpec, mistakes: list[MistakeExample]) -> str:
 def _clue_line(progress: LessonProgress) -> str:
     clue = progress.clue
     if clue is None and progress.mistake is not None:
-        mistake = progress.mistake
-        return (
-            f'Target mistake in their last message: "{mistake.said}" (correct: "{mistake.better}"). '
-            "Send a level 1 clue card that quotes the complete sentence containing it, exactly as they "
-            "said it. Do not give or hint at the correction yet."
-        )
+        return f'Target mistake to clue now, at level 1: "{progress.mistake.quote or progress.mistake.said}".'
+
     if clue is None:
         return "Open clue: none."
     if clue.level >= MAX_CLUE_LEVEL:
@@ -119,6 +115,15 @@ def lesson_state(spec: LessonSpec, progress: LessonProgress, *, elapsed_seconds:
         )
     if phase.clues:
         lines.append(f"- {_clue_line(progress)}")
+    if progress.skipped_topics:
+        lines.append(f"- Topics that do not fit the learner's life: {', '.join(progress.skipped_topics)}.")
+    if progress.asked:
+        lines.append(f"- Already asked: {' | '.join(progress.asked)}")
+    if progress.check_rounds and progress.check_accuracy is not None and progress.phase.answers == 0:
+        lines.append(
+            f"- They just finished the check at {round(progress.check_accuracy * 100)}% "
+            f"(needs {round(spec.success.accuracy * 100)}%): one more round of practice, then another check."
+        )
     if spec.expressions and spec.family != "fix":
         unused = [item for item in spec.expressions if item not in progress.expressions]
         target = distinct_target(spec)

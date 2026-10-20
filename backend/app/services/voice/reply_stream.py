@@ -47,9 +47,9 @@ class ReplyStreamService:
         llm: LlmClient,
         messages: list[dict[str, str]],
         *,
-        reject_card: Callable[[dict], str | None] | None = None,
+        review_card: Callable[[dict], dict | str] | None = None,
     ) -> AsyncIterator[ReplyEvent]:
-        """`reject_card` returns why a valid card must still be dropped, such as a clue that misquotes."""
+        """`review_card` returns the card to show, possibly adjusted, or why a valid card must still be dropped."""
         segmenter = TextSegmenter(max_chars=self._max_phrase_chars)
         blocks = VisualBlockParser()
         tool_calls = ToolCallAssembler()
@@ -101,13 +101,14 @@ class ReplyStreamService:
                             if isinstance(item, BlockDropped):
                                 yield ReplyCardDropped(item.reason)
                                 continue
-                            if reject_card is not None and (reason := reject_card(item.card)):
-                                yield ReplyCardDropped(reason)
+                            card = item.card if review_card is None else review_card(item.card)
+                            if isinstance(card, str):
+                                yield ReplyCardDropped(card)
                                 continue
-                            yield ReplyCard(item.card)
+                            yield ReplyCard(card)
                             spoken = True
                             # Spoken from the validated card, never from the raw JSON.
-                            for phrase in segmenter.feed(card_speech(item.card)):
+                            for phrase in segmenter.feed(card_speech(card)):
                                 yield SpeechPhrase(phrase)
                             remainder = segmenter.finish()
                             if remainder:

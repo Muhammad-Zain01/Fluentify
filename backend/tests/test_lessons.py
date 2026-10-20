@@ -21,8 +21,10 @@ from app.domain.lessons import (
     apply_assessment,
     lesson_criteria,
     lesson_percent,
+    mistake_quote,
     record_clue,
     relevant_mistakes,
+    review_lesson_card,
     skip_for_time,
     start_progress,
     verify_assessment,
@@ -48,7 +50,7 @@ from app.services.lessons.context import family_prompt, lesson_brief, lesson_sta
 from app.services.lessons.generator import GenerateRequest, LessonGenerator
 from app.services.lessons.runner import LessonRunner
 from app.services.lessons.service import LessonService, needs_from_mistakes
-from app.services.voice.context import misquoted_clue
+from app.services.voice.context import misquoted_clue, review_card
 
 LIBRARY = load_lesson_seed()
 BY_ID = {lesson.id: lesson for lesson in LIBRARY}
@@ -234,7 +236,9 @@ class CheckerTests(unittest.TestCase):
             "",
         )
         self.assertEqual(progress.mistake.said, "did a mistake")
-        self.assertIn("Send a level 1 clue card", lesson_state(self.spec, progress, elapsed_seconds=0))
+        self.assertIn(
+            'clue now, at level 1: "did a mistake"', lesson_state(self.spec, progress, elapsed_seconds=0)
+        )
         progress = record_clue(progress, clue("I did a mistake", 1, "collocations"))
         self.assertIsNone(progress.mistake)
         warmup, _ = apply_assessment(
@@ -255,6 +259,128 @@ class CheckerTests(unittest.TestCase):
         check = run(self.spec, check, CORRECT, WRONG, CORRECT)
         self.assertEqual(lesson_percent(self.spec, check), 60, "two correct of six")
         self.assertEqual(lesson_criteria(self.spec, check)[1].count, 2)
+
+
+class LessonCardTests(unittest.TestCase):
+    """The app, not the tutor, decides what a clue is about and what its answer is."""
+
+    spec = lesson("subject-verb-agreement")
+
+    def guided(
+        self,
+        text="Uh so my brother go to work at six every day.",
+        said="my brother go",
+        better="my brother goes",
+    ):
+        progress = start_progress(self.spec).model_copy(update={"phase_index": 2})
+        assessment = assessed(required_uses=1, correct=0, errors=[{"said": said, "better": better}])
+        return apply_assessment(self.spec, progress, assessment, text)[0]
+
+    def test_a_clue_needs_a_checked_mistake_and_uses_its_short_quote(self):
+        clean = start_progress(self.spec).model_copy(update={"phase_index": 2})
+        self.assertEqual(
+            review_lesson_card(self.spec, clean, clue("There is nothing about that I know", 1)),
+            "no target mistake to clue",
+        )
+        progress = self.guided()
+        card = review_lesson_card(self.spec, progress, clue("whatever Mira quoted", 3))
+        self.assertEqual(card["data"]["sentence"], "so my brother go to work at six every day")
+        self.assertEqual(card["data"]["level"], 1, "a new clue starts at level 1")
+
+    def test_levels_climb_one_at_a_time_and_the_answer_comes_from_the_checker(self):
+        progress = record_clue(self.guided(), clue("so my brother go to work at six every day", 1))
+        self.assertEqual(progress.clue.better, "my brother goes")
+        jump = {"type": "clue", "data": {"sentence": "x", "level": 4, "answer": "I did my class"}}
+        card = review_lesson_card(self.spec, progress, jump)
+        self.assertEqual((card["data"]["level"], card["data"]["sentence"]), (2, progress.clue.sentence))
+        self.assertNotIn("answer", card["data"])
+        last = progress.model_copy(update={"clue": progress.clue.model_copy(update={"level": 3})})
+        card = review_lesson_card(self.spec, last, jump)
+        self.assertEqual(card["data"]["answer"], "my brother goes")
+
+    def test_corrections_stay_on_the_lesson_target(self):
+        card = validate_card(
+            {
+                "type": "correction",
+                "data": {
+                    "items": [
+                        {"original": "it. I know", "corrected": "it that I know", "pattern": "word_order"},
+                        {
+                            "original": "she make",
+                            "corrected": "she makes",
+                            "pattern": "subject_verb_agreement",
+                        },
+                    ]
+                },
+            }
+        )
+        kept = review_lesson_card(self.spec, start_progress(self.spec), card)
+        self.assertEqual([item["original"] for item in kept["data"]["items"]], ["she make"])
+        only_other = {"type": "correction", "data": {"items": card["data"]["items"][:1]}}
+        self.assertEqual(
+            review_lesson_card(self.spec, start_progress(self.spec), only_other),
+            "correction outside the lesson target",
+        )
+
+    def test_grow_lessons_keep_their_clues_on_the_ladder(self):
+        spec = lesson("contrast-whereas")
+        card = review_lesson_card(
+            spec, start_progress(spec), clue("I like cities but she likes towns", 2, "idea_connection")
+        )
+        self.assertEqual(card["data"]["level"], 1)
+
+    def test_quotes_are_short_and_skip_fillers(self):
+        self.assertEqual(
+            mistake_quote("Uh no, there no, she go home. Then we eat.", "she go"), "no, there no, she go home"
+        )
+        long = (
+            "I think that maybe tomorrow my brother go to the office early because he has a very long meeting"
+        )
+        self.assertEqual(
+            mistake_quote(long, "my brother go"), "that maybe tomorrow my brother go to the office"
+        )
+        self.assertEqual(mistake_quote("He said hi.", "not there"), "not there")
+
+    def test_a_mistake_waits_one_message_for_its_clue(self):
+        progress = self.guided()
+        quiet = assessed(required_uses=1, correct=1)
+        progress, _ = apply_assessment(self.spec, progress, quiet, "He goes.")
+        self.assertEqual(progress.mistake.age, 1)
+        progress, _ = apply_assessment(self.spec, progress, quiet, "He goes.")
+        self.assertIsNone(progress.mistake)
+
+    def test_topics_that_do_not_apply_questions_asked_and_a_failed_check_reach_the_state(self):
+        progress = start_progress(self.spec)
+        progress, _ = apply_assessment(
+            self.spec, progress, assessed(not_applicable=["best friend"]), "I have no best friend."
+        )
+        progress, _ = apply_assessment(
+            self.spec, progress, assessed(not_applicable=["Best friend", "job"]), "No job."
+        )
+        self.assertEqual(progress.skipped_topics, ["best friend", "job"])
+        progress = progress.model_copy(
+            update={"asked": ["What does your sister do?"], "check_rounds": 1, "check_accuracy": 0.5}
+        )
+        text = lesson_state(self.spec, progress, elapsed_seconds=0)
+        self.assertIn("do not fit the learner's life: best friend, job", text)
+        self.assertIn("Already asked: What does your sister do?", text)
+        self.assertIn("check at 50% (needs 90%)", text)
+
+    def test_general_cards_ignore_punctuation_only_fixes(self):
+        history = [{"role": "user", "content": "There is nothing about it. I know."}]
+        punctuation = validate_card(
+            {"type": "correction", "data": {"items": [{"original": "it. I know", "corrected": "it, I know"}]}}
+        )
+        self.assertEqual(review_card(punctuation, history), "correction changes only punctuation")
+        same = {
+            "type": "clue",
+            "data": {
+                "sentence": "There is nothing about it",
+                "level": 4,
+                "answer": "There is nothing about it.",
+            },
+        }
+        self.assertEqual(review_card(same, history), "clue answer repeats the learner's words")
 
 
 class GrowStyleRoleplayTests(unittest.TestCase):
@@ -507,6 +633,15 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Question ideas:", state["content"])
         self.assertIn("what this lesson practises", state["content"], "the first reply introduces the lesson")
 
+    async def test_replies_record_their_question_and_clue(self):
+        spec = lesson("subject-verb-agreement")
+        runner, repository, _ = self.make(spec, FakeAssessor())
+        runner.on_reply_saved(
+            [{"type": "text", "data": {"text": "Nice. What does your sister do? Tell me."}}]
+        )
+        self.assertEqual(runner.progress.asked, ["What does your sister do?"])
+        self.assertEqual(runner.review_card(clue("She work", 1)), "no target mistake to clue")
+
     async def test_a_reply_waits_briefly_for_the_message_it_answers(self):
         spec = lesson("subject-verb-agreement")
         progress = start_progress(spec).model_copy(update={"phase_index": 2})
@@ -524,14 +659,19 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         )
         runner.on_learner_message("She work at a bank.", "Where does she work?")
         _, state = await runner.messages()
-        self.assertIn('Target mistake in their last message: "She work"', state["content"])
+        self.assertIn('clue now, at level 1: "She work at a bank"', state["content"])
 
     async def test_each_message_is_assessed_saved_and_sent(self):
         spec = lesson("subject-verb-agreement")
-        runner, repository, send = self.make(spec, FakeAssessor({"required_uses": 2, "correct": 1}))
+        runner, repository, send = self.make(
+            spec, FakeAssessor({"required_uses": 2, "correct": 1}, {"required_uses": 0, "correct": 0})
+        )
         runner.on_learner_message("She work and he goes.", "What do they do?")
         await runner.drain()
-        evidence = repository.save_progress.await_args.kwargs["evidence"]
+        self.assertEqual(runner.progress.phase_key, "warmup", "the warm-up needs two answers")
+        runner.on_learner_message("They live nearby.", "Where do they live?")
+        await runner.drain()
+        evidence = repository.save_progress.await_args_list[0].kwargs["evidence"]
         self.assertEqual(
             (evidence["phase"], evidence["required_uses"], evidence["correct"]), ("warmup", 2, 1)
         )

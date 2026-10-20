@@ -39,7 +39,7 @@ from app.contracts.voice import (
 )
 from app.lib.logger import app_logger
 from app.lib.prompts import PromptLoader
-from app.services.voice.context import learner_context, misquoted_clue, visual_card_instructions
+from app.services.voice.context import learner_context, review_card, visual_card_instructions
 from app.services.voice.conversation import llm_messages
 from app.services.voice.reply_stream import ReplyStreamService
 from app.services.voice.state import CUT_OFF_MARKER, INTERRUPTED_MARKER, ResponseTurn
@@ -62,6 +62,7 @@ class VoiceTurnService:
         request_close: Callable[[], Awaitable[None]],
         context: Callable[[], Awaitable[list[dict[str, str]]]] | None = None,
         on_reply_saved: Callable[[], None] | None = None,
+        lesson_card: Callable[[dict], dict | str] | None = None,
     ) -> None:
         self.session_id = session_id
         self._deps, self._sink = deps, sink
@@ -71,6 +72,8 @@ class VoiceTurnService:
         self._context = context
         # Called once each completed reply is in the history.
         self._on_reply_saved = on_reply_saved
+        # Adjusts or drops cards during a lesson; checked before the general card rules.
+        self._lesson_card = lesson_card
         self.active_turn: ResponseTurn | None = None
         # Set once the client declares it can render visual cards.
         self.ui_cards = False
@@ -127,7 +130,7 @@ class VoiceTurnService:
                         *context,
                         *llm_messages(history),
                     ],
-                    reject_card=lambda card: misquoted_clue(card, history),
+                    review_card=lambda card: self._review_card(card, history),
                 )
             ) as events:
                 async for event in events:
@@ -214,6 +217,13 @@ class VoiceTurnService:
                 self.active_turn = None
             self._sink.forget_turn(turn.turn_id)
             app_logger.content("llm.reply", text=turn.text)
+
+    def _review_card(self, card: dict, history) -> dict | str:
+        if self._lesson_card is not None:
+            card = self._lesson_card(card)
+            if isinstance(card, str):
+                return card
+        return review_card(card, history)
 
     async def _on_text_delta(self, turn: ResponseTurn, text: str) -> None:
         if not text:

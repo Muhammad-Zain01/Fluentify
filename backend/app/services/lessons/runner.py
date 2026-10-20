@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from datetime import date
 from typing import Any
@@ -29,6 +30,7 @@ from app.domain.lessons import (
     lesson_percent,
     lesson_summary,
     record_clue,
+    review_lesson_card,
     skip_for_time,
     start_progress,
 )
@@ -40,6 +42,15 @@ from app.services.lessons.assessor import AssessmentError, LessonAssessor
 from app.services.lessons.context import lesson_brief, lesson_state
 
 SendState = Callable[[dict[str, Any]], Awaitable[None]]
+# The tutor's latest questions, listed so the next ones are new.
+RECENT_QUESTIONS = 5
+
+
+def last_question(parts: list[dict[str, Any]]) -> str | None:
+    """The last question in the reply's text, if it asked one."""
+    text = " ".join(part["data"].get("text", "") for part in parts if part.get("type") == "text")
+    questions = re.findall(r"[^.!?]*\?", text)
+    return " ".join(questions[-1].split()) if questions else None
 
 
 def stored_progress(spec: LessonSpec, attempt: AttemptRecord) -> LessonProgress:
@@ -119,13 +130,26 @@ class LessonRunner:
         self._pending.add(task)
         task.add_done_callback(self._pending.discard)
 
+    def review_card(self, card: dict[str, Any]) -> dict[str, Any] | str:
+        """The card the tutor may show now, or why it is dropped."""
+        if self.progress.complete:
+            return card
+        return review_lesson_card(self.spec, self.progress, card)
+
     def on_reply_saved(self, parts: list[dict[str, Any]]) -> None:
-        """Remember a clue the tutor just gave, so the next assessment knows what to check."""
-        clue = next((part for part in reversed(parts) if part.get("type") == "clue"), None)
-        if clue is None or self.progress.complete:
+        """Remember the tutor's question and any clue it gave, so the next steps build on them."""
+        if self.progress.complete:
             return
-        self.progress = record_clue(self.progress, clue)
-        self._tasks.start(self._save(None, completed=False))
+        question = last_question(parts)
+        if question:
+            self.progress = self.progress.model_copy(
+                update={"asked": [*self.progress.asked, question][-RECENT_QUESTIONS:]}
+            )
+        clue = next((part for part in reversed(parts) if part.get("type") == "clue"), None)
+        if clue is not None:
+            self.progress = record_clue(self.progress, clue)
+        if question or clue is not None:
+            self._tasks.start(self._save(None, completed=False))
 
     async def drain(self) -> None:
         """Wait for assessments already started (tests and shutdown)."""
@@ -158,6 +182,8 @@ class LessonRunner:
             progress, turn = apply_assessment(self.spec, base, assessment, learner_text)
             if latest_clue is not base.clue and not progress.complete:
                 progress = progress.model_copy(update={"clue": latest_clue, "mistake": None})
+            # Questions are recorded from replies, never by the assessment.
+            progress = progress.model_copy(update={"asked": self.progress.asked})
             self.progress = progress
             evidence = _evidence(assessment, turn)
             app_logger.event(

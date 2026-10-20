@@ -1,4 +1,4 @@
-import { ArrowUpOutlined } from '@ant-design/icons'
+import { ArrowDownOutlined, ArrowUpOutlined, MinusOutlined } from '@ant-design/icons'
 import { Avatar, Card, Flex, Statistic, Tag, Typography, theme } from 'antd'
 import { semanticTone } from '../../theme/designSystem'
 import Caption from '../Caption'
@@ -6,6 +6,19 @@ import Caption from '../Caption'
 function MetricValue({ value, suffix, loading }) {
   const { token } = theme.useToken()
   return <Statistic value={value} loading={loading} suffix={suffix && <Typography.Text type="secondary" style={{ fontSize: token.fontSize }}>{suffix}</Typography.Text>} styles={{ content: { fontWeight: token.fontWeightStrong, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' } }} />
+}
+
+const trendLook = {
+  up: { color: 'success', icon: <ArrowUpOutlined /> },
+  down: { color: 'default', icon: <ArrowDownOutlined /> },
+  flat: { color: 'default', icon: <MinusOutlined /> },
+}
+
+function TrendTag({ trend }) {
+  // A plain string is an increase; `{ label, direction }` can also go down or stay flat.
+  const { label, direction } = typeof trend === 'string' ? { label: trend, direction: 'up' } : trend
+  const look = trendLook[direction] || trendLook.up
+  return <Tag color={look.color} icon={look.icon} style={{ marginInlineEnd: 0 }}>{label}</Tag>
 }
 
 /**
@@ -29,7 +42,7 @@ export default function MetricCard({ title, value, icon, tone = 'primary', capti
         {/* The trend sits beside the value so the title row keeps its width in narrow cards. */}
         <Flex align="center" justify="space-between" gap="small" wrap>
           <MetricValue value={value} suffix={suffix} loading={loading} />
-          {trend && <Tag color="success" icon={<ArrowUpOutlined />} style={{ marginInlineEnd: 0 }}>{trend}</Tag>}
+          {trend && <TrendTag trend={trend} />}
         </Flex>
         {caption && <Caption>{caption}</Caption>}
       </Flex>

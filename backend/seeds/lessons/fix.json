@@ -133,9 +133,9 @@
         {"said": "Can you make me a favour?", "better": "Can you do me a favour?", "why": "We do favours."}
       ],
       "triggers": [
-        {"label": "chores and tasks", "prompts": ["What chores do you do at home, and which do you hate?", "What tasks did you do at work or school today?"]},
-        {"label": "decisions and mistakes", "prompts": ["Tell me about a big decision you made this year.", "What is a mistake you made that taught you something?"]},
-        {"label": "mixing both", "prompts": ["How do you make progress when you do something difficult?", "Tell me about a favour someone did for you and how it made a difference."]},
+        {"label": "your day", "prompts": ["What did you do this morning, and did you make any plans for the evening?", "What do you usually do first when you start studying, and how do you make sure you don't get distracted?"]},
+        {"label": "decisions and mistakes", "prompts": ["What is a decision you made this year, and what did you do to prepare for it?", "Tell me about a mistake you made while learning something new and what you did next."]},
+        {"label": "progress and effort", "prompts": ["How do you make progress when you do something difficult?", "What could you do this week to make your project better?"]},
         {"label": "fast talk", "prompts": ["In one minute, tell me everything you made and did last week."]}
       ],
       "success": {"uses": 6, "accuracy": 0.9}

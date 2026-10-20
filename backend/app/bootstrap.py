@@ -25,12 +25,14 @@ from app.lib.seed_files import load_lesson_seed
 from app.lib.stt import providers as stt_adapters
 from app.lib.tasks import TaskSupervisor
 from app.lib.tts.kokoro_fastapi import KokoroFastApiTts, fetch_voice_ids
+from app.repositories.dashboard import DashboardRepository
 from app.repositories.lessons import LessonRepository
 from app.repositories.memory import MemoryRepository
 from app.repositories.progress import ProgressRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.settings import SettingsRepository
 from app.repositories.vocabulary import VocabularyRepository
+from app.services.dashboard import DashboardService
 from app.services.lessons.catalog import LessonCatalog
 from app.services.lessons.generator import LessonGenerator
 from app.services.lessons.service import LessonService
@@ -244,5 +246,14 @@ async def lifespan(app: FastAPI):
         )
         app.state.vocabulary_definer = VocabularyDefiner(runtime.create_llm())
         app.state.speech_service = SpeechService(app.state.voice_providers)
-        app.state.usage_reader = OpenRouterUsageClient(dashboard_client)
+        app.state.dashboard_service = DashboardService(
+            DashboardRepository(session_factory),
+            settings=settings_service,
+            progress=app.state.progress_service,
+            lessons=app.state.lesson_service,
+            lesson_repository=app.state.lesson_repository,
+            catalog=app.state.lesson_catalog,
+            memory=app.state.memory_repository,
+            credits=OpenRouterUsageClient(dashboard_client),
+        )
         yield
