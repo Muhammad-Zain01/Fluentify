@@ -77,6 +77,17 @@ class SessionsApiTests(unittest.TestCase):
         self.assertEqual(client.get(f"/api/voice/sessions/{record['id']}").status_code, 404)
         self.assertEqual(client.get("/api/voice/sessions/not-a-uuid").status_code, 422)
 
+    def test_lesson_identity_is_included_in_lists_and_details_even_after_renaming(self):
+        client, persistence, record = self.make_client()
+        record.update(lesson_id="linking-ideas", title="My renamed conversation")
+        listed = client.get("/api/voice/sessions").json()
+        detail = client.get(f"/api/voice/sessions/{record['id']}").json()
+        self.assertEqual(listed[0]["lesson_id"], "linking-ideas")
+        self.assertEqual(detail["lesson_id"], "linking-ideas")
+        persistence.rename.return_value = record
+        renamed = client.patch(f"/api/voice/sessions/{record['id']}", json={"title": "Another name"})
+        self.assertEqual(renamed.json()["lesson_id"], "linking-ideas")
+
     def test_rename_cleans_the_title_and_rejects_blank_or_long_titles(self):
         client, persistence, record = self.make_client()
         persistence.rename.return_value = {**record, "title": "Job Interview"}

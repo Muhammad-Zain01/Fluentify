@@ -3,7 +3,7 @@ import contextlib
 import io
 import json
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import httpx
 from support.providers import voice_providers
@@ -17,6 +17,7 @@ from app.contracts.tts import (
     TtsConnectionError,
 )
 from app.contracts.voice import (
+    AssistantTextDone,
     ReplyText,
     SpeechPhrase,
     TurnCancelled,
@@ -178,7 +179,7 @@ class CancellationTests(unittest.IsolatedAsyncioTestCase):
 
 
 class TurnServiceTests(unittest.IsolatedAsyncioTestCase):
-    def make_service(self, llm, *, speech=None):
+    def make_service(self, llm, *, speech=None, on_reply_saved=None):
         sink, history = RecordingSink(), ConversationBuffer()
         history.append("user", "Tell me about your day.")
         speech = speech or FakeSpeech()
@@ -192,6 +193,7 @@ class TurnServiceTests(unittest.IsolatedAsyncioTestCase):
             sink=sink,
             conversations=history,
             request_close=close_socket,
+            on_reply_saved=on_reply_saved,
         )
         self.addAsyncCleanup(service.drop_tts)
         return service, sink, history, speech
@@ -239,6 +241,60 @@ class TurnServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(history.snapshot()[-1]["content"], INTERRUPTED_MARKER)
         self.assertFalse(any(isinstance(e, TurnCompleted) for e in sink.events))
         self.assertTrue(any(isinstance(e, TurnCancelled) for e in sink.events))
+
+    async def test_stopping_a_spoken_lesson_keeps_its_saved_vocabulary_cards(self):
+        prepared = asyncio.Event()
+
+        class Reply:
+            async def stream_chat(self, messages):
+                yield TextDelta(
+                    'Let us learn a useful expression. <json>{"type":"vocabulary",'
+                    '"data":{"expression":"look into","meaning":"investigate something"}}</json>'
+                    " What would you investigate?"
+                )
+                prepared.set()
+                await asyncio.Event().wait()
+
+        saved = Mock()
+        service, _, history, _ = self.make_service(Reply(), on_reply_saved=saved)
+        service.ui_cards = True
+        await service.start()
+        await asyncio.wait_for(prepared.wait(), 0.3)
+        saved.assert_not_called()
+        turn = service.active_turn
+
+        def check_saved_parts():
+            self.assertEqual(history.snapshot()[-1]["parts"][1]["type"], "vocabulary")
+            self.assertTrue(turn.history_committed)
+
+        saved.side_effect = check_saved_parts
+        await asyncio.wait_for(service.cancel("client_request"), 0.3)
+        saved.assert_called_once()
+
+    async def test_stopping_audio_keeps_finished_text_in_the_next_turn_context(self):
+        class Reply:
+            async def stream_chat(self, messages):
+                yield TextDelta("A complete explanation. What would you try next?")
+                yield Completed("stop", None)
+
+        saved = Mock()
+        service, sink, history, _ = self.make_service(
+            Reply(), speech=FakeSpeech(acknowledge=False), on_reply_saved=saved
+        )
+        await service.start()
+
+        async def wait_for_text():
+            while not any(isinstance(event, AssistantTextDone) for event in sink.events):
+                await asyncio.sleep(0)
+
+        await asyncio.wait_for(wait_for_text(), 0.3)
+        await asyncio.wait_for(service.cancel("client_request"), 0.3)
+        self.assertEqual(
+            history.snapshot()[-1]["content"], "A complete explanation. What would you try next?"
+        )
+        saved.assert_called_once()
+        await service.cancel("client_request")
+        saved.assert_called_once()
 
     async def test_missing_flush_ack_reports_error_instead_of_committing_reply(self):
         class Reply:

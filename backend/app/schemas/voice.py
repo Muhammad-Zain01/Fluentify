@@ -52,4 +52,5 @@ class SessionSummary(BaseModel):
     ended_at: datetime | None
     duration_seconds: int
     message_count: int
+    lesson_id: str | None = None
     scores: dict[str, int | None] | None = None

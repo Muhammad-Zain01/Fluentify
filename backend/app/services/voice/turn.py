@@ -163,6 +163,7 @@ class VoiceTurnService:
             if not turn.text.strip():
                 # A card alone is not a reply: every reply must have spoken text.
                 raise ReplyGenerationError("llm", "The tutor returned an empty reply.")
+            turn.text_complete = True
             await self._sink.dispatch(AssistantTextDone(turn.turn_id, turn.text, turn.snapshot_parts()))
             try:
                 async with asyncio.timeout(settings.VOICE_TTS_FLUSH_TIMEOUT_SECONDS):
@@ -337,9 +338,14 @@ class VoiceTurnService:
             await self._sink.dispatch(TurnCancelled(turn.turn_id, reason))
             if turn.text_parts and not turn.history_committed:
                 await self._conversations.commit(
-                    "assistant", INTERRUPTED_MARKER, persisted_content=turn.text, parts=turn.snapshot_parts()
+                    "assistant",
+                    turn.text if turn.text_complete else INTERRUPTED_MARKER,
+                    persisted_content=turn.text,
+                    parts=turn.snapshot_parts(),
                 )
                 turn.history_committed = True
+                if self._on_reply_saved is not None:
+                    self._on_reply_saved()
         app_logger.event(
             "turn.cancelled",
             session_id=self.session_id,

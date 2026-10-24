@@ -524,6 +524,16 @@ body {
   overflow-y: auto;
 }
 
+.lesson-criterion-items {
+  min-width: 0;
+}
+
+.lesson-criterion-item {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .lesson-progress {
   min-height: 0;
   flex-shrink: 0;

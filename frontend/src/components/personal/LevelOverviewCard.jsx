@@ -1,7 +1,6 @@
-import { AimOutlined, InfoCircleOutlined, TrophyOutlined } from '@ant-design/icons'
-import { Avatar, Button, Card, Empty, Flex, Popover, Progress, Tag, Tooltip, Typography, theme } from 'antd'
+import { Avatar, Card, Empty, Flex, Progress, Tooltip, Typography, theme } from 'antd'
 import { useEffect, useState } from 'react'
-import { CEFR_SCALE, changeLabel, levelRemaining, progressBand, skillInsights } from '../../features/progress/presentation'
+import { CEFR_SCALE, changeLabel, levelRemaining, progressBand } from '../../features/progress/presentation'
 import { semanticTone } from '../../theme/designSystem'
 import Caption from '../Caption'
 
@@ -30,14 +29,6 @@ function useFilled() {
   return filled
 }
 
-function ReportDetails({ report }) {
-  const { token } = theme.useToken()
-  return <Flex vertical gap={token.marginXS} style={{ maxWidth: 380 }}>
-    {report.summary && <Typography.Text>{report.summary}</Typography.Text>}
-    {report.level_note && <Caption>{report.level_note}</Caption>}
-  </Flex>
-}
-
 /** One thin bar per CEFR level: passed levels full, the current one partly, the rest empty. */
 function LevelScale({ level, filled }) {
   const { token } = theme.useToken()
@@ -53,33 +44,6 @@ function LevelScale({ level, filled }) {
           style={{ fontSize: token.fontSizeSM, lineHeight: 1.4, textAlign: 'center' }}>{step.code}</Typography.Text>
       </Flex>
     })}
-  </Flex>
-}
-
-// Ant Design tag colours matching the progress bands.
-const BAND_TAGS = { low: 'red', building: 'orange', good: 'gold', near: 'green' }
-
-function InsightRow({ icon, label, skills }) {
-  const { token } = theme.useToken()
-  return <Flex align="center" gap={token.marginXS} wrap>
-    <Caption style={{ width: 92, flexShrink: 0 }}>{icon} {label}</Caption>
-    {skills.map(skill => <Tooltip key={skill.key} title={`${skill.level.progress}% through ${skill.level.code} · ${levelRemaining(skill.level)}`}>
-      <Tag color={BAND_TAGS[progressBand(skill.level.progress)]} bordered={false} style={{ marginInlineEnd: 0 }}>
-        {skill.label} <Typography.Text strong style={{ fontSize: 'inherit', color: 'inherit' }}>{skill.level.code}</Typography.Text>
-        <span style={{ opacity: 0.75 }}> · {levelRemaining(skill.level)}</span>
-      </Tag>
-    </Tooltip>)}
-  </Flex>
-}
-
-/** Descriptive skill comparisons; coaching priorities are chosen from evidence below. */
-function Insights({ skills, level }) {
-  const { token } = theme.useToken()
-  const { heldBack, strongest } = skillInsights(skills, level)
-  if (!heldBack.length && !strongest) return null
-  return <Flex vertical gap={token.marginXS}>
-    {heldBack.length > 0 && <InsightRow icon={<AimOutlined aria-hidden="true" />} label="Below overall" skills={heldBack} />}
-    {strongest && <InsightRow icon={<TrophyOutlined aria-hidden="true" />} label="Strongest" skills={[strongest]} />}
   </Flex>
 }
 
@@ -128,12 +92,8 @@ export default function LevelOverviewCard({ report, placeholder }) {
             <Typography.Text strong>{level.name}</Typography.Text>
             <Caption>{level.progress}% through · {levelRemaining(level)}</Caption>
           </Flex>
-          {(report.summary || report.level_note) && <Popover content={<ReportDetails report={report} />} title="Summary" placement="bottomRight" trigger={['hover', 'click']}>
-            <Button type="text" size="small" icon={<InfoCircleOutlined />} aria-label="Show the report summary" />
-          </Popover>}
         </Flex>
         <LevelScale level={level} filled={filled} />
-        <Insights skills={report.skills} level={level} />
       </Flex>
       <Flex gap={token.marginLG} wrap justify="space-around" role="list" aria-label="Skill levels; the overall level is their average"
         style={{ flex: '2 1 420px', minWidth: 0 }}>

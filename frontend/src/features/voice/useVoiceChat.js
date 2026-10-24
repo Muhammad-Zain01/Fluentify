@@ -141,6 +141,49 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
     timingBoundary()
   }
 
+  function saveReplyAudio(turn) {
+    if (!turn.chunks.length) return
+    const url = URL.createObjectURL(pcmWav(turn.chunks, turn.sampleRate))
+    urlsRef.current.push(url)
+    while (urlsRef.current.length > 20) {
+      const expired = urlsRef.current.shift()
+      URL.revokeObjectURL(expired)
+      setMessages(current => current.map(item => ({ ...item, audio: item.audio?.filter(value => value !== expired) })))
+    }
+    setMessages(current => current.map(item => item.id === turn.id ? { ...item, audio: [url] } : item))
+    turn.chunks = []
+  }
+
+  // Stop just this spoken reply and let the learner take the next turn. If the
+  // server is still producing it, cancel that turn so late chunks cannot resume
+  // playback or keep input locked. Already received text and audio remain usable.
+  function stopSpeaking(messageId) {
+    if (audioRef.current?.replyId === messageId) {
+      stopPlayback()
+    } else {
+      const turn = activeRef.current
+      if (!turn || turn.id !== messageId || playerRef.current !== turn.player) return
+      saveReplyAudio(turn)
+      stopPlayback()
+      turn.playbackDone = true
+      reveal(turn)
+      if (!turn.serverDone) {
+        turn.failed = true
+        emit('turn.cancel', { turn_id: turn.id })
+        if (!turn.textDone) {
+          setMessages(current => current.map(item => item.id === turn.id ? { ...item, incomplete: true } : item))
+        }
+      }
+      emit('playback.ended', { turn_id: turn.id, client_ts_ms: performance.now() })
+      activeRef.current = null
+      inputRef.current = null
+      busyRef.current = false
+      releaseReplyHold()
+    }
+    setStatus(voiceActiveRef.current ? (mutedRef.current ? 'muted' : echoBlockedRef.current ? 'resuming' : 'listening') : 'ready')
+    flushDeferredSpeech()
+  }
+
   function detectorFailure(detector, error) {
     if (detectorRef.current !== detector) return
     cancelVoice()
@@ -490,7 +533,7 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
       }
       stopPlayback()
       const turn = { id: payload.turn_id, text: '', parts: [], lastTextSeq: -1, chunks: [], bytes: 0, lastSeq: -1, sampleRate: sessionRef.current.output.sample_rate,
-        visible: false, serverDone: false, playbackDone: true }
+        visible: false, textDone: false, serverDone: false, playbackDone: true }
       activeRef.current = turn
       busyRef.current = true
       holdInputForReply()
@@ -530,6 +573,7 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
         turn.parts = addCardPart(turn.parts, payload.part_index, payload.ui)
         if (turn.visible || turn.blocked) reveal(turn)
       } else if (payload.type === 'assistant.text.done') {
+        turn.textDone = true
         turn.text = payload.text
         // The final snapshot is authoritative; a text-only snapshot never removes cards already shown.
         const parts = validateParts(payload.parts)
@@ -539,17 +583,7 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
       } else if (payload.type === 'audio.start') {
         turn.sampleRate = payload.sample_rate
       } else if (payload.type === 'audio.end') {
-        if (turn.chunks.length) {
-          const url = URL.createObjectURL(pcmWav(turn.chunks, turn.sampleRate))
-          urlsRef.current.push(url)
-          while (urlsRef.current.length > 20) {
-            const expired = urlsRef.current.shift()
-            URL.revokeObjectURL(expired)
-            setMessages(current => current.map(item => ({ ...item, audio: item.audio?.filter(value => value !== expired) })))
-          }
-          setMessages(current => current.map(item => item.id === turn.id ? { ...item, audio: [url] } : item))
-          turn.chunks = []
-        }
+        saveReplyAudio(turn)
         turn.player?.end()
       } else if (payload.type === 'turn.completed') {
         turn.serverDone = true
@@ -998,6 +1032,6 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
 
   return { messages, connection, status, recording, voiceStarting, error, activeSeconds, durationWarning, performance: sessionPerformance, performanceCadence, generatedTitle, vocabulary, vocabularyRegenerating, vocabularyNotice, regenerateVocabulary, lesson, playingId,
     silenceCountdown, silencePaused, silenceProgress: silenceCountdown > 0 ? Math.max(0, Math.min(100, ((SILENCE_CONFIRMATION_MS - silenceCountdown) / SILENCE_CONFIRMATION_MS) * 100)) : 0,
-    muted, micHeld, turnStartedAt, sendText, startConversation, stopConversation, switchMicrophone, getMicLevel: () => micGainRef.current?.level() ?? null, toggleMute, cancelPendingSpeech, pausePendingSpeech, resumePendingSpeech, sendPendingSpeechNow, replay, reset,
+    muted, micHeld, turnStartedAt, sendText, startConversation, stopConversation, switchMicrophone, getMicLevel: () => micGainRef.current?.level() ?? null, toggleMute, cancelPendingSpeech, pausePendingSpeech, resumePendingSpeech, sendPendingSpeechNow, stopSpeaking, replay, reset,
     busy: busyRef.current }
 }

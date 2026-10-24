@@ -68,7 +68,7 @@ function LessonClock({ minutes, seconds, live }) {
   </Card>
 }
 
-function CriterionRow({ criterion, index, hideTargets }) {
+function CriterionRow({ criterion, index }) {
   const { token } = theme.useToken()
   const color = criterion.done ? token.colorSuccess : token.colorPrimary
   const percentLike = criterion.id === 'accuracy'
@@ -83,10 +83,10 @@ function CriterionRow({ criterion, index, hideTargets }) {
     </Flex>
     <Progress className="performance-steps" steps={steps ? criterion.target : undefined} percent={Math.min(100, (criterion.count / criterion.target) * 100)} showInfo={false}
       size={steps ? [null, 6] : { height: 6 }} strokeColor={color} railColor={token.colorFillSecondary} style={{ margin: 0, paddingInlineStart: token.fontSizeLG + token.marginXS }} />
-    {criterion.items && !hideTargets && <Flex gap={token.marginXXS} wrap style={{ paddingInlineStart: token.fontSizeLG + token.marginXS }}>
+    {criterion.items && <Flex className="lesson-criterion-items" gap={token.marginXXS} wrap style={{ paddingInlineStart: token.fontSizeLG + token.marginXS }}>
       {criterion.items.map(item => {
         const used = criterion.done_items?.includes(item)
-        return <Tag key={item} color={used ? 'success' : undefined} icon={used ? <CheckCircleFilled /> : undefined}>{item}</Tag>
+        return <Tag className="lesson-criterion-item" key={item} color={used ? 'success' : undefined} icon={used ? <CheckCircleFilled /> : undefined}>{item}</Tag>
       })}
     </Flex>}
   </Flex>
@@ -152,13 +152,13 @@ export default function LessonSessionPanels({ lesson, sessionId, chat, state }) 
     <LessonClock minutes={lesson.minutes} seconds={chat.activeSeconds} live={chat.recording} />
     <Card title={<PanelTitle icon={<CheckCircleFilled />} tone="success">Completion criteria</PanelTitle>} styles={panelStyles}>
       <Flex vertical gap={token.margin} role="list" aria-label="Completion criteria">
-        {state.criteria.map((criterion, index) => <CriterionRow key={criterion.id} criterion={criterion} index={index} hideTargets={unhelped && criterion.id !== 'goals'} />)}
+        {state.criteria.map((criterion, index) => <CriterionRow key={criterion.id} criterion={criterion} index={index} />)}
       </Flex>
     </Card>
     {lesson.scenario && <Card title={<PanelTitle icon={<TeamOutlined />} tone="warning">The scene</PanelTitle>} styles={panelStyles}>
       <ScenarioCard scenario={lesson.scenario} />
     </Card>}
-    {unhelped && lesson.vocabulary?.length > 0 && <Alert type="info" showIcon title="Independent practice" description="Vocabulary notes and model sentences return after this task. Answer in your own words." />}
+    {unhelped && lesson.vocabulary?.length > 0 && <Alert type="info" showIcon title="Independent practice" description="Your target words are listed above. Use them in your own sentences; definitions and model sentences return after this task." />}
     {!unhelped && <LessonVocabulary vocabulary={lesson.vocabulary} introduced={state.introduced} defaultOpen />}
     {!unhelped && <Card title={<PanelTitle icon={<BulbOutlined />} tone="warning">The rule</PanelTitle>} styles={panelStyles}>
       <Flex vertical gap={token.marginSM}>

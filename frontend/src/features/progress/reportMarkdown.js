@@ -1,4 +1,4 @@
-import { changeLabel, levelChange, levelRemaining, reportComparison } from './presentation.js'
+import { changeLabel, levelChange, levelRemaining, reportComparison, STUDY_ROLES, studyPlanRows } from './presentation.js'
 
 const METRIC_LABELS = {
   learner_messages: 'Learner messages',
@@ -55,8 +55,7 @@ export function reportMarkdown(report, history = []) {
     ['Displayed CEFR value', report.level?.value],
     ['Measured CEFR value', report.measured_cefr],
   ]))
-  section('Summary', (report.format_version === 2 ? [report.summary] : [report.level_note, report.summary])
-    .filter(Boolean).map(cell).join('\n\n') || 'Not available')
+  section('Summary', report.summary ? cell(report.summary) : 'Not available')
 
   section('Skill scores', table(
     ['Skill', 'Score / 100', 'CEFR value', 'Level and progress', 'Score change since previous report (/100 points)', 'Assessment'],
@@ -71,28 +70,24 @@ export function reportMarkdown(report, history = []) {
     ? table(['Pattern', 'Key', 'Detected findings'], report.top_patterns.map(item => [item.label, item.pattern, item.count]))
     : 'None recorded.')
 
-  if (report.format_version === 2) {
-    // Export the assessment and evidence; practice instructions and goals stay in the app.
-    section('Priority evidence', report.priorities.length ? report.priorities.map(priority => {
-      const evidence = priority.evidence
-      return [
-        `### ${cell(priority.title)}`,
-        cell(priority.rationale),
-        `${cell(evidence.label)}: ${evidence.detected_examples} distinct quoted examples across ${evidence.session_count} conversations.`,
-        evidence.seen_previously ? 'Also detected in the previous report.' : '',
-        ...evidence.examples.map(example => `Example: ${cell(example.quote)}\n\nCorrection: ${cell(example.better)}\n\nObservation: ${cell(example.note)}`),
-      ].filter(Boolean).join('\n\n')
-    }).join('\n\n') : 'No supported priority identified.')
-    sections.push('Evidence counts describe selected, distinct quoted examples, not exhaustive error totals or accuracy rates.')
-  } else {
-    for (const [title, items] of [['What went well', report.strengths], ['Focus areas', report.focus_areas]]) {
-      section(title, items?.length ? items.map(item => [
-        `### ${cell(item.title)}`,
-        item.example && `Example: ${cell(item.example)}`,
-        item.better && `Correction: ${cell(item.better)}`,
-      ].filter(Boolean).join('\n\n')).join('\n\n') : 'None recorded.')
-    }
-  }
+  const plan = studyPlanRows(report)
+  section('Study plan', plan.length
+    ? table(['Skill', 'This week', 'Practice time', 'What to do'], plan.map(row => [row.label, STUDY_ROLES[row.role].label, `${row.time_share}%`, row.action]))
+    : 'Not available.')
+  section('What is working', report.strengths?.length ? report.strengths.map(item => [
+    `### ${cell(item.title)}`,
+    cell(item.detail),
+    ...item.quotes.map(quote => `Example: ${cell(quote.quote)}`),
+  ].join('\n\n')).join('\n\n') : 'None recorded.')
+  section('Fix first', report.focus_areas?.length ? report.focus_areas.map((area, index) => [
+    `### ${index + 1}. ${cell(area.title)}`,
+    cell(area.why),
+    ...area.practice.map(step => `- ${cell(step)}`),
+    ...area.evidence.map(evidence => [
+      `${cell(evidence.label)}: ${evidence.detected_examples} distinct quoted examples across ${evidence.session_count} conversations.${evidence.seen_previously ? ' Also in the previous report.' : ''}`,
+      ...evidence.examples.map(example => `Example: ${cell(example.quote)}\n\nCorrection: ${cell(example.better)}`),
+    ].join('\n\n')),
+  ].join('\n\n')).join('\n\n') : 'No supported focus area identified.')
 
   const reports = [report, ...history.filter(item => item !== report
     && (item.id ? item.id !== report.id : item.completed_at !== report.completed_at))]

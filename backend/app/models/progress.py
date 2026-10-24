@@ -25,8 +25,7 @@ from app.lib.orm import Base
 class ProgressReport(Base):
     __tablename__ = "progress_reports"
     __table_args__ = (
-        CheckConstraint("format_version IN (1, 2)", name="ck_progress_reports_format_version"),
-        CheckConstraint("jsonb_typeof(priorities) = 'array'", name="ck_progress_reports_priorities"),
+        CheckConstraint("jsonb_typeof(skill_plan) = 'array'", name="ck_progress_reports_skill_plan"),
         CheckConstraint(
             "status IN ('running', 'completed', 'insufficient', 'failed')", name="ck_progress_reports_status"
         ),
@@ -57,13 +56,10 @@ class ProgressReport(Base):
     metrics: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     top_patterns: Mapped[list[dict]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     summary: Mapped[str | None] = mapped_column(Text)
-    format_version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
-    priorities: Mapped[list[dict]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
-    # Historical version-1 narrative. New reports use summary and priorities.
-    level_note: Mapped[str | None] = mapped_column(Text)
+    # The study plan: each skill's role and time share, what went well, what to fix first.
+    skill_plan: Mapped[list[dict]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     strengths: Mapped[list[dict]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     focus_areas: Mapped[list[dict]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
-    next_steps: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     model: Mapped[str] = mapped_column(String(120))
     prompt_version: Mapped[str] = mapped_column(String(32))
     error: Mapped[str | None] = mapped_column(String(300))

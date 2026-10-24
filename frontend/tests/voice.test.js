@@ -22,9 +22,11 @@ async function waitForCaptures(app, expectedCount = 1) {
   assert.fail(`Timed out waiting for ${expectedCount} capture request(s).`)
 }
 
-function replyFrame(pcm) {
-  const frame = encodeRecording(id, pcm)
-  new DataView(frame).setUint8(1, 3)
+function replyFrame(pcm, sequence = 0, turnId = id) {
+  const frame = encodeRecording(turnId, pcm)
+  const view = new DataView(frame)
+  view.setUint8(1, 3)
+  view.setBigUint64(18, BigInt(sequence))
   return frame
 }
 
@@ -260,6 +262,105 @@ test('frontend sends handshake then user.text, renders streamed speech and prese
     assert.equal(app.states[2], 'ready')
     assert.ok(app.sent.some(x => typeof x === 'string' && JSON.parse(x).type === 'playback.started'))
   } finally { app.cleanup() }
+})
+
+test('stop audio works before streaming finishes, retains replay, and permits the next message', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.sendText('Hello')
+    const ws = app.sockets[0]
+    ws.receive({ type: 'turn.started', turn_id: id })
+    ws.receive({ type: 'assistant.text.delta', turn_id: id, text: 'Here is an explanation.' })
+    ws.receive(replyFrame(new ArrayBuffer(48000)))
+    await delay(50)
+    assert.equal(app.state('playingId'), id)
+    assert.equal(app.state('messages').at(-1).audio.length, 0, 'the full audio is not downloaded yet')
+    app.hook.stopSpeaking(id)
+    assert.equal(app.state('playingId'), null)
+    assert.equal(app.state('status'), 'ready')
+    const reply = app.state('messages').at(-1)
+    assert.equal(reply.text, 'Here is an explanation.')
+    assert.equal(reply.incomplete, true)
+    assert.equal(reply.audio.length, 1, 'received speech remains available for replay')
+    const commands = app.sent.filter(value => typeof value === 'string').map(value => JSON.parse(value))
+    assert.ok(commands.some(value => value.type === 'turn.cancel' && value.turn_id === id))
+    ws.receive(replyFrame(new ArrayBuffer(48000), 1))
+    ws.receive({ type: 'assistant.text.delta', turn_id: id, text: 'Late text.' })
+    ws.receive({ type: 'turn.cancelled', turn_id: id })
+    assert.equal(app.state('playingId'), null)
+    assert.equal(app.state('messages').at(-1).text, reply.text)
+    assert.equal(app.state('error'), '')
+    assert.equal(await app.hook.sendText('Let us continue.'), true)
+    const nextId = '22345678-1234-1234-1234-123456789abc'
+    ws.receive({ type: 'turn.started', turn_id: nextId })
+    ws.receive({ type: 'assistant.text.delta', turn_id: nextId, text: 'What would you like to practise?' })
+    ws.receive(replyFrame(new ArrayBuffer(48000), 0, nextId))
+    await delay(50)
+    assert.equal(app.state('playingId'), nextId, 'future replies still play automatically')
+    app.hook.stopSpeaking(nextId)
+  } finally { app.cleanup() }
+})
+
+test('stopping buffered audio preserves finished text and does not cancel a completed reply', async () => {
+  for (const serverDone of [false, true]) {
+    const app = await loadHook()
+    try {
+      await app.hook.sendText('Hello')
+      const ws = app.sockets[0]
+      ws.receive({ type: 'turn.started', turn_id: id })
+      ws.receive({ type: 'assistant.text.done', turn_id: id, text: 'The complete explanation.' })
+      ws.receive(replyFrame(new ArrayBuffer(48000)))
+      if (serverDone) {
+        ws.receive({ type: 'audio.end', turn_id: id })
+        ws.receive({ type: 'turn.completed', turn_id: id })
+      }
+      await delay(50)
+      app.hook.stopSpeaking('a-different-message')
+      assert.equal(app.state('playingId'), id, 'a stale control cannot stop another message')
+      app.hook.stopSpeaking(id)
+      const reply = app.state('messages').at(-1)
+      assert.equal(reply.text, 'The complete explanation.')
+      assert.equal(reply.incomplete, undefined)
+      assert.equal(reply.audio.length, 1)
+      const cancelled = app.sent.filter(value => typeof value === 'string').map(value => JSON.parse(value))
+        .some(value => value.type === 'turn.cancel')
+      assert.equal(cancelled, !serverDone)
+      await app.hook.replay(reply)
+      assert.equal(app.state('playingId'), id)
+      app.hook.stopSpeaking(id)
+      assert.equal(app.audios[0].paused, true)
+      assert.equal(app.state('status'), 'ready')
+    } finally { app.cleanup() }
+  }
+})
+
+test('stop audio releases the live microphone after the echo tail without changing manual mute', async () => {
+  for (const manuallyMuted of [false, true]) {
+    const app = await loadHook()
+    try {
+      await app.hook.startConversation()
+      const ws = app.sockets[0]
+      ws.receive({ type: 'turn.started', turn_id: id })
+      ws.receive({ type: 'assistant.text.delta', turn_id: id, text: 'Let us practise this together.' })
+      ws.receive(replyFrame(new ArrayBuffer(48000)))
+      await delay(50)
+      if (manuallyMuted) app.hook.toggleMute()
+      app.hook.stopSpeaking(id)
+      assert.equal(app.state('recording'), true)
+      assert.equal(app.state('micHeld'), false)
+      assert.equal(app.state('muted'), manuallyMuted)
+      await delay(550)
+      assert.equal(app.state('status'), manuallyMuted ? 'muted' : 'listening')
+      assert.equal(app.detectors[0].suppression.at(-1), manuallyMuted)
+      if (!manuallyMuted) {
+        const vad = app.detectors[0].options
+        vad.onSpeechRealStart()
+        await vad.onSpeechEnd(new Float32Array(8000))
+        app.hook.sendPendingSpeechNow()
+        await waitForCaptures(app)
+      }
+    } finally { app.cleanup() }
+  }
 })
 
 test('frontend associates the voice socket with the pre-created database session', async () => {

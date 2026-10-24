@@ -47,12 +47,9 @@ def _record(row: ProgressReport) -> ProgressReportRecord:
         "metrics": dict(row.metrics or {}),
         "top_patterns": list(row.top_patterns or []),
         "summary": row.summary,
-        "format_version": row.format_version,
-        "priorities": list(row.priorities),
-        "level_note": row.level_note,
-        "strengths": list(row.strengths or []),
-        "focus_areas": list(row.focus_areas or []),
-        "next_steps": list(row.next_steps or []),
+        "skill_plan": list(row.skill_plan),
+        "strengths": list(row.strengths),
+        "focus_areas": list(row.focus_areas),
         "model": row.model,
         "prompt_version": row.prompt_version,
         "error": row.error,
@@ -156,7 +153,6 @@ class ProgressRepository:
         period_end: datetime,
         model: str,
         prompt_version: str,
-        format_version: int,
     ) -> UUID:
         """Insert a running report, or raise ReportAlreadyRunning when one exists."""
         try:
@@ -167,7 +163,6 @@ class ProgressRepository:
                     period_end=period_end,
                     model=model,
                     prompt_version=prompt_version,
-                    format_version=format_version,
                 )
                 session.add(report)
                 await session.flush()

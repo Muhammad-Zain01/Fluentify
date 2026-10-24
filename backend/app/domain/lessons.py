@@ -809,7 +809,9 @@ def lesson_vocabulary_item(
     if exact is not None:
         return exact
     mentioned = [item for item in spec.vocabulary if uses_term(expression, item.term, item.item_type)]
-    return next((item for item in mentioned if item.term not in introduced), mentioned[0] if mentioned else None)
+    return next(
+        (item for item in mentioned if item.term not in introduced), mentioned[0] if mentioned else None
+    )
 
 
 def review_lesson_card(

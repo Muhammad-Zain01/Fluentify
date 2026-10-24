@@ -368,6 +368,37 @@ class PostgresPersistenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved["title"], "Fixture session")
         self.assertEqual(saved["message_count"], 1)
 
+    async def test_lists_and_details_resolve_lessons_and_reviews_from_their_attempts(self):
+        from app.repositories.lessons import LessonRepository
+
+        ordinary = await self.persistence.create_session("Lesson: this is actually a normal chat")
+        self.assertIsNone(ordinary["lesson_id"])
+        lessons = LessonRepository(self.factory)
+        expected = {ordinary["id"]: None}
+        for kind in ("lesson", "review"):
+            attempt = await lessons.start_attempt(
+                lesson_id="linking-ideas",
+                title="A renamed exercise",
+                kind=kind,
+                plan_item_id=None,
+                phase="check",
+                target_patterns=[],
+                state={},
+                result={},
+            )
+            session_id = attempt["session_id"]
+            expected[session_id] = "linking-ideas"
+            await self.persistence.append_message(session_id, "user", "A fixture answer.")
+            detail = await self.persistence.get_session(session_id)
+            self.assertEqual(detail["lesson_id"], "linking-ideas")
+            self.assertEqual(detail["message_count"], 1)
+            renamed = await self.persistence.rename(session_id, "Custom title without a lesson prefix")
+            self.assertEqual(renamed["lesson_id"], "linking-ideas")
+        listed = [item for item in await self.persistence.list_sessions() if item["id"] in expected]
+        self.assertEqual(len(listed), 3, "joining attempts must not duplicate sessions")
+        for item in listed:
+            self.assertEqual(item["lesson_id"], expected[item["id"]])
+
     async def test_real_voice_turn_and_reconnect_preserve_stored_messages(self):
         from types import SimpleNamespace
 

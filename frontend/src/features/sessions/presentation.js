@@ -24,9 +24,11 @@ export function sessionTitle(session) {
   return session.title?.trim() || 'Untitled session'
 }
 
-export function filterSessions(sessions, { query = '', range = null } = {}) {
+export function filterSessions(sessions, { query = '', range = null, type = 'all' } = {}) {
   const search = query.trim().toLocaleLowerCase()
   return sessions.filter(session => {
+    if (type === 'lessons' && !session.lesson_id) return false
+    if (type === 'sessions' && session.lesson_id) return false
     if (search && !`${sessionTitle(session)} ${session.summary ?? ''} ${session.id}`.toLocaleLowerCase().includes(search)) return false
     if (range?.[0] && range?.[1]) {
       const date = sessionDate(session.created_at)

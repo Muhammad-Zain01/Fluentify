@@ -358,6 +358,9 @@ retried on the next learner message; the conversation never waits for them.
 - After an automatic title is saved the server sends
   `{"type": "session.titled", "session_id", "database_session_id", "title", "summary"}`.
 - `GET /api/voice/sessions/{id}` returns one session summary (404 when missing).
+  Session list and detail summaries include `lesson_id` for lesson and review
+  conversations, or `null` for ordinary chats. Clients use it to reopen the
+  lesson interface even when the conversation has been renamed.
 - `PATCH /api/voice/sessions/{id}` with `{"title"}` renames it (at most 80
   characters; the summary is kept).
 - `DELETE /api/voice/sessions/{id}` deletes a conversation with its messages and
@@ -422,35 +425,37 @@ The Personal page's **Refresh report** button calls `POST /api/progress/reports`
    Each finding counts distinct quoted examples per session; duplicates shared
    by a mistake and a weakness are not counted twice. These are selected findings,
    not exhaustive error totals or accuracy rates.
-6. Write one short assessment, skill notes and up to two ranked practice
-   priorities (`prompts/progress_report.md`). Each priority must reference a
-   supplied evidence key and includes its rationale, 2–4 practice steps, proposed
-   duration, a countable target, and a check in another conversation. Unknown or
-   duplicate keys, impossible targets and malformed plans are rejected and
-   retried once. Examples and counts are attached by code, not written by the
-   model. Goals are proposals, never measured accuracy. No priorities are invented
-   when verified findings are absent. The writer sees both displayed and measured
-   CEFR values, separate from score changes, and never the full raw transcript.
-7. Save version-2 reports to `progress_reports` with structured `priorities`
-   (migration `f4a9c2e7b631`). Original version-1 summaries, strengths, focus areas
-   and next steps remain stored and readable under Original report details.
+6. Write the study plan (`prompts/progress_report.md`): a short assessment, a
+   note and a one-line action per skill, up to two strengths and up to three
+   focus areas, most important first. A focus area is a broad ability ("Keep
+   verb forms and tenses consistent") that groups one to four related evidence
+   keys, with two or three practice exercises. Strengths must have verified
+   quotes for their skill and cannot also be a focus. Unknown or reused keys and
+   malformed plans are rejected and retried once. Quotes and counts are attached
+   by code, not written by the model, and nothing is invented when verified
+   findings are absent. The writer sees displayed and measured CEFR values,
+   never the full raw transcript.
+7. Compute each skill's role (focus, keep practising, strength) and share of
+   practice time in code: focus skills get the most time (the first focus area
+   most of all), strengths the least, in steps of 5% summing to 100.
+8. Save `skill_plan`, `strengths` and `focus_areas` to `progress_reports`
+   (migration `c5d8e2a7f310`). Older reports keep their scores and levels for the
+   history chart; their earlier narrative was removed, so refresh to get a plan.
 
 A refresh with no new learner message returns the latest report only when its
-format version, report prompt version, and model also match. Older reports can
-therefore be regenerated without new practice. Report prompt versioning is
-separate from segment prompt versioning, so a coaching change reuses valid
-segment analyses. One report runs at a time (`409` otherwise). If segments holding more
-than 30% of the learner's words fail, the report fails rather than mislead.
-Reports left running by a restart are marked failed at startup.
+report prompt version and model also match, so older reports can be regenerated
+without new practice. Report prompt versioning is separate from segment prompt
+versioning, so a study plan change reuses valid segment analyses. One report
+runs at a time (`409` otherwise). If segments holding more than 30% of the
+learner's words fail, the report fails rather than mislead. Reports left running
+by a restart are marked failed at startup.
 
-The Personal page presents a brief Assessment and one Focus first recommendation
-with its skill, specific issue and expected benefit. Practice tasks, targets,
-secondary priorities, examples and progress charts are under Detailed report.
-New assessments are limited to 240 characters and priority explanations to 160;
-historical reports retain their full original text. Copy report exports all
-metrics, history, the short assessment and priority evidence, excluding practice
-steps, targets and transfer-check instructions. The app does not automatically
-score these practice targets; they are self-checks for the next conversation.
+The Personal page shows the level and skill levels first, then the study plan:
+the assessment, a table of skills with their role, practice time and action,
+what's working, and the focus areas to fix first with how to practise them.
+Quoted examples with corrections, strength quotes, skill notes and the history
+chart are under Detailed report. Copy report exports the same content with all
+metrics and history.
 
 Endpoints: `GET /api/progress/reports/latest` (`latest`, `running`, `failed`),
 `POST /api/progress/reports` (`202` started, `200` unchanged) and

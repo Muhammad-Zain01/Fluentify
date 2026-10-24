@@ -6,7 +6,7 @@ import PageHeader from '../components/overview/PageHeader'
 import CopyReportButton from '../components/personal/CopyReportButton'
 import LevelOverviewCard, { LevelPlaceholder } from '../components/personal/LevelOverviewCard'
 import ReportGenerating from '../components/personal/ReportGenerating'
-import WeeklyReportCard from '../components/personal/WeeklyReportCard'
+import StudyPlanCard from '../components/personal/StudyPlanCard'
 import { historyPoints, insufficientReason, reportCoverage } from '../features/progress/presentation'
 import { useProgressReport } from '../features/progress/useProgressReport'
 import { chartDimensions } from '../theme/designSystem'
@@ -55,7 +55,7 @@ export default function PersonalPage() {
       action={<Flex gap="small" wrap><CopyReportButton report={shown} history={history.reports} />{generate}</Flex>} />
     <ReportAlerts report={report} retrying={retrying} onRetry={retry} />
     <LevelOverviewCard report={shown} placeholder={placeholder} />
-    <WeeklyReportCard report={shown} placeholder={placeholder} details={history.error
+    <StudyPlanCard report={shown} placeholder={placeholder} details={history.error
       ? <Alert type="error" showIcon title={history.error} />
       : historyPoints(history.reports).length > 0 && <Suspense fallback={<Card style={{ minHeight: chartDimensions.loadingHeight }}><Skeleton active paragraph={{ rows: 4 }} /></Card>}>
         <ProgressCard reports={history.reports} />

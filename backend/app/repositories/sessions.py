@@ -180,6 +180,7 @@ class SessionRepository:
             "ended_at": conversation.ended_at,
             "duration_seconds": conversation.duration_seconds,
             "message_count": message_count,
+            "lesson_id": None,
             "scores": None,
         }
 
@@ -368,7 +369,8 @@ def _record_select() -> Select:
         Session.duration_seconds,
         message_count,
         Session.performance["current"]["scores"].label("scores"),
-    )
+        LessonAttempt.lesson_id,
+    ).outerjoin(LessonAttempt, LessonAttempt.session_id == Session.id)
 
 
 def _record(row: Mapping) -> SessionRecord:

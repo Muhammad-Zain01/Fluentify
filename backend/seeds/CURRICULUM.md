@@ -90,7 +90,8 @@ the review interval; successful reviews retain the existing 1, 3, 7, 14-day
 interval progression. The runner serializes saves and acknowledges completion
 only after its attempt, evidence and review commit successfully.
 
-Vocabulary notes, model sentences, rule panels and target word banks are hidden
+Target word lists remain visible throughout the lesson, with correctly used
+items marked. Vocabulary notes, model sentences and rule panels are hidden
 during the independent task; teaching cards are also blocked during that task.
 Text entry, voice recording, automatic playback and replay use the existing
 conversation implementation.

@@ -6,34 +6,45 @@ const level = value => ({ value, code: 'B1', name: 'Intermediate', progress: Mat
 const skill = (key, label, value, score, change) => ({ key, label, cefr: value, level: level(value), score, change, note: `${label} assessment` })
 const current = {
   id: 'current', status: 'completed',
-  format_version: 1,
   period_start: '2026-10-15T00:00:00Z', period_end: '2026-10-22T00:00:00Z',
   completed_at: '2026-10-22T01:00:00Z', last_message_at: '2026-10-21T23:00:00Z',
   session_count: 24, learner_messages: 180, learner_words: 3200,
   level: level(3.28), measured_cefr: 3.27,
   skills: [skill('grammar', 'Grammar', 3.25, 53, -1), skill('fluency', 'Fluency', 3.12, 48, 0)],
-  summary: 'You discussed technical topics clearly.', level_note: 'Frequent grammar errors reduce clarity.',
-  strengths: [{ title: 'Precise vocabulary', example: 'I identified the bottleneck.' }],
-  focus_areas: [{ title: 'Subject–verb agreement', example: 'He play football.', better: 'He plays football.' }],
-  next_steps: ['NEXT_STEPS_MUST_NOT_BE_COPIED'],
+  summary: 'You discussed technical topics clearly.',
+  skill_plan: [
+    { skill: 'grammar', role: 'focus', time_share: 65, action: 'Practise verbs that match their subject.' },
+    { skill: 'fluency', role: 'strength', time_share: 35, action: 'Keep answering at length.' },
+  ],
+  strengths: [{ skill: 'fluency', title: 'Long, complete answers', detail: 'You keep talking without stopping.',
+    quotes: [{ session_id: 'b', quote: 'I identified the bottleneck.', note: 'Precise.' }] }],
+  focus_areas: [{ skill: 'grammar', title: 'Make verbs match their subjects', why: 'Listeners follow who did what.',
+    practice: ['Describe a teammate in five sentences.', 'Check every verb after he or she.'],
+    evidence: [{ key: 'pattern:subject_verb_agreement', label: 'Subject–verb agreement', kind: 'mistake_pattern', skill: 'grammar',
+      detected_examples: 4, session_count: 3, seen_previously: true,
+      examples: [{ session_id: 'a', quote: 'He play football.', better: 'He plays football.', note: 'Match the subject and verb.' }] }] }],
   top_patterns: [{ pattern: 'subject_verb_agreement', label: 'Subject–verb agreement', count: 16 }],
   metrics: { learner_messages: 180, learner_words: 3200, words_per_message: 17.8, filler_rate: 0,
     vocabulary_variety: 0.81, practice_words_used: ['bottleneck', 'scalability'], practice_words_total: 10,
     corrections: 23, repeat_mistakes: 16 },
 }
 
-test('Markdown includes the entire current assessment and all metrics, excluding next steps', () => {
+test('Markdown includes the assessment, study plan, evidence and all metrics', () => {
   const markdown = reportMarkdown(current)
   assert.ok(markdown.startsWith('# English performance report\n'))
-  for (const text of [current.summary, current.level_note, '180', '3200', '24', '3.28', '3.27', '28% through', '72% to B2',
+  for (const text of [current.summary, '180', '3200', '24', '3.28', '3.27', '28% through', '72% to B2',
     'Grammar assessment', 'Fluency assessment', '53', '48', '−1', '±0', '17.8', '0.81', 'bottleneck, scalability',
     '23', '16', 'Subject–verb agreement', 'He play football.', 'He plays football.', 'I identified the bottleneck.']) {
     assert.ok(markdown.includes(text), `Missing ${text}`)
   }
   assert.match(markdown, /\| Fillers per 100 words \| 0 \|/)
   assert.match(markdown, /\| Total practice words \| 10 \|/)
-  assert.ok(!markdown.includes('NEXT_STEPS_MUST_NOT_BE_COPIED'))
-  assert.ok(!markdown.includes('## Next steps'))
+  assert.match(markdown, /\| Grammar \| Focus \| 65% \| Practise verbs that match their subject\. \|/)
+  assert.match(markdown, /\| Fluency \| Strength \| 35% \| Keep answering at length\. \|/)
+  for (const text of ['### 1. Make verbs match their subjects', '- Describe a teammate in five sentences.',
+    '4 distinct quoted examples across 3 conversations. Also in the previous report.', 'Long, complete answers']) {
+    assert.ok(markdown.includes(text), `Missing ${text}`)
+  }
 })
 
 test('history and CEFR changes are exported separately from score changes without duplicating the current report', () => {
@@ -65,28 +76,8 @@ test('missing evidence, empty lists and new metric fields retain their meaning a
   assert.equal(reportMarkdown({ ...current, status: 'insufficient' }), '')
 })
 
-test('coaching exports assessment and verified evidence while excluding every practice instruction and target', () => {
-  const markdown = reportMarkdown({ ...current, format_version: 2, level_note: 'OLD_LEVEL_NOTE_MUST_NOT_BE_COPIED',
-    priorities: [{ title: 'Make agreement reliable', rationale: 'This affects everyday descriptions.',
-      evidence: { key: 'pattern:subject_verb_agreement', label: 'Subject–verb agreement', detected_examples: 4,
-        session_count: 3, seen_previously: true,
-        examples: [{ session_id: 'a', quote: 'He play football.', better: 'He plays football.', note: 'Match the subject and verb.' }] },
-      practice_steps: ['PRACTICE_STEPS_MUST_NOT_BE_COPIED'], minutes: 7,
-      target: { attempts: 10, successes: 8, criterion: 'PRACTICE_GOAL_MUST_NOT_BE_COPIED' },
-      next_check: 'TRANSFER_CHECK_MUST_NOT_BE_COPIED',
-    }],
-  })
-  for (const text of [current.summary, 'Make agreement reliable', 'This affects everyday descriptions.',
-    '4 distinct quoted examples across 3 conversations', 'Also detected in the previous report.',
-    'He play football.', 'He plays football.', 'Match the subject and verb.']) {
-    assert.ok(markdown.includes(text), `Missing ${text}`)
-  }
-  for (const text of ['OLD_LEVEL_NOTE', 'PRACTICE_STEPS', 'PRACTICE_GOAL', 'TRANSFER_CHECK', 'NEXT_STEPS', '## What went well']) {
-    assert.ok(!markdown.includes(text), `Unexpected ${text}`)
-  }
-})
-
-test('coaching without supported findings exports no invented priorities', () => {
-  const markdown = reportMarkdown({ ...current, format_version: 2, priorities: [] })
-  assert.ok(markdown.includes('No supported priority identified.'))
+test('a report without a plan or findings exports no invented advice', () => {
+  const markdown = reportMarkdown({ ...current, skill_plan: [], strengths: [], focus_areas: [] })
+  assert.ok(markdown.includes('## Study plan\n\nNot available.'))
+  assert.ok(markdown.includes('No supported focus area identified.'))
 })

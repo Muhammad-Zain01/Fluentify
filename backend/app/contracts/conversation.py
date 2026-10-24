@@ -21,6 +21,7 @@ class SessionRecord(TypedDict):
     ended_at: datetime | None
     duration_seconds: int
     message_count: int
+    lesson_id: str | None
     # Latest evaluated scores (grammar, vocabulary, fluency), or None before any evaluation.
     scores: dict[str, int | None] | None
 

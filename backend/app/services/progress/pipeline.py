@@ -1,8 +1,8 @@
 """Generate weekly progress reports in the background.
 
 refresh() → collect the last 7 days → measure → segment → analyse each segment
-(LLM) → verify → aggregate (code) → write the coaching plan (LLM) → save.
-Unchanged practice reuses a report only when its format, prompt and model match.
+(LLM) → verify → aggregate (code) → write the study plan (LLM) → save.
+Unchanged practice reuses a report only when its prompt and model match.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from app.domain.progress import (
     displayed_cefr,
     skill_changes,
 )
-from app.domain.progress_coaching import REPORT_FORMAT_VERSION, REPORT_PROMPT_VERSION
+from app.domain.progress_coaching import REPORT_PROMPT_VERSION
 from app.lib.logger import app_logger
 from app.lib.tasks import TaskSupervisor
 from app.repositories.progress import ProgressRepository
@@ -111,7 +111,6 @@ class ProgressReportService:
         if (
             latest is not None
             and latest["last_message_at"] == newest
-            and latest["format_version"] == REPORT_FORMAT_VERSION
             and latest["prompt_version"] == REPORT_PROMPT_VERSION
             and latest["model"] == self._model
         ):
@@ -121,7 +120,6 @@ class ProgressReportService:
             period_end=now,
             model=self._model,
             prompt_version=REPORT_PROMPT_VERSION,
-            format_version=REPORT_FORMAT_VERSION,
         )
         self._tasks.start(self._run(report_id, since, now, messages))
         report = await self._store.get(report_id)
@@ -215,7 +213,9 @@ class ProgressReportService:
             ],
             "top_patterns": scores.top_patterns,
             "summary": text.summary,
-            "priorities": [item.model_dump(mode="json") for item in text.priorities],
+            "skill_plan": [item.model_dump(mode="json") for item in text.skill_plan],
+            "strengths": [item.model_dump(mode="json") for item in text.strengths],
+            "focus_areas": [item.model_dump(mode="json") for item in text.focus_areas],
         }
 
     async def _prune_cache(self, now: datetime) -> None:

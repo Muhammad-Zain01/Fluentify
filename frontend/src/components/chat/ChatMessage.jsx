@@ -31,6 +31,7 @@ function MarkedText({ text, highlight, token }) {
 export default function ChatMessage({ item, chat, highlight }) {
   const { token } = theme.useToken()
   const isUser = item.role === 'user'
+  const isPlaying = chat.playingId === item.id
   const text = item.text || 'Reply interrupted.'
   const textStyle = { ...chatText, color: token.colorText }
   // Replies with visual cards render their parts in reading order; others are plain text.
@@ -59,15 +60,15 @@ export default function ChatMessage({ item, chat, highlight }) {
           </Typography.Paragraph>}
         {item.incomplete && <Caption>Reply incomplete</Caption>}
       </Card>
-      {item.audio?.length > 0 && <Button
+      {!isUser && (isPlaying || item.audio?.length > 0) && <Button
         type="text"
         size="small"
-        icon={chat.playingId === item.id ? <StopOutlined /> : <SoundOutlined />}
-        aria-label={chat.playingId === item.id ? 'Stop audio' : 'Play reply'}
+        icon={isPlaying ? <StopOutlined /> : <SoundOutlined />}
+        aria-label={isPlaying ? 'Stop audio' : 'Play reply'}
         className="play-reply"
-        disabled={chat.busy || chat.voiceStarting || chat.connection === 'connecting'}
-        onClick={() => chat.replay(item)}
-      >{chat.playingId === item.id ? 'Stop audio' : 'Play reply'}</Button>}
+        disabled={!isPlaying && (chat.busy || chat.voiceStarting || chat.connection === 'connecting')}
+        onClick={() => isPlaying ? chat.stopSpeaking(item.id) : chat.replay(item)}
+      >{isPlaying ? 'Stop audio' : 'Play reply'}</Button>}
     </Flex>
   </Flex>
 }

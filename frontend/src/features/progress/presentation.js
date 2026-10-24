@@ -106,21 +106,6 @@ export function levelRemaining(level, { named = false } = {}) {
   return `${100 - level.progress}% to ${level.next_code}${named ? ` ${level.next_name}` : ''}`
 }
 
-const levelIndex = code => CEFR_SCALE.findIndex(step => step.code === code)
-
-/**
- * What explains the overall level: skills below it (weakest first) and the
- * strongest skill. The overall level is the mean of the skill levels.
- */
-export function skillInsights(skills, level) {
-  const judged = (skills ?? []).filter(skill => skill.level && Number.isFinite(skill.cefr))
-  if (!level || !judged.length) return { heldBack: [], strongest: null }
-  const overall = levelIndex(level.code)
-  const heldBack = judged.filter(skill => levelIndex(skill.level.code) < overall).sort((a, b) => a.cefr - b.cefr)
-  const strongest = judged.reduce((best, skill) => (skill.cefr > best.cefr ? skill : best))
-  return { heldBack, strongest: strongest.cefr > level.value ? strongest : null }
-}
-
 // How close a level is to complete, from red (just started) to green (nearly there).
 export const PROGRESS_BANDS = [
   { band: 'low', below: 25 },
@@ -170,4 +155,21 @@ export function changeLabel(change) {
   if (change == null) return ''
   if (change === 0) return '±0'
   return change > 0 ? `+${change}` : `−${Math.abs(change)}`
+}
+
+// How the study plan labels each skill's role, with its Ant Design tag colour.
+export const STUDY_ROLES = {
+  focus: { label: 'Focus', color: 'orange' },
+  steady: { label: 'Keep practising', color: 'blue' },
+  strength: { label: 'Strength', color: 'green' },
+}
+
+/** The study plan joined with each skill's label and level, biggest share of practice time first. */
+export function studyPlanRows(report) {
+  const skills = new Map((report?.skills ?? []).map(skill => [skill.key, skill]))
+  return (report?.skill_plan ?? []).map(item => ({
+    ...item,
+    label: skills.get(item.skill)?.label ?? item.skill,
+    level: skills.get(item.skill)?.level ?? null,
+  }))
 }

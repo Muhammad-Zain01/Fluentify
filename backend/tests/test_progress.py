@@ -40,11 +40,11 @@ from app.domain.progress import (
     words,
 )
 from app.domain.progress_coaching import (
-    REPORT_FORMAT_VERSION,
     REPORT_PROMPT_VERSION,
-    ReportDraft,
+    StudyPlanDraft,
     coaching_evidence,
     report_json_schema,
+    strength_evidence,
 )
 from app.lib.database import engine
 from app.lib.llm.openrouter import OpenRouterLlm
@@ -108,28 +108,33 @@ LEARNER = ["I am a engineer and I handle edge cases in the front and part every 
 def report_text(**overrides):
     value = {
         "summary": "Solid B2 week.",
-        "skill_notes": {key: f"{key} note" for key in SKILL_KEYS},
-        "priorities": [
+        "skills": {key: {"note": f"{key} note", "action": f"Practise {key}."} for key in SKILL_KEYS},
+        "strengths": [
+            {"skill": "vocabulary", "title": "Precise work words", "detail": "You name things exactly."}
+        ],
+        "focus_areas": [
             {
-                "evidence_key": "pattern:articles",
-                "title": "Use articles in descriptions",
-                "rationale": "This recurring pattern affects everyday descriptions. Use familiar work topics to practise it.",
-                "practice_steps": [
+                "skill": "grammar",
+                "title": "Small grammar words in descriptions",
+                "why": "Listeners follow your descriptions more easily.",
+                "practice": [
                     "Describe ten roles on your team using a or an.",
-                    "Review the article in each sentence and retry without hints.",
+                    "Check the article in each sentence and say it again.",
                 ],
-                "minutes": 5,
-                "target": {
-                    "attempts": 10,
-                    "successes": 8,
-                    "criterion": "Choose a or an correctly in sentences without hints.",
-                },
-                "next_check": "Describe people in a different setting and check ten new sentences.",
+                "evidence_keys": ["pattern:articles"],
             }
         ],
     }
     value.update(overrides)
     return value
+
+
+def resolved_plan(segments, raw=None):
+    return StudyPlanDraft.model_validate(raw or report_text()).resolve(
+        aggregate(segments).skills,
+        coaching_evidence(segments, previous_keys=set()),
+        strength_evidence(segments),
+    )
 
 
 class FakeLlm:
@@ -271,15 +276,16 @@ class AggregateTests(unittest.TestCase):
         self.assertEqual((changes["grammar"], changes["vocabulary"], changes["fluency"]), (4, None, None))
         self.assertEqual(skill_changes(current, None)["grammar"], None)
 
-    def test_report_priorities_resolve_only_verified_evidence(self):
+    def test_study_plan_resolves_only_verified_evidence(self):
         segment = AnalysedSegment(200, SegmentAnalysis.model_validate(analysis()).verified(LEARNER), SESSION)
-        evidence = coaching_evidence([segment], previous_keys=set())
-        text = ReportDraft.model_validate(report_text()).resolve(evidence)
-        self.assertEqual(text.priorities[0].evidence.examples[0].quote, "a engineer")
+        plan = resolved_plan([segment])
+        self.assertEqual(plan.focus_areas[0].evidence[0].examples[0].quote, "a engineer")
+        self.assertEqual(plan.strengths[0].quotes[0].quote, "edge cases")
+        self.assertEqual(sum(item.time_share for item in plan.skill_plan), 100)
         invalid = report_text()
-        invalid["priorities"][0]["evidence_key"] = "invented"
+        invalid["focus_areas"][0]["evidence_keys"] = ["invented"]
         with self.assertRaisesRegex(ValueError, "supplied evidence"):
-            ReportDraft.model_validate(invalid).resolve(evidence)
+            resolved_plan([segment], invalid)
 
 
 class CollectorTests(unittest.TestCase):
@@ -452,21 +458,21 @@ class WriterTests(unittest.IsolatedAsyncioTestCase):
         previous = stored_report(cefr=4.0, skills=[{"key": "grammar", "score": 50}], summary="Before.")
         self.assertIn(
             '"summary": "Before."',
-            report_request(scores, {}, {}, segments, previous, display_cefr=4.2, evidence={}),
+            report_request(scores, {}, {}, segments, previous, display_cefr=4.2, evidence={}, strengths={}),
         )
 
     async def test_unknown_evidence_retries_and_preserves_authoritative_counts(self):
         scores, segments = self.scored()
         invalid = report_text()
-        invalid["priorities"][0]["evidence_key"] = "invented"
+        invalid["focus_areas"][0]["evidence_keys"] = ["invented"]
         llm = FakeLlm(invalid, report_text())
         text = await ReportWriter(llm, model="m", timeout=5).write(
             scores, {}, {}, segments, None, display_cefr=4.2
         )
         self.assertEqual(len(llm.calls), 2)
-        self.assertEqual(text.priorities[0].evidence.detected_examples, 1)
+        self.assertEqual(text.focus_areas[0].evidence[0].detected_examples, 1)
 
-    async def test_writer_receives_displayed_and_measured_levels_and_previous_priorities(self):
+    async def test_writer_receives_displayed_and_measured_levels_and_previous_focus(self):
         scores, segments = self.scored()
         llm = FakeLlm(report_text())
         previous = stored_report(top_patterns=[{"pattern": "articles", "count": 4}])
@@ -476,7 +482,8 @@ class WriterTests(unittest.IsolatedAsyncioTestCase):
         payload = json.loads(llm.calls[0]["messages"][0]["content"].split("\n", 1)[1])
         self.assertEqual(payload["displayed_level"]["value"], 3.99)
         self.assertEqual(payload["measured_level"]["value"], 4.2)
-        self.assertTrue(text.priorities[0].evidence.seen_previously)
+        self.assertTrue(text.focus_areas[0].evidence[0].seen_previously)
+        self.assertIn("edge cases", json.dumps(payload["strength_evidence"]))
         self.assertIn("skill_observations", payload["segments"][0])
 
 
@@ -505,11 +512,7 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
             return_value=SimpleNamespace(analysed=segments, failed_words=failed_words, cached=0)
         )
         writer = Mock(spec=ReportWriter)
-        writer.write = AsyncMock(
-            return_value=ReportDraft.model_validate(report_text()).resolve(
-                coaching_evidence(segments, previous_keys=set())
-            )
-        )
+        writer.write = AsyncMock(return_value=resolved_plan(segments))
         tasks = TaskSupervisor()
         service = ProgressReportService(
             store, vocabulary, analyser, writer, tasks, model="m", segment_tokens=6000, clock=lambda: NOW
@@ -532,8 +535,8 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ReportAlreadyRunning):
             await service.refresh()
 
-    async def test_unchanged_practice_regenerates_outdated_format_prompt_or_model(self):
-        for overrides in [{"format_version": 1}, {"prompt_version": "old"}, {"model": "old"}]:
+    async def test_unchanged_practice_regenerates_an_outdated_prompt_or_model(self):
+        for overrides in [{"prompt_version": "old"}, {"model": "old"}]:
             with self.subTest(overrides=overrides):
                 latest = (
                     stored_report(prompt_version=REPORT_PROMPT_VERSION, **overrides)
@@ -544,7 +547,9 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
                 outcome = await service.refresh()
                 await tasks.close()
                 self.assertTrue(outcome.started)
-                self.assertEqual(store.finish.await_args.args[1]["priorities"][0]["target"]["successes"], 8)
+                result = store.finish.await_args.args[1]
+                self.assertEqual(result["focus_areas"][0]["title"], "Small grammar words in descriptions")
+                self.assertEqual(result["skill_plan"][0]["role"], "focus")
 
     async def test_refresh_runs_in_the_background_and_saves_the_numbers(self):
         service, store, tasks = self.make(
@@ -553,7 +558,7 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
                 {
                     "completed_at": NOW - timedelta(days=7),
                     "top_patterns": [],
-                    "priorities": [],
+                    "focus_areas": [],
                     "cefr": 4.1,
                     "display_cefr": 4.1,
                     "skills": [{"key": "grammar", "score": 55}],
@@ -579,7 +584,6 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
             period_end=NOW,
             model="m",
             prompt_version=REPORT_PROMPT_VERSION,
-            format_version=REPORT_FORMAT_VERSION,
         )
 
     async def test_too_little_practice_is_insufficient_without_llm_calls(self):
@@ -669,12 +673,9 @@ def stored_report(**overrides):
         "metrics": {"filler_rate": 2.5},
         "top_patterns": [],
         "summary": "Solid.",
-        "format_version": REPORT_FORMAT_VERSION,
-        "priorities": [],
-        "level_note": "Keep going.",
+        "skill_plan": [],
         "strengths": [],
         "focus_areas": [],
-        "next_steps": [],
         "model": "m",
         "prompt_version": "v",
         "error": None,
@@ -714,8 +715,10 @@ class ProgressApiTests(unittest.TestCase):
             },
         )
         self.assertNotIn("model", body["latest"])
-        self.assertEqual(body["latest"]["format_version"], REPORT_FORMAT_VERSION)
-        self.assertEqual(body["latest"]["priorities"], [])
+        self.assertEqual(
+            (body["latest"]["skill_plan"], body["latest"]["strengths"], body["latest"]["focus_areas"]),
+            ([], [], []),
+        )
         grammar = body["latest"]["skills"][0]
         self.assertEqual(
             (grammar["level"]["code"], grammar["level"]["progress"], grammar["level"]["next_code"]),
@@ -758,27 +761,18 @@ class ProgressApiTests(unittest.TestCase):
         service.history.assert_awaited_once_with(2)
         self.assertEqual(client.get("/api/progress/reports?limit=500").status_code, 422)
 
-    def test_legacy_content_and_new_priority_contract_are_both_preserved(self):
+    def test_study_plan_contract_is_served(self):
         client, service = self.make_client()
-        legacy = stored_report(
-            format_version=1,
-            summary="Original assessment.",
-            strengths=[{"title": "Precise words", "example": "edge cases"}],
-            next_steps=["Original practice advice."],
-        )
         segment = AnalysedSegment(200, SegmentAnalysis.model_validate(analysis()).verified(LEARNER), SESSION)
-        coaching = ReportDraft.model_validate(report_text()).resolve(
-            coaching_evidence([segment], previous_keys=set())
-        )
-        current = stored_report(priorities=[item.model_dump(mode="json") for item in coaching.priorities])
-        service.history = AsyncMock(return_value=[current, legacy])
-        body = client.get("/api/progress/reports").json()
-        self.assertEqual(body[0]["priorities"][0]["evidence"]["examples"][0]["quote"], "a engineer")
-        self.assertEqual(body[0]["priorities"][0]["target"]["successes"], 8)
-        self.assertEqual(
-            (body[1]["format_version"], body[1]["summary"], body[1]["next_steps"]),
-            (1, "Original assessment.", ["Original practice advice."]),
-        )
+        plan = resolved_plan([segment]).model_dump(mode="json")
+        current = stored_report(**{key: plan[key] for key in ("skill_plan", "strengths", "focus_areas")})
+        service.history = AsyncMock(return_value=[current])
+        body = client.get("/api/progress/reports").json()[0]
+        self.assertEqual(body["focus_areas"][0]["evidence"][0]["examples"][0]["quote"], "a engineer")
+        self.assertEqual(body["strengths"][0]["quotes"][0]["quote"], "edge cases")
+        self.assertEqual(body["skill_plan"][0], plan["skill_plan"][0])
+        for removed in ("level_note", "next_steps", "priorities", "format_version"):
+            self.assertNotIn(removed, body)
 
 
 @unittest.skipUnless(os.getenv("RUN_POSTGRES_TESTS") == "1", "Opt-in local PostgreSQL checks")
@@ -807,7 +801,6 @@ class PostgresProgressTests(unittest.IsolatedAsyncioTestCase):
             "period_end": NOW,
             "model": "m",
             "prompt_version": "v",
-            "format_version": REPORT_FORMAT_VERSION,
         }
         report_id = await self.store.start(**start)
         with self.assertRaises(ReportAlreadyRunning) as raised:
@@ -821,21 +814,19 @@ class PostgresProgressTests(unittest.IsolatedAsyncioTestCase):
                 "display_cefr": 4.35,
                 "skills": [{"key": "grammar", "score": 60}],
                 "learner_words": 900,
-                "priorities": [
-                    ReportDraft.model_validate(report_text())
-                    .resolve(
-                        coaching_evidence(
-                            [
-                                AnalysedSegment(
-                                    200, SegmentAnalysis.model_validate(analysis()).verified(LEARNER), SESSION
-                                )
-                            ],
-                            previous_keys=set(),
-                        )
+                **{
+                    key: value
+                    for key, value in resolved_plan(
+                        [
+                            AnalysedSegment(
+                                200, SegmentAnalysis.model_validate(analysis()).verified(LEARNER), SESSION
+                            )
+                        ]
                     )
-                    .priorities[0]
                     .model_dump(mode="json")
-                ],
+                    .items()
+                    if key in ("skill_plan", "strengths", "focus_areas")
+                },
             },
         )
         record = await self.store.get(report_id)
@@ -843,8 +834,8 @@ class PostgresProgressTests(unittest.IsolatedAsyncioTestCase):
             (record["status"], record["cefr"], record["learner_words"]), ("completed", 4.35, 900)
         )
         self.assertIsNotNone(record["completed_at"])
-        self.assertEqual(record["format_version"], REPORT_FORMAT_VERSION)
-        self.assertEqual(record["priorities"][0]["evidence"]["examples"][0]["quote"], "a engineer")
+        self.assertEqual(record["focus_areas"][0]["evidence"][0]["examples"][0]["quote"], "a engineer")
+        self.assertEqual(sum(item["time_share"] for item in record["skill_plan"]), 100)
         self.assertEqual((await self.store.latest_finished())["id"], report_id)
         self.assertIn(report_id, [item["id"] for item in await self.store.history(5)])
         self.assertIsNone(await self.store.running())

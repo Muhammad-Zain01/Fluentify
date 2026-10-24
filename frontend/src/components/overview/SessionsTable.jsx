@@ -85,7 +85,7 @@ export default function SessionsTable({ sessions, toolbar, compact = false, filt
     title="Saved conversations" countNoun={['session', 'sessions']} toolbar={toolbar}
     columns={columns} dataSource={sessions} scrollX={compact ? 600 : 800}
     pagination={compact ? false : { pageSize: 10 }}
-    onRowClick={session => { void navigate(paths.practice(session.id)) }} isRowClickable={resumable}
+    onRowClick={session => { void navigate(paths.session(session)) }} isRowClickable={resumable}
     rowRole="link" rowName={sessionTitle} rowLabel={session => `Resume ${sessionTitle(session)}`}
     empty={{ description: filtered ? 'No sessions match your filters' : 'No saved sessions yet' }}
   />

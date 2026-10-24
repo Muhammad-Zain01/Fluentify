@@ -51,7 +51,7 @@ export function filterLessons(items, { family = 'all', query = '', level = 'all'
     .sort((a, b) => (a.sequence || Number.MAX_SAFE_INTEGER) - (b.sequence || Number.MAX_SAFE_INTEGER))
 }
 
-/** Whether targets are hidden now: only lessons that require independent use, during their unhelped task. */
+/** Hide explanatory notes during independent tasks; target word lists stay visible. */
 export function unhelpedLessonTask(state, lesson) {
   if (state.complete || !(lesson?.success?.independent_distinct > 0)) return false
   return state.phase?.key === (lesson.family === 'roleplay' ? 'roleplay' : 'check')

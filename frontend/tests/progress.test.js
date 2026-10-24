@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import {
-  CEFR_SCALE, cefrCode, changeLabel, historyPoints, insufficientReason, levelChange, levelPosition, levelRange, levelRemaining, progressBand, reportComparison, reportCoverage, skillInsights, reportPeriod, timeAgo, zoomedLevelAxis,
+  CEFR_SCALE, cefrCode, changeLabel, historyPoints, insufficientReason, levelChange, levelPosition, levelRange, levelRemaining, progressBand, reportComparison, reportCoverage, reportPeriod, studyPlanRows, timeAgo, zoomedLevelAxis,
 } from '../src/features/progress/presentation.js'
 
 const level = (code, value) => ({ code, value, name: CEFR_SCALE.find(step => step.code === code).name, progress: 0 })
@@ -101,18 +101,18 @@ test('remaining progress names the next level', () => {
   assert.equal(levelRemaining(null), '')
 })
 
-test('insights name the skills holding the level back and the strongest one', () => {
-  const skill = (label, code, cefr) => ({ label, cefr, level: { code } })
-  const skills = [
-    skill('Grammar', 'B1', 3.19), skill('Vocabulary', 'B1', 3.72), skill('Naturalness', 'A2', 2.96),
-    skill('Coherence', 'B1', 3.26), skill('Fluency', 'A2', 2.9), { label: 'Unscored', cefr: null, level: null },
-  ]
-  const { heldBack, strongest } = skillInsights(skills, { code: 'B1', value: 3.2 })
-  assert.deepEqual(heldBack.map(item => item.label), ['Fluency', 'Naturalness'])
-  assert.equal(strongest.label, 'Vocabulary')
-  assert.equal(skillInsights(skills, { code: 'B1', value: 3.9 }).strongest, null, 'no skill above the overall level')
-  assert.deepEqual(skillInsights([], { code: 'B1', value: 3 }), { heldBack: [], strongest: null })
-  assert.deepEqual(skillInsights(skills, null), { heldBack: [], strongest: null })
+test('study plan rows carry each skill label and level, in the plan order', () => {
+  const report = {
+    skills: [{ key: 'grammar', label: 'Grammar', level: { code: 'B1' } }, { key: 'vocabulary', label: 'Vocabulary', level: null }],
+    skill_plan: [
+      { skill: 'grammar', role: 'focus', time_share: 60, action: 'Practise verb forms.' },
+      { skill: 'vocabulary', role: 'strength', time_share: 40, action: 'Keep using it.' },
+    ],
+  }
+  assert.deepEqual(studyPlanRows(report).map(row => [row.label, row.level?.code ?? null, row.role, row.time_share]),
+    [['Grammar', 'B1', 'focus', 60], ['Vocabulary', null, 'strength', 40]])
+  assert.deepEqual(studyPlanRows({ skills: [] }), [])
+  assert.deepEqual(studyPlanRows(null), [])
 })
 
 test('progress through a level maps to a colour band from red to green', () => {

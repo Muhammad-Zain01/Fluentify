@@ -1,17 +1,25 @@
-"""Coaching validation, evidence provenance and recurrence across conversations."""
+"""Study plan validation, evidence provenance, time shares and recurrence across conversations."""
 
 import unittest
 from uuid import uuid4
 
-from app.domain.progress import SKILL_KEYS, AnalysedSegment, SegmentAnalysis
-from app.domain.progress_coaching import CoachingReport, ReportDraft, coaching_evidence, report_json_schema
+from app.domain.progress import SKILL_KEYS, SKILLS, AnalysedSegment, SegmentAnalysis, SkillResult
+from app.domain.progress_coaching import (
+    StudyPlanDraft,
+    coaching_evidence,
+    report_json_schema,
+    skill_plan,
+    strength_evidence,
+)
+
+SCORES = [SkillResult(skill.key, skill.label, 55, 3.2) for skill in SKILLS]
 
 
-def segment(session_id, *, mistakes=None, weaknesses=None):
+def segment(session_id, *, mistakes=None, weaknesses=None, strengths=None):
     raw = {
         "evidence": "high",
         "skills": {key: {"score": 55, "cefr": 3.2, "note": "An observed skill."} for key in SKILL_KEYS},
-        "strengths": [],
+        "strengths": strengths or [],
         "weaknesses": weaknesses or [],
         "mistakes": mistakes or [],
         "vocabulary_notes": [],
@@ -25,29 +33,39 @@ def mistake(quote="he work", pattern="subject_verb_agreement"):
     return {"pattern": pattern, "said": quote, "better": "he works", "why": "Match the subject and verb."}
 
 
-def draft(key="pattern:subject_verb_agreement"):
-    return {
-        "summary": "You can explain familiar ideas. Agreement errors recur in everyday sentences.",
-        "skill_notes": {key: "An observed skill." for key in SKILL_KEYS},
-        "priorities": [
+STRENGTH = {"skill": "vocabulary", "quote": "edge cases", "note": "Precise."}
+
+
+def draft(keys=("pattern:subject_verb_agreement",), **overrides):
+    value = {
+        "summary": "You explain familiar ideas well. Small grammar slips make some sentences harder to follow.",
+        "skills": {
+            key: {"note": "An observed skill.", "action": "Keep practising it."} for key in SKILL_KEYS
+        },
+        "strengths": [
+            {"skill": "vocabulary", "title": "Precise work vocabulary", "detail": "You name things exactly."}
+        ],
+        "focus_areas": [
             {
-                "evidence_key": key,
-                "title": "Match the subject and verb in everyday descriptions",
-                "rationale": "Repeated agreement errors affect sentences you use across topics.",
-                "practice_steps": [
-                    "Describe ten things a teammate does.",
-                    "Review each verb, then retry without hints.",
+                "skill": "grammar",
+                "title": "Keep everyday sentences grammatically complete",
+                "why": "Listeners follow who did what without guessing.",
+                "practice": [
+                    "Describe a teammate's day in five sentences.",
+                    "Check each verb and small word, then say it again.",
                 ],
-                "minutes": 5,
-                "target": {
-                    "attempts": 10,
-                    "successes": 8,
-                    "criterion": "Use agreement correctly without hints.",
-                },
-                "next_check": "Describe another person's weekend and check ten new sentences.",
+                "evidence_keys": list(keys),
             }
         ],
     }
+    value.update(overrides)
+    return value
+
+
+def resolve(raw, segments):
+    return StudyPlanDraft.model_validate(raw).resolve(
+        SCORES, coaching_evidence(segments, previous_keys=set()), strength_evidence(segments)
+    )
 
 
 class CoachingEvidenceTests(unittest.TestCase):
@@ -100,73 +118,72 @@ class CoachingEvidenceTests(unittest.TestCase):
         self.assertFalse(item.seen_previously)
         self.assertEqual(item.examples[0].quote, "one idea another idea")
 
-    def test_resolved_priorities_use_authoritative_evidence(self):
+    def test_focus_areas_group_related_findings_with_authoritative_evidence(self):
         session_id = uuid4()
-        evidence = coaching_evidence([segment(session_id, mistakes=[mistake()])], previous_keys=set())
-        report = ReportDraft.model_validate(draft()).resolve(evidence)
-        priority = report.priorities[0]
-        self.assertEqual(priority.evidence.examples[0].session_id, session_id)
-        self.assertEqual(priority.evidence.detected_examples, 1)
-        self.assertEqual((priority.target.successes, priority.target.attempts), (8, 10))
+        segments = [
+            segment(
+                session_id,
+                mistakes=[mistake(), mistake("a engineer", "articles")],
+                strengths=[STRENGTH],
+            )
+        ]
+        plan = resolve(draft(("pattern:subject_verb_agreement", "pattern:articles")), segments)
+        area = plan.focus_areas[0]
+        self.assertEqual(
+            [item.key for item in area.evidence], ["pattern:subject_verb_agreement", "pattern:articles"]
+        )
+        self.assertEqual(area.evidence[0].examples[0].session_id, session_id)
+        self.assertEqual(plan.strengths[0].quotes[0].quote, "edge cases")
+        self.assertEqual(plan.skill_notes["grammar"], "An observed skill.")
 
-    def test_unknown_duplicate_and_missing_evidence_are_rejected(self):
-        evidence = coaching_evidence([segment(uuid4(), mistakes=[mistake()])], previous_keys=set())
-        with self.assertRaises(ValueError):
-            ReportDraft.model_validate(draft("invented")).resolve(evidence)
-        repeated = draft()
-        repeated["priorities"] *= 2
-        with self.assertRaises(ValueError):
-            ReportDraft.model_validate(repeated).resolve(evidence)
-        for invalid in [dict(draft(), priorities=[]), dict(draft(), skill_notes={})]:
-            with self.assertRaises(ValueError):
-                ReportDraft.model_validate(invalid).resolve(evidence)
-        with self.assertRaises(ValueError):
-            ReportDraft.model_validate(draft()).resolve({})
+    def test_skill_plan_gives_focus_the_most_time_and_strengths_the_least(self):
+        actions = {key: "Do it." for key in SKILL_KEYS}
+        plan = skill_plan(SCORES, actions, ["grammar", "fluency"], ["vocabulary"])
+        self.assertEqual(sum(item.time_share for item in plan), 100)
+        self.assertEqual(
+            [(item.skill, item.role) for item in plan[:2]], [("grammar", "focus"), ("fluency", "focus")]
+        )
+        self.assertEqual((plan[-1].skill, plan[-1].role), ("vocabulary", "strength"))
+        tied = skill_plan(SCORES, actions, ["grammar", "fluency", "naturalness"], [])
+        self.assertEqual([item.skill for item in tied[:3]], ["grammar", "fluency", "naturalness"])
+        self.assertTrue(all(item.time_share % 5 == 0 for item in plan))
+        even = skill_plan(SCORES, actions, [], [])
+        self.assertEqual({item.time_share for item in even}, {20})
+        self.assertEqual({item.role for item in even}, {"steady"})
 
-    def test_no_evidence_allows_no_plan_without_fabricating_advice(self):
-        report = ReportDraft.model_validate(dict(draft(), priorities=[])).resolve({})
-        self.assertEqual(report.priorities, [])
+    def test_invented_reused_or_contradictory_choices_are_rejected(self):
+        segments = [segment(uuid4(), mistakes=[mistake()], strengths=[STRENGTH])]
+        invalid = [
+            draft(("invented",)),
+            draft(focus_areas=[draft()["focus_areas"][0]] * 2),
+            draft(focus_areas=[]),
+            draft(skills={}),
+            draft(strengths=[{"skill": "grammar", "title": "Grammar", "detail": "Also a focus."}]),
+            draft(strengths=[{"skill": "fluency", "title": "Fluent", "detail": "No quotes for it."}]),
+        ]
+        for raw in invalid:
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                resolve(raw, segments)
 
-    def test_impossible_targets_unbounded_plans_and_invented_counts_are_rejected(self):
+    def test_no_evidence_allows_no_focus_without_fabricating_advice(self):
+        plan = resolve(draft(focus_areas=[], strengths=[]), [segment(uuid4())])
+        self.assertEqual((plan.focus_areas, plan.strengths), ([], []))
+        self.assertEqual({item.role for item in plan.skill_plan}, {"steady"})
+
+    def test_overviews_stay_short_and_bounded(self):
         for update in [
-            {"target": {"attempts": 5, "successes": 8, "criterion": "Correct without hints."}},
-            {"target": {"attempts": 0, "successes": 0, "criterion": "Correct without hints."}},
-            {"minutes": 90},
-            {"minutes": "5"},
-            {"practice_steps": ["Practise more."]},
-            {"detected_examples": 99},
+            {"summary": "x" * 241},
+            {"focus_areas": [dict(draft()["focus_areas"][0], title="x" * 81)]},
+            {"focus_areas": [dict(draft()["focus_areas"][0], practice=["Practise more."])]},
+            {"focus_areas": [draft()["focus_areas"][0]] * 4},
         ]:
-            invalid = draft()
-            invalid["priorities"][0].update(update)
-            with self.subTest(update=update), self.assertRaises(ValueError):
-                ReportDraft.model_validate(invalid)
-        too_many = draft()
-        too_many["priorities"] *= 3
-        with self.assertRaises(ValueError):
-            ReportDraft.model_validate(too_many)
+            with self.subTest(update=list(update)), self.assertRaises(ValueError):
+                StudyPlanDraft.model_validate(draft(**update))
 
     def test_generated_schema_requires_all_fields_and_forbids_unknown_fields(self):
         schema = report_json_schema()
-        for model in [schema, *schema["$defs"].values()]:
+        for model in [schema, schema["properties"]["skills"], *schema["$defs"].values()]:
             if model.get("type") == "object":
                 self.assertFalse(model["additionalProperties"])
                 self.assertEqual(set(model["required"]), set(model["properties"]))
-        self.assertEqual(schema["properties"]["priorities"]["maxItems"], 2)
-
-    def test_new_overviews_are_concise_without_restricting_historical_report_content(self):
-        for field, length in [("summary", 241), ("title", 81), ("rationale", 161)]:
-            invalid = draft()
-            if field == "summary":
-                invalid[field] = "x" * length
-            else:
-                invalid["priorities"][0][field] = "x" * length
-            with self.subTest(field=field), self.assertRaises(ValueError):
-                ReportDraft.model_validate(invalid)
-        evidence = coaching_evidence([segment(uuid4(), mistakes=[mistake()])], previous_keys=set())
-        historical = ReportDraft.model_validate(draft()).resolve(evidence).model_dump(mode="json")
-        historical["summary"] = "Original assessment. " * 30
-        historical["priorities"][0]["title"] = "x" * 100
-        historical["priorities"][0]["rationale"] = ("Original rationale. " * 20).strip()
-        saved = CoachingReport.model_validate(historical)
-        self.assertEqual(saved.summary, historical["summary"])
-        self.assertEqual(saved.priorities[0].rationale, historical["priorities"][0]["rationale"])
+        self.assertEqual(schema["properties"]["focus_areas"]["maxItems"], 3)

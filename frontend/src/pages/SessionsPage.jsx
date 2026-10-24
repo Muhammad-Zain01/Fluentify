@@ -1,5 +1,5 @@
 import { SearchOutlined } from '@ant-design/icons'
-import { App as AntApp, Button, DatePicker, Flex, Grid, Input, theme } from 'antd'
+import { App as AntApp, Button, DatePicker, Flex, Grid, Input, Segmented, theme } from 'antd'
 import { useState } from 'react'
 import { useLoaderData, useRevalidator, useSearchParams } from 'react-router'
 import PageHeader from '../components/overview/PageHeader'
@@ -19,16 +19,18 @@ export default function SessionsPage() {
   const { message, modal } = AntApp.useApp()
   const revalidator = useRevalidator()
   const query = searchParams.get('q') || ''
-  const filtered = Boolean(query.trim() || dates)
+  const type = ['lessons', 'sessions'].includes(searchParams.get('type')) ? searchParams.get('type') : 'all'
+  const filtered = Boolean(query.trim() || dates || type !== 'all')
   const visible = filterSessions(sessions, {
     query,
+    type,
     range: dates ? [dates[0].startOf('day').toDate(), dates[1].endOf('day').toDate()] : null,
   })
 
-  function updateSearch(value) {
+  function updateParam(key, value) {
     setSearchParams(params => {
-      if (value) params.set('q', value)
-      else params.delete('q')
+      if (value && value !== 'all') params.set(key, value)
+      else params.delete(key)
       return params
     }, { replace: true })
   }
@@ -55,7 +57,11 @@ export default function SessionsPage() {
   }
 
   function clearFilters() {
-    updateSearch('')
+    setSearchParams(params => {
+      params.delete('q')
+      params.delete('type')
+      return params
+    }, { replace: true })
     setDates(null)
   }
 
@@ -63,7 +69,10 @@ export default function SessionsPage() {
     <PageHeader title="Sessions" description="Your conversations, ready to pick up again." />
     <SessionMetrics summary={summarizeSessions(sessions, new Date(asOf))} />
     <SessionsTable sessions={visible} filtered={filtered} onDelete={confirmDelete} deleting={deleting} toolbar={<>
-      <Input className="data-table-search" size={mobile ? 'large' : 'middle'} prefix={<SearchOutlined />} placeholder="Search by title or ID…" aria-label="Search saved sessions" allowClear value={query} onChange={event => updateSearch(event.target.value)} />
+      <Input className="data-table-search" size={mobile ? 'large' : 'middle'} prefix={<SearchOutlined />} placeholder="Search by title or ID…" aria-label="Search saved sessions" allowClear value={query} onChange={event => updateParam('q', event.target.value)} />
+      <Segmented className="data-table-chips" size={mobile ? 'large' : 'middle'} aria-label="Filter conversations by type" value={type}
+        options={[{ label: 'All', value: 'all' }, { label: 'Lessons', value: 'lessons' }, { label: 'Sessions', value: 'sessions' }]}
+        onChange={value => updateParam('type', value)} />
       <Flex gap="small" wrap className="data-table-toolbar-end">
         {filtered && <Button size={mobile ? 'large' : 'middle'} onClick={clearFilters}>Clear filters</Button>}
         <DatePicker.RangePicker size={mobile ? 'large' : 'middle'} aria-label="Filter by creation date" value={dates} onChange={setDates} className="sessions-date-filter" />

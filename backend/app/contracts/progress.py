@@ -52,12 +52,9 @@ class ProgressReportRecord(TypedDict):
     metrics: dict[str, Any]
     top_patterns: list[dict[str, Any]]
     summary: str | None
-    format_version: int
-    priorities: list[dict[str, Any]]
-    level_note: str | None
+    skill_plan: list[dict[str, Any]]
     strengths: list[dict[str, Any]]
     focus_areas: list[dict[str, Any]]
-    next_steps: list[str]
     model: str
     prompt_version: str
     error: str | None
@@ -79,9 +76,7 @@ class ReportResult(TypedDict, total=False):
     metrics: dict[str, Any]
     top_patterns: list[dict[str, Any]]
     summary: str | None
-    priorities: list[dict[str, Any]]
-    level_note: str | None
+    skill_plan: list[dict[str, Any]]
     strengths: list[dict[str, Any]]
     focus_areas: list[dict[str, Any]]
-    next_steps: list[str]
     error: str | None
