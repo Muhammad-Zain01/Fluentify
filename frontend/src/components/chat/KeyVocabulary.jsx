@@ -1,4 +1,4 @@
-import { BulbFilled, BulbOutlined, CheckCircleFilled, PlusOutlined, StarFilled, StarOutlined } from '@ant-design/icons'
+import { BulbFilled, BulbOutlined, CheckCircleFilled, PlusOutlined, ReloadOutlined, StarFilled, StarOutlined } from '@ant-design/icons'
 import { Alert, App, Button, Card, Empty, Flex, Skeleton, Tooltip, Typography, theme } from 'antd'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -77,7 +77,7 @@ function WordList({ label, children }) {
  * The session's vocabulary: words suggested for the learner's next reply, and the
  * words they chose to practise. Any suggested word can be added to practice.
  */
-export default function KeyVocabulary({ styles, suggestions }) {
+export default function KeyVocabulary({ styles, suggestions, onRegenerate, regenerating = false, canRegenerate = false, notice }) {
   const { token } = theme.useToken()
   const { message } = App.useApp()
   const practice = useActiveVocabulary()
@@ -150,6 +150,15 @@ export default function KeyVocabulary({ styles, suggestions }) {
   // The shared panel body has no top padding; the tab bar needs a little room below it.
   return <Card title="Key Vocabulary" extra={manage} styles={{ ...styles, body: { ...styles?.body, paddingTop: token.paddingSM } }} tabList={tabList} activeTabKey={tab} onTabChange={setChosenTab}
     tabProps={{ size: 'small' }}>
-    {body}
+    <Flex vertical gap={token.marginSM}>
+      {onRegenerate && <Flex justify="flex-end">
+        <Tooltip title={canRegenerate ? 'Find different words for this conversation' : 'Start the conversation to find words'}>
+          <Button size="small" icon={<ReloadOutlined />} loading={regenerating} disabled={!canRegenerate}
+            aria-label="Regenerate key vocabulary" onClick={() => { setChosenTab('suggested'); void onRegenerate() }}>Regenerate</Button>
+        </Tooltip>
+      </Flex>}
+      {notice && <Alert type={notice.type} showIcon title={notice.message} />}
+      {body}
+    </Flex>
   </Card>
 }

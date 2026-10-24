@@ -72,13 +72,13 @@ function InsightRow({ icon, label, skills }) {
   </Flex>
 }
 
-/** What to work on first (skills below the overall level) and the strongest skill. */
+/** Descriptive skill comparisons; coaching priorities are chosen from evidence below. */
 function Insights({ skills, level }) {
   const { token } = theme.useToken()
   const { heldBack, strongest } = skillInsights(skills, level)
   if (!heldBack.length && !strongest) return null
   return <Flex vertical gap={token.marginXS}>
-    {heldBack.length > 0 && <InsightRow icon={<AimOutlined aria-hidden="true" />} label="Improve first" skills={heldBack} />}
+    {heldBack.length > 0 && <InsightRow icon={<AimOutlined aria-hidden="true" />} label="Below overall" skills={heldBack} />}
     {strongest && <InsightRow icon={<TrophyOutlined aria-hidden="true" />} label="Strongest" skills={[strongest]} />}
   </Flex>
 }

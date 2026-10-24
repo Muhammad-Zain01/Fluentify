@@ -7,6 +7,7 @@ import { formatMemoryDate } from '../../features/memory/presentation'
 import Caption from '../Caption'
 import MistakeExample from '../MistakeExample'
 import { LessonIcon, LessonTags, ReviewTag } from './LessonCard'
+import LessonVocabulary from './LessonVocabulary'
 
 function Section({ title, children }) {
   const { token } = theme.useToken()
@@ -78,6 +79,11 @@ export default function LessonDetailDrawer({ lesson, onClose, onStart, starting 
 
       {lesson.expressions?.length > 0 && <Section title="Target phrases">
         <Flex gap={token.marginXXS} wrap>{lesson.expressions.map(phrase => <Tag key={phrase}>{phrase}</Tag>)}</Flex>
+      </Section>}
+      <LessonVocabulary vocabulary={lesson.vocabulary} />
+      {lesson.prerequisites?.length > 0 && <Caption>Builds on {lesson.prerequisites.length} vocabulary lessons. Your study plan puts those first.</Caption>}
+      {lesson.model_sentences?.length > 0 && <Section title="Model sentences">
+        {lesson.model_sentences.map(sentence => <Typography.Text key={sentence}>{sentence}</Typography.Text>)}
       </Section>}
 
       {lesson.examples?.length > 0 && <Section title={lesson.custom ? 'From your conversations' : 'Common mistakes'}>

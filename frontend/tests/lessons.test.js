@@ -28,6 +28,35 @@ test('lessons filter by family and search, and summarise progress', () => {
   assert.equal(lessons.familyInfo('unknown').label, 'Lesson')
 })
 
+test('curriculum filters find target vocabulary and preserve sequence without mutating input', () => {
+  const items = [
+    { id: 'advanced', family: 'grow', title: 'Investigate', goal: 'Explain a problem', level: 'C1', track: 'phrasal_verbs', sequence: 20, expressions: ['rule out', 'look into'] },
+    { id: 'foundation', family: 'fix', title: 'Past tense', goal: 'Tell a story', level: 'A2' },
+    { id: 'intro', family: 'grow', title: 'Assess a proposal', goal: 'Make a choice', level: 'B2', track: 'vocabulary', sequence: 10, expressions: ['feasible'] },
+  ]
+  assert.deepEqual(lessons.filterLessons(items, { track: 'phrasal_verbs', level: 'C1' }).map(item => item.id), ['advanced'])
+  assert.deepEqual(lessons.filterLessons(items, { query: 'RULE OUT' }).map(item => item.id), ['advanced'])
+  assert.deepEqual(lessons.filterLessons(items).map(item => item.id), ['intro', 'advanced', 'foundation'])
+  assert.deepEqual(items.map(item => item.id), ['advanced', 'foundation', 'intro'])
+  assert.equal(lessons.filterLessons(items, { level: 'B2', track: 'phrasal_verbs' }).length, 0)
+})
+
+test('independent tasks hide vocabulary notes until teaching or debrief resumes', () => {
+  const state = key => ({ complete: false, phase: { key } })
+  const grow = { family: 'grow', success: { independent_distinct: 3 } }
+  const roleplay = { family: 'roleplay', success: { independent_distinct: 3 } }
+  const style = { family: 'style', success: { independent_distinct: 3 } }
+  assert.equal(lessons.unhelpedLessonTask(state('check'), grow), true)
+  assert.equal(lessons.unhelpedLessonTask(state('roleplay'), roleplay), true)
+  assert.equal(lessons.unhelpedLessonTask(state('guided'), grow), false)
+  assert.equal(lessons.unhelpedLessonTask(state('debrief'), roleplay), false)
+  assert.equal(lessons.unhelpedLessonTask({ ...state('check'), complete: true }, grow), false)
+  // Style's mini role-play is coached, and lessons without an independent goal keep showing their phrases.
+  assert.equal(lessons.unhelpedLessonTask(state('roleplay'), style), false)
+  assert.equal(lessons.unhelpedLessonTask(state('check'), { family: 'grow', success: { independent_distinct: 0 } }), false)
+  assert.equal(lessons.unhelpedLessonTask(state('roleplay'), { family: 'roleplay', success: {} }), false)
+})
+
 test('timing, review labels and the plan day for today', () => {
   assert.deepEqual(lessons.lessonTiming(10, 150), { estimate: 600, percent: 25, remainingMinutes: 8, over: false })
   assert.equal(lessons.lessonTiming(10, 700).over, true)

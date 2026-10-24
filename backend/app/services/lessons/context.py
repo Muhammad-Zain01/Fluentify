@@ -40,7 +40,11 @@ def lesson_data(spec: LessonSpec) -> dict[str, Any]:
         data["target_patterns"] = [PATTERNS[key].label for key in spec.patterns]
     if spec.expressions:
         data["target_expressions"] = list(spec.expressions)
-    for name in ("contrasts", "examples", "styles", "scenario"):
+    if spec.vocabulary:
+        data["vocabulary"] = [item.model_dump(exclude_none=True) for item in spec.vocabulary]
+    if spec.unit:
+        data["unit"] = spec.unit
+    for name in ("contrasts", "examples", "model_sentences", "styles", "scenario"):
         value = getattr(spec, name)
         if value:
             data[name] = json.loads(
@@ -130,6 +134,20 @@ def lesson_state(spec: LessonSpec, progress: LessonProgress, *, elapsed_seconds:
         lines.append(
             f"- Expressions used so far: {', '.join(progress.expressions) or 'none'}; not used yet: "
             f"{', '.join(unused) or 'none'} (aim for {target} different ones)."
+        )
+    if spec.vocabulary and spec.family == "grow" and phase.key == "meet":
+        remaining = [item.term for item in spec.vocabulary if item.term not in progress.introduced]
+        lines.append(
+            f"- Not taught yet: {', '.join(remaining) or 'all introduced'}. Teach the next one or two "
+            "in separate vocabulary cards, using the supplied meaning and example. Ask the learner "
+            "to try a sentence. Continue until every target has been taught; do not skip any."
+        )
+    if spec.success.independent_distinct and phase.key in ("check", "roleplay"):
+        remaining = [item for item in spec.expressions if item not in progress.independent_expressions]
+        lines.append(
+            f"- Independent targets still needed (private, never list or name them to the learner): "
+            f"{', '.join(remaining) or 'none'}. Elicit them through fresh situations. "
+            "Repeated sentences, word lists, echoes and supplied target words do not earn mastery."
         )
     if spec.scenario is not None and phase.key == "roleplay":
         missing = [goal for index, goal in enumerate(spec.scenario.goals) if index not in progress.goals]

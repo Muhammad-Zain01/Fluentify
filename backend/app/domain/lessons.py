@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
@@ -22,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from app.domain.evidence import normalize_quote, quoted_from
 from app.domain.learning_ui import MAX_CLUE_LEVEL
 from app.domain.mistakes import PatternKey
+from app.domain.vocabulary import VocabularyEntry, normalize_term
 from app.domain.vocabulary_suggestions import uses_term
 
 Family = Literal["fix", "grow", "style", "roleplay"]
@@ -95,6 +97,8 @@ class Success(_Strict):
     uses: int = Field(default=6, ge=1, le=20)
     # Different target expressions or phrases used across the lesson (grow, style, roleplay).
     distinct: int = Field(default=0, ge=0, le=10)
+    # New curricula require this many different targets in the unhelped check/scene.
+    independent_distinct: int = Field(default=0, ge=0, le=10)
     accuracy: float = Field(default=MASTERY_ACCURACY, ge=0.5, le=1)
 
 
@@ -112,8 +116,27 @@ class LessonSpec(_Strict):
     # said or in its correction ("made", "do"). Keeps the check and past mistakes on the target.
     markers: list[Marker] = Field(default_factory=list, max_length=20)
     expressions: list[Phrase] = Field(default_factory=list, max_length=12)
+    vocabulary: list[VocabularyEntry] = Field(default_factory=list, max_length=12)
+    track: (
+        Literal[
+            "vocabulary",
+            "phrasal_verbs",
+            "expressions",
+            "precise_verbs",
+            "collocations",
+            "conversations",
+            "tone",
+            "grammar",
+            "challenges",
+        ]
+        | None
+    ) = None
+    unit: Title | None = None
+    sequence: int = Field(default=0, ge=0)
+    prerequisites: list[str] = Field(default_factory=list, max_length=12)
     contrasts: list[Line] = Field(default_factory=list, max_length=4)
     examples: list[LessonExample] = Field(default_factory=list, max_length=4)
+    model_sentences: list[Line] = Field(default_factory=list, max_length=4)
     triggers: list[TriggerLevel] = Field(default_factory=list, max_length=6)
     styles: StylePair | None = None
     scenario: Scenario | None = None
@@ -122,6 +145,18 @@ class LessonSpec(_Strict):
 
     @model_validator(mode="after")
     def _family_fields(self) -> LessonSpec:
+        normalized = [normalize_term(item) for item in self.expressions]
+        if len(normalized) != len(set(normalized)):
+            raise ValueError("target expressions must be unique")
+        if self.success.independent_distinct > self.success.distinct:
+            raise ValueError("independent targets cannot exceed the distinct target")
+        if self.success.independent_distinct and self.family == "fix":
+            raise ValueError("fix lessons assess grammar, not independent expressions")
+        if any(normalize_term(item.term) not in normalized for item in self.vocabulary):
+            raise ValueError("vocabulary items must be lesson target expressions")
+        keys = [(normalize_term(item.term), item.item_type) for item in self.vocabulary]
+        if len(keys) != len(set(keys)):
+            raise ValueError("lesson vocabulary must be unique")
         if self.family in ("fix", "grow") and len(self.triggers) < 2:
             raise ValueError(f"{self.family} lessons need at least two trigger levels")
         if self.family == "fix" and not self.patterns:
@@ -200,6 +235,9 @@ REVIEW_PHASES: dict[str, tuple[str, ...]] = {
 RETRY_PHASE = {"fix": "guided", "grow": "guided", "style": "transform"}
 # A role-play phase ends at the latest after this many answers, even if goals remain.
 ROLEPLAY_MAX_ANSWERS = 12
+# Meeting linked vocabulary waits for every word to be taught, but never forever: a tutor
+# card that misses a term (another spelling, two words in one card) must not trap the lesson.
+MEET_MAX_ANSWERS_PER_WORD = 2
 
 
 def scale(spec: LessonSpec) -> float:
@@ -211,9 +249,11 @@ def phase_by_key(family: str, key: str) -> Phase:
 
 
 def phase_target(spec: LessonSpec, phase: Phase, kind: AttemptKind = "lesson") -> int:
+    if spec.family == "grow" and phase.key == "meet" and spec.vocabulary:
+        return (len(spec.vocabulary) + 1) // 2
     if phase.key == "check":
-        uses = spec.success.uses
-        return max(3, round(uses * 0.6)) if kind == "review" else uses
+        uses = max(spec.success.uses, spec.success.independent_distinct)
+        return max(3, spec.success.independent_distinct, round(uses * 0.6)) if kind == "review" else uses
     if phase.counter == "goals":
         return len(spec.scenario.goals) if spec.scenario else 1
     return max(1, round(phase.target * scale(spec))) if phase.scaled else phase.target
@@ -257,6 +297,7 @@ class LessonAssessment(BaseModel):
     errors: list[AssessedError] = Field(default_factory=list, max_length=4)
     clue_result: ClueResult = "none"
     new_sentence: bool = False
+    independent: bool = False
     expressions_used: list[str] = Field(default_factory=list, max_length=12)
     expressions_misused: list[str] = Field(default_factory=list, max_length=12)
     style_ok: bool | None = None
@@ -291,6 +332,7 @@ def assessment_json_schema() -> dict[str, Any]:
             },
             "clue_result": {"type": "string", "enum": ["fixed", "still_wrong", "none"]},
             "new_sentence": {"type": "boolean"},
+            "independent": {"type": "boolean"},
             "expressions_used": words,
             "expressions_misused": words,
             "style_ok": {"type": ["boolean", "null"]},
@@ -302,6 +344,7 @@ def assessment_json_schema() -> dict[str, Any]:
             "uses",
             "clue_result",
             "new_sentence",
+            "independent",
             "expressions_used",
             "expressions_misused",
             "style_ok",
@@ -432,6 +475,10 @@ class LessonProgress(BaseModel):
     phase: PhaseCounters = Field(default_factory=PhaseCounters)
     totals: PhaseCounters = Field(default_factory=PhaseCounters)
     expressions: list[str] = Field(default_factory=list)
+    independent_expressions: list[str] = Field(default_factory=list)
+    # Kept across reconnects to prevent repeating one answer from earning mastery.
+    expression_answers: list[str] = Field(default_factory=list)
+    introduced: list[str] = Field(default_factory=list)
     goals: list[int] = Field(default_factory=list)
     check_rounds: int = 0
     trigger_level: int = 0
@@ -473,15 +520,28 @@ def matched_expressions(spec: LessonSpec, names: list[str]) -> list[str]:
 
 def expressions_in(spec: LessonSpec, text: str) -> list[str]:
     """Target expressions said in `text` (inflected or split like "picked it up"), checking the assessor."""
-    return [expression for expression in spec.expressions if uses_term(text, expression, "phrasal_verb")]
+    types = {normalize_term(item.term): item.item_type for item in spec.vocabulary}
+    return [
+        expression
+        for expression in spec.expressions
+        if uses_term(text, expression, types.get(normalize_term(expression), "phrasal_verb"))
+    ]
 
 
 def _phase_exit(spec: LessonSpec, progress: LessonProgress) -> bool:
     phase = phase_by_key(spec.family, progress.phase_key)
     counters = progress.phase
+    if phase.key == "meet" and spec.family == "grow" and spec.vocabulary:
+        taught = all(item.term in progress.introduced for item in spec.vocabulary)
+        if not taught and counters.answers < MEET_MAX_ANSWERS_PER_WORD * len(spec.vocabulary):
+            return False
     if phase.counter == "goals":
         goals = len(spec.scenario.goals) if spec.scenario else 0
-        return len(progress.goals) >= goals or counters.answers >= ROLEPLAY_MAX_ANSWERS
+        language_ready = (
+            len(progress.expressions) >= distinct_target(spec)
+            and len(progress.independent_expressions) >= spec.success.independent_distinct
+        )
+        return (len(progress.goals) >= goals and language_ready) or counters.answers >= ROLEPLAY_MAX_ANSWERS
     target = phase_target(spec, phase, progress.kind)
     if phase.key == "check":
         # The check counts only unhelped work.
@@ -503,9 +563,10 @@ def _check_accuracy(spec: LessonSpec, counters: PhaseCounters) -> float:
 
 def _finish(spec: LessonSpec, progress: LessonProgress) -> None:
     distinct_ok = len(progress.expressions) >= distinct_target(spec)
+    independent_ok = len(progress.independent_expressions) >= spec.success.independent_distinct
     if spec.family == "roleplay":
         goals = len(spec.scenario.goals) if spec.scenario else 0
-        progress.passed = len(progress.goals) >= goals and distinct_ok
+        progress.passed = len(progress.goals) >= goals and distinct_ok and independent_ok
         if progress.first_pass is None:
             progress.first_pass = progress.passed
         progress.complete = progress.kind == "review" or progress.passed
@@ -513,11 +574,13 @@ def _finish(spec: LessonSpec, progress: LessonProgress) -> None:
             # Goals or phrases are still missing: play the scene once more.
             progress.phase_index = progress.phases.index("roleplay")
             progress.phase = PhaseCounters()
+            progress.goals = []
+            progress.independent_expressions = []
         return
     accuracy = _check_accuracy(spec, progress.phase)
     progress.check_accuracy = round(accuracy, 3)
     progress.check_rounds += 1
-    progress.passed = accuracy >= spec.success.accuracy and distinct_ok
+    progress.passed = accuracy >= spec.success.accuracy and distinct_ok and independent_ok
     if progress.first_pass is None:
         progress.first_pass = progress.passed
     if progress.passed or progress.kind == "review" and progress.check_rounds > 1:
@@ -546,6 +609,8 @@ def _advance(spec: LessonSpec, progress: LessonProgress) -> None:
     progress.phase_index += 1
     progress.phase = PhaseCounters()
     progress.clue = None
+    if progress.phase_key == "check":
+        progress.independent_expressions = []
 
 
 def _adapt_trigger(spec: LessonSpec, progress: LessonProgress, success: bool | None) -> None:
@@ -597,11 +662,29 @@ def apply_assessment(
     # Only the lesson's own expressions count, and only when they were really said.
     said = set(expressions_in(spec, learner_text))
     used = [item for item in matched_expressions(spec, assessment.expressions_used) if item in said]
-    misused = matched_expressions(spec, assessment.expressions_misused)
+    misused = [item for item in matched_expressions(spec, assessment.expressions_misused) if item in said]
+    used = [item for item in used if item not in misused]
+    if not assessment.answered:
+        used, misused = [], []
+    if spec.success.independent_distinct:
+        answer = normalize_quote(learner_text)
+        just_targets = normalize_quote(" ".join(used))
+        if not assessment.new_sentence or answer in progress.expression_answers or answer == just_targets:
+            used = []
+        if used:
+            progress.expression_answers = [*progress.expression_answers, answer][-100:]
+        independent_phase = phase_key == ("roleplay" if spec.family == "roleplay" else "check")
+        if independent_phase and not helped and assessment.independent:
+            for item in used:
+                if item not in progress.independent_expressions:
+                    progress.independent_expressions.append(item)
+        # Prompted answers remain useful practice, but cannot fill a cold check.
+        if independent_phase and (not assessment.independent or helped):
+            used = []
     for item in used:
         if item not in progress.expressions:
             progress.expressions.append(item)
-    if spec.scenario is not None and phase_key == "roleplay":
+    if spec.scenario is not None and phase_key == "roleplay" and assessment.answered:
         for goal in assessment.goals_achieved:
             if 0 <= goal < len(spec.scenario.goals) and goal not in progress.goals:
                 progress.goals.append(goal)
@@ -717,6 +800,18 @@ def record_clue(progress: LessonProgress, card: dict[str, Any]) -> LessonProgres
     return progress
 
 
+def lesson_vocabulary_item(
+    spec: LessonSpec, expression: str, introduced: Sequence[str] = ()
+) -> VocabularyEntry | None:
+    """The linked word a vocabulary card teaches: an exact match, else a target it mentions, untaught first."""
+    term = normalize_term(expression)
+    exact = next((item for item in spec.vocabulary if normalize_term(item.term) == term), None)
+    if exact is not None:
+        return exact
+    mentioned = [item for item in spec.vocabulary if uses_term(expression, item.term, item.item_type)]
+    return next((item for item in mentioned if item.term not in introduced), mentioned[0] if mentioned else None)
+
+
 def review_lesson_card(
     spec: LessonSpec, progress: LessonProgress, card: dict[str, Any]
 ) -> dict[str, Any] | str:
@@ -728,6 +823,28 @@ def review_lesson_card(
     Corrections in fix lessons stay on the lesson's target.
     """
     checked = spec.family == "fix"
+    phase = phase_by_key(spec.family, progress.phase_key)
+    if (
+        phase.key in ("check", "roleplay", "brief")
+        and not phase.clues
+        and card["type"]
+        in (
+            "clue",
+            "correction",
+            "vocabulary",
+            "grammar",
+            "alternative",
+            "pronunciation",
+        )
+    ):
+        return "no teaching or clues during the unhelped task"
+    if card["type"] == "vocabulary" and spec.vocabulary:
+        item = lesson_vocabulary_item(spec, card["data"]["expression"], progress.introduced)
+        if item is not None:
+            data = {"expression": item.term, "meaning": item.definition}
+            if item.example_sentence:
+                data["example"] = item.example_sentence
+            return {"type": "vocabulary", "data": data}
     if card["type"] == "clue":
         data = dict(card["data"])
         clue = progress.clue
@@ -776,6 +893,9 @@ def skip_for_time(spec: LessonSpec, progress: LessonProgress, elapsed_seconds: i
         or progress.kind == "review"
         or progress.clue is not None
         or progress.phase.answers == 0
+        or spec.family == "grow"
+        and progress.phase_key == "meet"
+        and spec.vocabulary
     ):
         return progress
     phases = PHASES[spec.family]
@@ -791,6 +911,8 @@ def skip_for_time(spec: LessonSpec, progress: LessonProgress, elapsed_seconds: i
             break
         progress.phase_index += 1
         progress.phase = PhaseCounters()
+        if progress.phase_key == "check":
+            progress.independent_expressions = []
     return progress
 
 
@@ -869,6 +991,17 @@ def lesson_criteria(spec: LessonSpec, progress: LessonProgress) -> list[Criterio
                 tuple(progress.expressions),
             )
         )
+    if spec.success.independent_distinct:
+        criteria.append(
+            Criterion(
+                "independent",
+                f"Use {spec.success.independent_distinct} different targets independently in the final task",
+                len(progress.independent_expressions),
+                spec.success.independent_distinct,
+                tuple(spec.expressions),
+                tuple(progress.independent_expressions),
+            )
+        )
     if spec.family == "roleplay" and progress.kind == "lesson":
         criteria.append(Criterion("replay", "Replay your weakest moment", int(progress.replayed), 1))
     return criteria
@@ -932,4 +1065,5 @@ def lesson_summary(spec: LessonSpec, progress: LessonProgress) -> dict[str, Any]
         "trigger_label": spec.triggers[progress.trigger_level].label if spec.triggers else None,
         "clue": progress.clue.model_dump(exclude={"better"}) if progress.clue else None,
         "check_rounds": progress.check_rounds,
+        "introduced": list(progress.introduced),
     }

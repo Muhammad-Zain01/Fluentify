@@ -50,13 +50,16 @@ function PracticeTime({ seconds, live }) {
   </Card>
 }
 
-export default function LessonPanels({ activeSeconds = 0, live = false, performance, messages, suggestions = null }) {
+export default function LessonPanels({ activeSeconds = 0, live = false, performance, messages, suggestions = null,
+  onRegenerateVocabulary, vocabularyRegenerating, vocabularyNotice }) {
   const { token } = theme.useToken()
   const panelStyle = { header: { borderBottom: 0, minHeight: token.controlHeightLG }, title: { whiteSpace: 'normal', overflowWrap: 'anywhere' }, body: { paddingTop: 0, paddingBottom: token.paddingSM } }
 
   return <Flex vertical gap={token.marginSM} className="lesson-panels">
     <PracticeTime seconds={activeSeconds} live={live} />
     <PerformancePanel performance={performance} messages={messages} styles={panelStyle} live={live} />
-    <KeyVocabulary styles={panelStyle} suggestions={suggestions} />
+    <KeyVocabulary styles={panelStyle} suggestions={suggestions} onRegenerate={onRegenerateVocabulary}
+      regenerating={vocabularyRegenerating} notice={vocabularyNotice}
+      canRegenerate={messages?.some(item => item.role === 'user' && item.text?.trim())} />
   </Flex>
 }

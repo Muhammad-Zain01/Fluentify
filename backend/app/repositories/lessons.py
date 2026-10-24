@@ -14,7 +14,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from asyncpg import PostgresError
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -24,6 +24,7 @@ from app.contracts.lessons import (
     EvidenceRow,
     LessonNotFound,
     LessonStorageError,
+    LessonTotals,
     NewPlanItem,
     PlanItemRecord,
     PlanRecord,
@@ -172,10 +173,38 @@ class LessonRepository:
     async def list_attempts(self) -> list[AttemptRecord]:
         """Recent attempts, newest first, for lesson cards and plan progress."""
         async with self._transaction("list_attempts") as session:
+            recent = (
+                select(LessonAttempt.id).order_by(LessonAttempt.started_at.desc()).limit(ATTEMPT_LIST_LIMIT)
+            )
             rows = await session.scalars(
-                select(LessonAttempt).order_by(LessonAttempt.started_at.desc()).limit(ATTEMPT_LIST_LIMIT)
+                select(LessonAttempt)
+                .where(or_(LessonAttempt.status == "active", LessonAttempt.id.in_(recent)))
+                .order_by(LessonAttempt.started_at.desc())
             )
             return [_attempt(row) for row in rows]
+
+    async def progress_totals(self) -> dict[str, LessonTotals]:
+        """Lifetime totals stay correct after a large curriculum exceeds recent history."""
+        is_lesson = LessonAttempt.kind == "lesson"
+        async with self._transaction("progress_totals") as session:
+            rows = await session.execute(
+                select(
+                    LessonAttempt.lesson_id,
+                    func.count().filter(is_lesson).label("attempts"),
+                    func.count()
+                    .filter(
+                        is_lesson,
+                        LessonAttempt.status == "completed",
+                        LessonAttempt.result["passed"].as_boolean().is_not(False),
+                    )
+                    .label("completed"),
+                    func.max(LessonAttempt.percent).filter(is_lesson).label("best"),
+                ).group_by(LessonAttempt.lesson_id)
+            )
+            return {
+                row.lesson_id: {"attempts": row.attempts, "completed": row.completed, "best": row.best or 0}
+                for row in rows
+            }
 
     async def save_progress(
         self,

@@ -3,12 +3,18 @@
 
 export const LESSON_FAMILIES = [
   { value: 'fix', label: 'Fix mistakes', short: 'Fix', tone: 'success', description: 'Repair one recurring mistake with clues and repetition.' },
-  { value: 'grow', label: 'Connectors & expressions', short: 'Grow', tone: 'purple', description: 'Go beyond mistakes with connectors and richer expressions.' },
+  { value: 'grow', label: 'Vocabulary & expressions', short: 'Grow', tone: 'purple', description: 'Learn vocabulary, phrasal verbs and richer expressions, then use them independently.' },
   { value: 'style', label: 'Conversation styles', short: 'Style', tone: 'primary', description: 'Say it in the right tone: business, casual, polite.' },
   { value: 'roleplay', label: 'Role-plays', short: 'Role-play', tone: 'warning', description: 'Handle real situations, then replay your weakest moment.' },
 ]
 
 export const LESSON_LEVELS = { A2: 'Elementary', B1: 'Intermediate', B2: 'Upper intermediate', C1: 'Advanced' }
+
+export const LESSON_TRACKS = {
+  vocabulary: 'Vocabulary in context', phrasal_verbs: 'Phrasal verbs', expressions: 'Advanced expressions',
+  precise_verbs: 'Precise verbs', collocations: 'Collocations', conversations: 'Challenging conversations',
+  tone: 'Tone and social judgment', grammar: 'Advanced grammar', challenges: 'Integrated challenges', foundation: 'Foundation',
+}
 
 export const LESSON_LENGTHS = [10, 15, 20]
 
@@ -36,10 +42,19 @@ export function minutesLabel(minutes) {
 }
 
 /** Library lessons filtered by family and a title / goal search. */
-export function filterLessons(items, { family = 'all', query = '' } = {}) {
+export function filterLessons(items, { family = 'all', query = '', level = 'all', track = 'all' } = {}) {
   const needle = query.trim().toLowerCase()
   return items.filter(lesson => (family === 'all' || lesson.family === family)
-    && (!needle || `${lesson.title} ${lesson.goal}`.toLowerCase().includes(needle)))
+    && (level === 'all' || lesson.level === level)
+    && (track === 'all' || (lesson.track || 'foundation') === track)
+    && (!needle || `${lesson.title} ${lesson.goal} ${lesson.unit || ''} ${(lesson.expressions || []).join(' ')}`.toLowerCase().includes(needle)))
+    .sort((a, b) => (a.sequence || Number.MAX_SAFE_INTEGER) - (b.sequence || Number.MAX_SAFE_INTEGER))
+}
+
+/** Whether targets are hidden now: only lessons that require independent use, during their unhelped task. */
+export function unhelpedLessonTask(state, lesson) {
+  if (state.complete || !(lesson?.success?.independent_distinct > 0)) return false
+  return state.phase?.key === (lesson.family === 'roleplay' ? 'roleplay' : 'check')
 }
 
 /** The main action for a lesson: continue an open attempt, review when due, practise again, or start. */

@@ -4,12 +4,13 @@ import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router'
 import { paths } from '../../app/paths'
 import { leaveAttempt } from '../../features/lessons/api'
-import { lessonTiming } from '../../features/lessons/presentation'
+import { lessonTiming, unhelpedLessonTask } from '../../features/lessons/presentation'
 import { formatActiveTime } from '../../features/voice/activeTime'
 import { semanticTone } from '../../theme/designSystem'
 import Caption from '../Caption'
 import MistakeExample from '../MistakeExample'
 import { ScenarioCard } from './LessonDetailDrawer'
+import LessonVocabulary from './LessonVocabulary'
 
 const panelStyles = { header: { borderBottom: 0, minHeight: 44 }, body: { paddingTop: 0 } }
 
@@ -67,7 +68,7 @@ function LessonClock({ minutes, seconds, live }) {
   </Card>
 }
 
-function CriterionRow({ criterion, index }) {
+function CriterionRow({ criterion, index, hideTargets }) {
   const { token } = theme.useToken()
   const color = criterion.done ? token.colorSuccess : token.colorPrimary
   const percentLike = criterion.id === 'accuracy'
@@ -82,7 +83,7 @@ function CriterionRow({ criterion, index }) {
     </Flex>
     <Progress className="performance-steps" steps={steps ? criterion.target : undefined} percent={Math.min(100, (criterion.count / criterion.target) * 100)} showInfo={false}
       size={steps ? [null, 6] : { height: 6 }} strokeColor={color} railColor={token.colorFillSecondary} style={{ margin: 0, paddingInlineStart: token.fontSizeLG + token.marginXS }} />
-    {criterion.items && <Flex gap={token.marginXXS} wrap style={{ paddingInlineStart: token.fontSizeLG + token.marginXS }}>
+    {criterion.items && !hideTargets && <Flex gap={token.marginXXS} wrap style={{ paddingInlineStart: token.fontSizeLG + token.marginXS }}>
       {criterion.items.map(item => {
         const used = criterion.done_items?.includes(item)
         return <Tag key={item} color={used ? 'success' : undefined} icon={used ? <CheckCircleFilled /> : undefined}>{item}</Tag>
@@ -116,6 +117,7 @@ export default function LessonSessionPanels({ lesson, sessionId, chat, state }) 
   const navigate = useNavigate()
   const started = chat.messages.some(item => item.role === 'user')
   const announced = useRef(state.complete)
+  const unhelped = unhelpedLessonTask(state, lesson)
 
   useEffect(() => {
     if (state.complete && !announced.current) {
@@ -138,28 +140,33 @@ export default function LessonSessionPanels({ lesson, sessionId, chat, state }) 
   }
 
   return <Flex vertical gap={token.marginSM} className="lesson-panels">
+    {state.assessment_status === 'running' && <Alert type="info" showIcon title="Checking your answer…" />}
+    {state.assessment_status === 'error' && <Alert type="warning" showIcon title="Answer not counted" description={state.assessment_error} />}
     {state.complete && <LessonComplete lesson={lesson} state={state} seconds={chat.activeSeconds} />}
     {state.check_rounds > 0 && !state.complete && state.check_accuracy != null && <Alert type="info" showIcon
       title={`Final check: ${Math.round(state.check_accuracy * 100)}%`}
-      description={`It needs ${state.criteria.find(item => item.id === 'accuracy')?.target ?? 90}%. One more round of practice, then another check.`} />}
+      description={`Completion requires the accuracy goal and every vocabulary goal. One more round of practice, then another check.`} />}
     {state.clue && !state.complete && <Alert type="warning" showIcon icon={<QuestionCircleOutlined />}
       title="Fix your sentence" description={<>“{state.clue.sentence}” — try again in your next message. Hint {state.clue.level} of 4.</>} />}
     <GoalProgress lesson={lesson} state={state} started={started} />
     <LessonClock minutes={lesson.minutes} seconds={chat.activeSeconds} live={chat.recording} />
     <Card title={<PanelTitle icon={<CheckCircleFilled />} tone="success">Completion criteria</PanelTitle>} styles={panelStyles}>
       <Flex vertical gap={token.margin} role="list" aria-label="Completion criteria">
-        {state.criteria.map((criterion, index) => <CriterionRow key={criterion.id} criterion={criterion} index={index} />)}
+        {state.criteria.map((criterion, index) => <CriterionRow key={criterion.id} criterion={criterion} index={index} hideTargets={unhelped && criterion.id !== 'goals'} />)}
       </Flex>
     </Card>
     {lesson.scenario && <Card title={<PanelTitle icon={<TeamOutlined />} tone="warning">The scene</PanelTitle>} styles={panelStyles}>
       <ScenarioCard scenario={lesson.scenario} />
     </Card>}
-    <Card title={<PanelTitle icon={<BulbOutlined />} tone="warning">The rule</PanelTitle>} styles={panelStyles}>
+    {unhelped && lesson.vocabulary?.length > 0 && <Alert type="info" showIcon title="Independent practice" description="Vocabulary notes and model sentences return after this task. Answer in your own words." />}
+    {!unhelped && <LessonVocabulary vocabulary={lesson.vocabulary} introduced={state.introduced} defaultOpen />}
+    {!unhelped && <Card title={<PanelTitle icon={<BulbOutlined />} tone="warning">The rule</PanelTitle>} styles={panelStyles}>
       <Flex vertical gap={token.marginSM}>
         <Typography.Text type="secondary">{lesson.rule}</Typography.Text>
         {lesson.examples?.map((example, index) => <MistakeExample key={index} {...example} />)}
+        {lesson.model_sentences?.map(sentence => <Typography.Text key={sentence}>{sentence}</Typography.Text>)}
       </Flex>
-    </Card>
+    </Card>}
     <Button block onClick={endLesson}>{state.complete ? 'Back to lessons' : 'Leave lesson'}</Button>
   </Flex>
 }

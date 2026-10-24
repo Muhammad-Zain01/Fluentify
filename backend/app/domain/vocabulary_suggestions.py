@@ -103,6 +103,13 @@ def _same(expected: str, said: str) -> bool:
 
 def uses_term(text: str, term: str, item_type: str) -> bool:
     """Whether `text` contains `term`, allowing an inflected first word and split phrasal verbs."""
+    if "..." in term or "…" in term:
+        # Correlative constructions such as "not only ... but also" have a
+        # variable clause between their two fixed pieces.
+        pieces = re.split(r"\.{3}|…", term)
+        normalized = " ".join(_words(text))
+        pattern = r"\b" + r"\b.*?\b".join(re.escape(" ".join(_words(piece))) for piece in pieces) + r"\b"
+        return re.search(pattern, normalized) is not None
     said, wanted = _words(text), _words(term)
     if not wanted:
         return False

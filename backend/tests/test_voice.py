@@ -3,6 +3,7 @@ import threading
 import unittest
 from dataclasses import replace
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import httpx
 from fastapi.testclient import TestClient
@@ -27,6 +28,7 @@ from app.lib.socket_writer import SocketWriter
 from app.lib.tts.kokoro_fastapi import KokoroFastApiTts
 from app.main import create_app
 from app.schemas.voice_commands import speech_speed
+from app.services.vocabulary.suggestions import VocabularySuggester
 from app.services.voice.registry import SessionRegistry
 from app.services.voice.speech import SpeechService
 from app.services.voice.text_segmenter import TextSegmenter
@@ -111,6 +113,21 @@ class VadInputTests(unittest.IsolatedAsyncioTestCase):
             0.2,
         )
         return capture
+
+    async def test_vocabulary_regenerate_command_uses_bound_conversation_without_starting_a_turn(self):
+        session, writer, sent, calls = await self.make_session(lambda *args, **kwargs: None)
+        initial_calls = list(calls)
+        await session.handle_event({"type": "vocabulary.regenerate"})
+        await writer.drain()
+        notice = next(item for item in sent if item.get("type") == "vocabulary.regeneration")
+        self.assertEqual(notice["status"], "error")
+        session.conversations.append("user", "I am planning a trip.")
+        suggestions = Mock(spec=VocabularySuggester)
+        session._suggestions = suggestions
+        await session.handle_event({"type": "vocabulary.regenerate"})
+        suggestions.regenerate.assert_called_once_with(session.conversations.snapshot())
+        self.assertFalse(any(item.get("type") == "turn.started" for item in sent))
+        self.assertEqual(calls, initial_calls)
 
     async def test_cancel_during_stt_keeps_socket_responsive_and_only_transcribes_newest_pending(self):
         started, release = threading.Event(), threading.Event()

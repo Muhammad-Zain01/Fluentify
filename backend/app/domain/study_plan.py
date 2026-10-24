@@ -57,6 +57,8 @@ class CatalogEntry:
     id: str
     family: str
     patterns: tuple[str, ...] = ()
+    sequence: int = 0
+    prerequisites: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -82,7 +84,7 @@ _PHASE_FAMILIES: tuple[tuple[str, ...], ...] = (
 
 def lessons_for_needs(needs: list[Need], catalog: list[CatalogEntry]) -> list[str]:
     """Lessons for the learner's mistakes, most frequent first, each lesson once; fix lessons win ties."""
-    ranked = sorted(catalog, key=lambda entry: entry.family != "fix")
+    ranked = sorted(catalog, key=lambda entry: (entry.family != "fix", bool(entry.sequence)))
     ordered: list[str] = []
     for need in sorted(needs, key=lambda item: -item.count):
         for entry in ranked:
@@ -99,6 +101,7 @@ def build_plan(
     extra_fix: list[str] = (),
     days: int = PLAN_DAYS,
     per_day: int = DEFAULT_PER_DAY,
+    completed: frozenset[str] = frozenset(),
 ) -> list[PlannedLesson]:
     """The plan's new lessons in order, each with the day it is planned for.
 
@@ -132,6 +135,36 @@ def build_plan(
         turn += 1
     # The biggest needs come back once more in full, after their first reviews.
     order += lessons_for_needs(needs, catalog)[:2]
+    if any(entry.sequence for entry in catalog):
+        # A curriculum is ordered by learning sequence, with prerequisites inserted
+        # before application tasks. Only actual mistake needs pull foundation work forward.
+        needed = lessons_for_needs(needs, catalog)
+        curriculum = sorted((entry for entry in catalog if entry.sequence), key=lambda entry: entry.sequence)
+        order = [*needed, *(entry.id for entry in curriculum), *order]
+    by_id = {entry.id: entry for entry in catalog}
+    sequenced: list[str] = []
+    visited = set(completed)
+    visiting: set[str] = set()
+
+    def add(lesson_id: str) -> None:
+        if lesson_id in visited:
+            return
+        if lesson_id in visiting:
+            raise ValueError("Cyclic lesson prerequisites")
+        entry = by_id[lesson_id]
+        visiting.add(lesson_id)
+        for required in entry.prerequisites:
+            add(required)
+        visiting.remove(lesson_id)
+        visited.add(lesson_id)
+        sequenced.append(lesson_id)
+
+    for lesson_id in order:
+        add(lesson_id)
+    # A small foundation library can repeat the most important mistake needs.
+    if not any(entry.sequence for entry in catalog):
+        sequenced += [item for item in lessons_for_needs(needs, catalog)[:2] if item not in completed]
+    order = sequenced
     # Each lesson's planned day is where it falls when every day goes as planned.
     projected = plan_days(
         start=date.min,
@@ -147,8 +180,9 @@ def build_plan(
     )
     planned_day = {slot.item_id: day.day for day in projected for slot in day.slots if slot.kind == "new"}
     return [
-        PlannedLesson(index, lesson_id, planned_day.get(str(index), days))
+        PlannedLesson(index, lesson_id, planned_day[str(index)])
         for index, lesson_id in enumerate(order, start=1)
+        if str(index) in planned_day
     ]
 
 

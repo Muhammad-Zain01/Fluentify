@@ -71,7 +71,9 @@ class LessonSeedFile(BaseModel):
     lessons: list[dict] = Field(min_length=1)
 
 
-def load_lesson_seed(directory: Path | None = None) -> list[LessonSpec]:
+def load_lesson_seed(
+    directory: Path | None = None, *, vocabulary_directory: Path | None = None
+) -> list[LessonSpec]:
     """The lesson library, read at startup from backend/seeds/lessons/ (never stored in the database).
 
     Every lesson is validated like a generated one, and each id may appear only once.
@@ -82,6 +84,10 @@ def load_lesson_seed(directory: Path | None = None) -> list[LessonSpec]:
         raise SeedError(f"No lesson seed files found in {directory}.")
     lessons: list[LessonSpec] = []
     seen: dict[str, str] = {}
+    vocabulary = {
+        (normalize_term(item["term"]), item["item_type"]): item
+        for item in load_vocabulary_seed(vocabulary_directory)
+    }
     for path in paths:
         try:
             seed = LessonSeedFile.model_validate(json.loads(path.read_text(encoding="utf-8")))
@@ -91,11 +97,40 @@ def load_lesson_seed(directory: Path | None = None) -> list[LessonSpec]:
             raise SeedError(f"{path.name}: unknown lesson family {seed.family!r}.")
         for index, raw in enumerate(seed.lessons, start=1):
             try:
+                raw = dict(raw)
+                linked = []
+                for ref in raw.get("vocabulary", []):
+                    if set(ref) != {"term", "item_type"}:
+                        raise ValueError("seed vocabulary must reference a term and item_type")
+                    key = (normalize_term(ref["term"]), ref["item_type"])
+                    if key not in vocabulary:
+                        raise ValueError(f"unknown vocabulary reference: {ref['term']}")
+                    linked.append(vocabulary[key])
+                raw["vocabulary"] = linked
                 lesson = LessonSpec.model_validate({"family": seed.family, **raw})
-            except ValidationError as error:
+            except (ValueError, TypeError, KeyError) as error:
                 raise SeedError(f"{path.name} lesson {index} ({raw.get('id', '?')}): {error}") from None
             if lesson.id in seen:
                 raise SeedError(f"{path.name}: lesson {lesson.id!r} is already in {seen[lesson.id]}.")
             seen[lesson.id] = path.name
             lessons.append(lesson)
+    by_id = {lesson.id: lesson for lesson in lessons}
+    visited: set[str] = set()
+    visiting: set[str] = set()
+
+    def visit(lesson: LessonSpec) -> None:
+        if lesson.id in visiting:
+            raise SeedError(f"Cyclic lesson prerequisite: {lesson.id}.")
+        if lesson.id in visited:
+            return
+        visiting.add(lesson.id)
+        for required in lesson.prerequisites:
+            if required not in by_id:
+                raise SeedError(f"{lesson.id}: unknown prerequisite {required!r}.")
+            visit(by_id[required])
+        visiting.remove(lesson.id)
+        visited.add(lesson.id)
+
+    for lesson in lessons:
+        visit(lesson)
     return lessons

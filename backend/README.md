@@ -417,15 +417,40 @@ The Personal page's **Refresh report** button calls `POST /api/progress/reports`
    evidence. The overall CEFR is the mean of the skill levels (at least 3
    judged), so it always agrees with the breakdown. The shown level changes only when two reports at least 3 days
    apart measure the new level.
-5. Write the summary, level note, strengths, focus areas and next steps with
-   one call (`prompts/progress_report.md`) from the numbers and findings, never
-   the raw transcript.
-6. Save to `progress_reports` (migration `b7e3c9d1f4a2`).
+5. Build coaching evidence (`app/domain/progress_coaching.py`) from verified
+   mistakes and weaknesses, retaining session identity even for cached analyses.
+   Each finding counts distinct quoted examples per session; duplicates shared
+   by a mistake and a weakness are not counted twice. These are selected findings,
+   not exhaustive error totals or accuracy rates.
+6. Write one short assessment, skill notes and up to two ranked practice
+   priorities (`prompts/progress_report.md`). Each priority must reference a
+   supplied evidence key and includes its rationale, 2–4 practice steps, proposed
+   duration, a countable target, and a check in another conversation. Unknown or
+   duplicate keys, impossible targets and malformed plans are rejected and
+   retried once. Examples and counts are attached by code, not written by the
+   model. Goals are proposals, never measured accuracy. No priorities are invented
+   when verified findings are absent. The writer sees both displayed and measured
+   CEFR values, separate from score changes, and never the full raw transcript.
+7. Save version-2 reports to `progress_reports` with structured `priorities`
+   (migration `f4a9c2e7b631`). Original version-1 summaries, strengths, focus areas
+   and next steps remain stored and readable under Original report details.
 
-A refresh with no new learner message since the latest report returns that
-report. One report runs at a time (`409` otherwise). If segments holding more
+A refresh with no new learner message returns the latest report only when its
+format version, report prompt version, and model also match. Older reports can
+therefore be regenerated without new practice. Report prompt versioning is
+separate from segment prompt versioning, so a coaching change reuses valid
+segment analyses. One report runs at a time (`409` otherwise). If segments holding more
 than 30% of the learner's words fail, the report fails rather than mislead.
 Reports left running by a restart are marked failed at startup.
+
+The Personal page presents a brief Assessment and one Focus first recommendation
+with its skill, specific issue and expected benefit. Practice tasks, targets,
+secondary priorities, examples and progress charts are under Detailed report.
+New assessments are limited to 240 characters and priority explanations to 160;
+historical reports retain their full original text. Copy report exports all
+metrics, history, the short assessment and priority evidence, excluding practice
+steps, targets and transfer-check instructions. The app does not automatically
+score these practice targets; they are self-checks for the next conversation.
 
 Endpoints: `GET /api/progress/reports/latest` (`latest`, `running`, `failed`),
 `POST /api/progress/reports` (`202` started, `200` unchanged) and
@@ -487,6 +512,13 @@ what the learner is likely to say next, each with a sentence they could say.
   gets the most recently changed active items.
 - When the learner says a suggested item (common inflections and split phrasal
   verbs count), it is ticked and left out of later searches in that session.
+- **Regenerate** sends `vocabulary.regenerate` over the session socket. It uses
+  the latest `VOCABULARY_SUGGEST_MESSAGES` messages, bypasses the unchanged-topic
+  shortcut, and excludes the current suggestions as well as used items to find
+  different saved words. `vocabulary.regeneration` reports `running`, `completed`,
+  `empty`, or `error`; success follows persistence and the usual suggestions event.
+  Empty results and failures keep the previous words. A manual request runs in
+  the background; duplicate requests and automatic refreshes do not interrupt it.
 - Any failure keeps the current suggestions and is logged as
   `vocabulary.suggestions.failed` with the step that failed.
 

@@ -26,6 +26,9 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
   const [generatedTitle, setGeneratedTitle] = useState(null)
   // Words picked for the learner's next reply; null until the server suggests some.
   const [vocabulary, setVocabulary] = useState(null)
+  const [vocabularyRegenerating, setVocabularyRegenerating] = useState(false)
+  const [vocabularyNotice, setVocabularyNotice] = useState(null)
+  const vocabularyPendingRef = useRef(false)
   const [playingId, setPlayingId] = useState(null)
   const socketRef = useRef(null)
   const audioSettingsRef = useRef(audio)
@@ -457,6 +460,9 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
       if (!timingRef.current.matches(payload)) return
       timingRef.current.acknowledge(payload)
       if (payload.final && payload.action === 'session.reset') {
+        vocabularyPendingRef.current = false
+        setVocabularyRegenerating(false)
+        setVocabularyNotice(null)
         resetWaiterRef.current?.(true)
         setMessages([])
         setSessionPerformance(null)
@@ -495,6 +501,11 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
       if (payload.lesson && typeof payload.lesson === 'object') setLesson(payload.lesson)
     } else if (payload.type === 'vocabulary.suggestions') {
       setVocabulary(current => parseSuggestions(payload) ?? current)
+    } else if (payload.type === 'vocabulary.regeneration') {
+      const running = payload.status === 'running'
+      vocabularyPendingRef.current = running
+      setVocabularyRegenerating(running)
+      setVocabularyNotice(payload.message ? { type: payload.status === 'error' ? 'error' : 'info', message: payload.message } : null)
     } else if (payload.type === 'performance.updated') {
       setSessionPerformance(payload.performance ?? null)
     } else if (payload.type === 'performance.failed') {
@@ -625,6 +636,11 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
         connectingRef.current = null
         sessionRef.current = null
         setConnection('disconnected')
+        if (vocabularyPendingRef.current) {
+          vocabularyPendingRef.current = false
+          setVocabularyRegenerating(false)
+          setVocabularyNotice({ type: 'error', message: 'Vocabulary regeneration was interrupted. Please try again.' })
+        }
         // A close without a recorded failure is the server ending the session
         // (for example after inactivity). The next microphone or text action
         // reconnects through the normal connect path.
@@ -633,6 +649,23 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
     })
     connectingRef.current = promise
     return promise
+  }
+
+  async function regenerateVocabulary() {
+    if (vocabularyPendingRef.current || resettingRef.current) return
+    vocabularyPendingRef.current = true
+    setVocabularyRegenerating(true)
+    setVocabularyNotice(null)
+    const generation = generationRef.current
+    try {
+      await connect()
+      if (generation !== generationRef.current) return
+      emit('vocabulary.regenerate')
+    } catch {
+      vocabularyPendingRef.current = false
+      setVocabularyRegenerating(false)
+      setVocabularyNotice({ type: 'error', message: 'Could not regenerate vocabulary. Please try again.' })
+    }
   }
 
   async function sendText(text) {
@@ -898,6 +931,9 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
     setError('')
     setSessionPerformance(null)
     setVocabulary(null)
+    vocabularyPendingRef.current = false
+    setVocabularyRegenerating(false)
+    setVocabularyNotice(null)
     setLesson(null)
     setConnection('disconnected')
     setStatus('ready')
@@ -960,7 +996,7 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [databaseSessionId])
 
-  return { messages, connection, status, recording, voiceStarting, error, activeSeconds, durationWarning, performance: sessionPerformance, performanceCadence, generatedTitle, vocabulary, lesson, playingId,
+  return { messages, connection, status, recording, voiceStarting, error, activeSeconds, durationWarning, performance: sessionPerformance, performanceCadence, generatedTitle, vocabulary, vocabularyRegenerating, vocabularyNotice, regenerateVocabulary, lesson, playingId,
     silenceCountdown, silencePaused, silenceProgress: silenceCountdown > 0 ? Math.max(0, Math.min(100, ((SILENCE_CONFIRMATION_MS - silenceCountdown) / SILENCE_CONFIRMATION_MS) * 100)) : 0,
     muted, micHeld, turnStartedAt, sendText, startConversation, stopConversation, switchMicrophone, getMicLevel: () => micGainRef.current?.level() ?? null, toggleMute, cancelPendingSpeech, pausePendingSpeech, resumePendingSpeech, sendPendingSpeechNow, replay, reset,
     busy: busyRef.current }

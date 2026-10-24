@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from app.contracts.progress import ProgressReportRecord
 from app.domain.progress import CEFR_BANDS, cefr_band, cefr_progress
+from app.domain.progress_coaching import PracticePriority
 
 
 class CefrLevel(BaseModel):
@@ -70,6 +71,8 @@ class ProgressReportResponse(BaseModel):
     metrics: dict[str, Any]
     top_patterns: list[dict[str, Any]]
     summary: str | None
+    format_version: int
+    priorities: list[PracticePriority]
     level_note: str | None
     strengths: list[dict[str, Any]]
     focus_areas: list[dict[str, Any]]

@@ -7,6 +7,7 @@ kind of data; each JSON file inside it is validated before anything is written.
 # from backend/, after `.venv/bin/python -m alembic upgrade head`
 .venv/bin/python scripts/seed.py --dry-run     # validate and count only
 .venv/bin/python scripts/seed.py vocabulary    # load the vocabulary seed
+.venv/bin/python scripts/seed.py lessons       # validate the startup lesson library
 ```
 
 Seeding is safe to repeat. Items whose term and type already exist are skipped,
@@ -80,7 +81,10 @@ final full stop; examples are full sentences.
 
 ## Lessons (`lessons/`)
 
-The lesson library: one file per family (`fix`, `grow`, `style`, `roleplay`).
+The lesson library: foundation and curriculum files for each family (`fix`,
+`grow`, `style`, `roleplay`). There are 480 seeded lessons: 32 foundation
+lessons and 448 B2–C1 curriculum lessons. See [CURRICULUM.md](CURRICULUM.md)
+for coverage, sequencing, vocabulary links and assessment rules.
 Unlike vocabulary, lessons are **not** loaded into the database: the backend
 reads and validates them at startup (`load_lesson_seed` in
 `app/lib/seed_files.py`) and refers to them by id. Generated lessons are stored

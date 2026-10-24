@@ -101,7 +101,12 @@ def needs_from_mistakes(
     mistakes: list[MistakePatternRecord], library: list[LessonSpec]
 ) -> list[dict[str, Any]]:
     """The learner's needs, most frequent first: one per library lesson, with their own examples."""
-    catalog = [CatalogEntry(lesson.id, lesson.family, tuple(lesson.patterns)) for lesson in library]
+    catalog = [
+        CatalogEntry(
+            lesson.id, lesson.family, tuple(lesson.patterns), lesson.sequence, tuple(lesson.prerequisites)
+        )
+        for lesson in library
+    ]
     by_id = {lesson.id: lesson for lesson in library}
     needs: dict[str, dict[str, Any]] = {}
     for mistake in sorted(mistakes, key=lambda item: -item["occurrence_count"]):
@@ -176,6 +181,7 @@ class LessonService:
         """
         lessons = await self._catalog.all()
         attempts = await self._repository.list_attempts()
+        totals = await self._repository.progress_totals()
         reviews = {review["lesson_id"]: review for review in await self._repository.list_reviews()}
         try:
             mistakes, mistakes_error = await self._mistakes(), None
@@ -188,7 +194,10 @@ class LessonService:
             "lessons": [
                 {
                     **lesson_json(spec),
-                    "status": lesson_status(by_lesson.get(spec.id, []), reviews.get(spec.id), today),
+                    "status": {
+                        **lesson_status(by_lesson.get(spec.id, []), reviews.get(spec.id), today),
+                        **totals.get(spec.id, {}),
+                    },
                 }
                 for spec in lessons
             ],
@@ -270,9 +279,16 @@ class LessonService:
         except Exception:
             mistakes = []
         library = self._catalog.library
-        catalog = [CatalogEntry(lesson.id, lesson.family, tuple(lesson.patterns)) for lesson in library]
+        catalog = [
+            CatalogEntry(
+                lesson.id, lesson.family, tuple(lesson.patterns), lesson.sequence, tuple(lesson.prerequisites)
+            )
+            for lesson in library
+        ]
         needs = [Need(item["pattern_key"], item["occurrence_count"]) for item in mistakes]
-        planned = build_plan(needs=needs, catalog=catalog, days=days, per_day=per_day)
+        totals = await self._repository.progress_totals()
+        completed = frozenset(lesson_id for lesson_id, total in totals.items() if total["completed"])
+        planned = build_plan(needs=needs, catalog=catalog, days=days, per_day=per_day, completed=completed)
         await self._repository.replace_plan(
             start_date=start_date,
             days=days,

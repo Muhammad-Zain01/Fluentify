@@ -195,6 +195,50 @@ async function loadHook({ microphoneError, detectorGate, replayError, databaseSe
   return { hook, states, state, sockets, sent, notices, detectors, audios, get stoppedTracks() { return stoppedTracks }, cleanup: () => effects.forEach(fn => fn?.()) }
 }
 
+test('vocabulary regeneration refreshes words and clears loading on completion', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.regenerateVocabulary()
+    await app.hook.regenerateVocabulary()
+    const commands = app.sent.filter(value => typeof value === 'string').map(value => JSON.parse(value))
+    assert.equal(commands.filter(value => value.type === 'vocabulary.regenerate').length, 1)
+    assert.equal(app.state('vocabularyRegenerating'), true)
+    const ws = app.sockets[0]
+    ws.receive({ type: 'vocabulary.regeneration', status: 'running' })
+    ws.receive({ type: 'vocabulary.suggestions', scenario: 'Travel', items: [
+      { id, term: 'layover', item_type: 'word', definition: 'A stop between flights', example: 'I had a long layover.' },
+    ] })
+    ws.receive({ type: 'vocabulary.regeneration', status: 'completed' })
+    assert.equal(app.state('vocabularyRegenerating'), false)
+    assert.equal(app.state('vocabularyNotice'), null)
+    assert.equal(app.state('vocabulary').items[0].term, 'layover')
+    assert.equal(commands.some(value => value.type === 'user.text' || value.type === 'capture.start'), false)
+  } finally { app.cleanup() }
+})
+
+test('vocabulary regeneration retains words on empty results, errors and disconnection', async () => {
+  const app = await loadHook()
+  try {
+    await app.hook.regenerateVocabulary()
+    const ws = app.sockets[0]
+    ws.receive({ type: 'vocabulary.suggestions', items: [
+      { id, term: 'delay', item_type: 'word', definition: 'Something happens later' },
+    ] })
+    for (const status of ['empty', 'error']) {
+      ws.receive({ type: 'vocabulary.regeneration', status, message: 'Try again later.' })
+      assert.equal(app.state('vocabularyRegenerating'), false)
+      assert.equal(app.state('vocabularyNotice').type, status === 'error' ? 'error' : 'info')
+      assert.equal(app.state('vocabulary').items[0].term, 'delay')
+      await app.hook.regenerateVocabulary()
+    }
+    ws.close()
+    await delay(0)
+    assert.equal(app.state('vocabularyRegenerating'), false)
+    assert.match(app.state('vocabularyNotice').message, /interrupted/)
+    assert.equal(app.state('vocabulary').items[0].term, 'delay')
+  } finally { app.cleanup() }
+})
+
 test('frontend sends handshake then user.text, renders streamed speech and preserves replay', async () => {
   const app = await loadHook()
   try {

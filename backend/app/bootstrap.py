@@ -37,8 +37,7 @@ from app.services.lessons.catalog import LessonCatalog
 from app.services.lessons.generator import LessonGenerator
 from app.services.lessons.service import LessonService
 from app.services.memory_embeddings import MemoryEmbeddings
-from app.services.progress.analyser import SegmentAnalyser
-from app.services.progress.pipeline import PROMPT_VERSION as PROGRESS_PROMPT_VERSION
+from app.services.progress.analyser import SEGMENT_PROMPT_VERSION, SegmentAnalyser
 from app.services.progress.pipeline import ProgressReportService
 from app.services.progress.writer import ReportWriter
 from app.services.session_titles import SessionTitleService, SessionTitleWriter
@@ -144,7 +143,7 @@ def create_progress_service(
         llm,
         store,
         model=model,
-        prompt_version=PROGRESS_PROMPT_VERSION,
+        prompt_version=SEGMENT_PROMPT_VERSION,
         concurrency=settings.PROGRESS_REPORT_CONCURRENCY,
         timeout=timeout,
     )

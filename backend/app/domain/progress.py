@@ -15,6 +15,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
@@ -374,6 +375,7 @@ def segment_json_schema() -> dict[str, Any]:
 class AnalysedSegment:
     learner_words: int
     analysis: SegmentAnalysis
+    session_id: UUID
 
     @property
     def weight(self) -> float:
@@ -456,62 +458,3 @@ def skill_changes(
         )
         for skill in current
     }
-
-
-# ---------------------------------------------------------------------------
-# Report text: the final LLM call writes words around fixed numbers
-# ---------------------------------------------------------------------------
-
-MAX_REPORT_ITEMS = 3
-
-
-class ReportExample(_Model):
-    title: _text(120)
-    example: str = Field(max_length=500)
-
-
-class FocusArea(_Model):
-    title: _text(120)
-    example: str = Field(max_length=500)
-    better: str = Field(max_length=500)
-
-
-class ReportText(_Model):
-    summary: _text(800)
-    level_note: _text(600)
-    skill_notes: dict[SkillKey, str]
-    strengths: list[ReportExample]
-    focus_areas: list[FocusArea]
-    next_steps: list[_text(300)]
-
-    def verified(self, learner_texts: Sequence[str]) -> ReportText:
-        """Drop examples the learner did not say; keep notes only for known skills."""
-
-        def keep(example: str) -> bool:
-            return not example or any(quoted_from(example, text) for text in learner_texts)
-
-        return self.model_copy(
-            update={
-                "skill_notes": {key: note.strip()[:400] for key, note in self.skill_notes.items()},
-                "strengths": [item for item in self.strengths if keep(item.example)][:MAX_REPORT_ITEMS],
-                "focus_areas": [item for item in self.focus_areas if keep(item.example)][:MAX_REPORT_ITEMS],
-                "next_steps": self.next_steps[:MAX_REPORT_ITEMS],
-            }
-        )
-
-
-def report_json_schema() -> dict[str, Any]:
-    return _object(
-        {
-            "summary": {"type": "string"},
-            "level_note": {"type": "string"},
-            "skill_notes": _object({key: {"type": "string"} for key in SKILL_KEYS}),
-            "strengths": _array(_object({"title": {"type": "string"}, "example": {"type": "string"}})),
-            "focus_areas": _array(
-                _object(
-                    {"title": {"type": "string"}, "example": {"type": "string"}, "better": {"type": "string"}}
-                )
-            ),
-            "next_steps": _array({"type": "string"}),
-        }
-    )

@@ -23,7 +23,21 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
 
-from app.lib.seed_files import SeedError, load_vocabulary_seed  # noqa: E402
+from app.lib.seed_files import SeedError, load_lesson_seed, load_vocabulary_seed  # noqa: E402
+
+
+async def seed_lessons(dry_run: bool) -> None:
+    lessons = load_lesson_seed()
+    for track, count in sorted(Counter(item.track or "foundation" for item in lessons).items()):
+        print(f"  {track:<14} {count}")
+    linked = {(item.term, item.item_type) for lesson in lessons for item in lesson.vocabulary}
+    print(f"lessons: {len(lessons)} valid lessons covering {len(linked)} vocabulary items")
+    if dry_run:
+        print("lessons: dry run, nothing written")
+    else:
+        print(
+            "lessons: seeded files are loaded by the backend at startup; no lesson database import is needed"
+        )
 
 
 async def seed_vocabulary(dry_run: bool) -> None:
@@ -60,6 +74,7 @@ async def seed_vocabulary(dry_run: bool) -> None:
 
 
 SEEDERS: dict[str, Callable[[bool], Awaitable[None]]] = {
+    "lessons": seed_lessons,
     "vocabulary": seed_vocabulary,
 }
 

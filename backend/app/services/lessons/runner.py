@@ -35,6 +35,7 @@ from app.domain.lessons import (
     start_progress,
 )
 from app.domain.study_plan import first_review, next_review
+from app.domain.vocabulary import normalize_term
 from app.lib.logger import app_logger
 from app.lib.tasks import TaskSupervisor
 from app.repositories.lessons import LessonRepository
@@ -97,14 +98,21 @@ class LessonRunner:
         self._brief = lesson_brief(spec, mistakes or [])
         # Assessments run one at a time so each sees the progress the previous one left.
         self._queue = asyncio.Lock()
+        self._save_lock = asyncio.Lock()
         self._pending: set[asyncio.Task] = set()
+        self._assessment_status = "idle"
+        self._assessment_error: str | None = None
 
     @property
     def target_patterns(self) -> list[str]:
         return list(self.spec.patterns)
 
     def state(self) -> dict[str, Any]:
-        return client_state(self.spec, self.progress, self.attempt)
+        return {
+            **client_state(self.spec, self.progress, self.attempt),
+            "assessment_status": self._assessment_status,
+            "assessment_error": self._assessment_error,
+        }
 
     async def messages(self) -> list[dict[str, str]]:
         """The lesson's system messages for the next reply.
@@ -141,6 +149,16 @@ class LessonRunner:
         if self.progress.complete:
             return
         question = last_question(parts)
+        introduced = set(self.progress.introduced)
+        for part in parts:
+            if part.get("type") == "vocabulary":
+                term = normalize_term(part["data"].get("expression", ""))
+                introduced.update(
+                    item.term for item in self.spec.vocabulary if normalize_term(item.term) == term
+                )
+        newly_introduced = introduced != set(self.progress.introduced)
+        if newly_introduced:
+            self.progress = self.progress.model_copy(update={"introduced": sorted(introduced)})
         if question:
             self.progress = self.progress.model_copy(
                 update={"asked": [*self.progress.asked, question][-RECENT_QUESTIONS:]}
@@ -148,7 +166,7 @@ class LessonRunner:
         clue = next((part for part in reversed(parts) if part.get("type") == "clue"), None)
         if clue is not None:
             self.progress = record_clue(self.progress, clue)
-        if question or clue is not None:
+        if question or clue is not None or newly_introduced:
             self._tasks.start(self._save(None, completed=False))
 
     async def drain(self) -> None:
@@ -163,6 +181,8 @@ class LessonRunner:
             # The message is judged against the progress it answered. A clue the tutor gives for
             # this very message while it is being assessed stays open for the next one.
             base = self.progress
+            self._assessment_status, self._assessment_error = "running", None
+            await self._notify()
             try:
                 assessment = await self._assessor.assess(
                     self.spec, base, tutor_text=tutor_text, learner_text=learner_text
@@ -176,6 +196,11 @@ class LessonRunner:
                     attempt_id=str(self.attempt["id"]),
                     error=type(error).__name__,
                 )
+                self._assessment_status = "error"
+                self._assessment_error = (
+                    "This answer could not be assessed. Please send it again; your saved progress is safe."
+                )
+                await self._notify()
                 return
             was_complete = base.complete
             latest_clue = self.progress.clue
@@ -183,50 +208,86 @@ class LessonRunner:
             if latest_clue is not base.clue and not progress.complete:
                 progress = progress.model_copy(update={"clue": latest_clue, "mistake": None})
             # Questions are recorded from replies, never by the assessment.
-            progress = progress.model_copy(update={"asked": self.progress.asked})
-            self.progress = progress
+            progress = progress.model_copy(
+                update={"asked": self.progress.asked, "introduced": self.progress.introduced}
+            )
             evidence = _evidence(assessment, turn)
             app_logger.event(
                 "lessons.assessed",
                 attempt_id=str(self.attempt["id"]),
                 phase=turn.phase,
-                next_phase=self.progress.phase_key,
-                complete=self.progress.complete,
+                next_phase=progress.phase_key,
+                complete=progress.complete,
             )
-            await self._save(evidence, completed=self.progress.complete and not was_complete)
+            self._assessment_status, self._assessment_error = "idle", None
+            if not await self._save(
+                evidence, completed=progress.complete and not was_complete, progress=progress
+            ):
+                # A failed commit must never acknowledge completion or schedule a review.
+                self._assessment_status = "error"
+                self._assessment_error = (
+                    "This answer could not be saved. Please send it again; your previous progress is safe."
+                )
+                await self._notify()
 
-    async def _save(self, evidence: EvidenceRow | None, *, completed: bool) -> None:
-        progress = self.progress
-        state = {"progress": progress.model_dump(mode="json")}
-        result = lesson_summary(self.spec, progress)
-        percent = lesson_percent(self.spec, progress)
-        try:
-            if completed:
-                await self._repository.complete_attempt(
-                    self.attempt["id"],
-                    phase=progress.phase_key,
-                    state=state,
-                    result=result,
-                    percent=percent,
-                    evidence=evidence,
-                    review=await self._review_update(progress),
+    async def _save(
+        self, evidence: EvidenceRow | None, *, completed: bool, progress: LessonProgress | None = None
+    ) -> bool:
+        # Reply cards and assessment both save progress. Serialize snapshots so an
+        # older question/card save cannot overwrite a newer assessed result.
+        async with self._save_lock:
+            candidate = progress
+            current = self.progress
+            progress = candidate if candidate is not None else current
+            if progress.complete and not completed:
+                return True
+            state = {"progress": progress.model_dump(mode="json")}
+            result = lesson_summary(self.spec, progress)
+            percent = lesson_percent(self.spec, progress)
+            try:
+                if completed:
+                    await self._repository.complete_attempt(
+                        self.attempt["id"],
+                        phase=progress.phase_key,
+                        state=state,
+                        result=result,
+                        percent=percent,
+                        evidence=evidence,
+                        review=await self._review_update(progress),
+                    )
+                else:
+                    await self._repository.save_progress(
+                        self.attempt["id"],
+                        phase=progress.phase_key,
+                        state=state,
+                        result=result,
+                        percent=percent,
+                        evidence=evidence,
+                    )
+            except LessonStorageError as error:
+                app_logger.event(
+                    "lessons.progress.save_failed",
+                    level=logging.WARNING,
+                    attempt_id=str(self.attempt["id"]),
+                    error=type(error).__name__,
                 )
-            else:
-                await self._repository.save_progress(
-                    self.attempt["id"],
-                    phase=progress.phase_key,
-                    state=state,
-                    result=result,
-                    percent=percent,
-                    evidence=evidence,
-                )
-        except LessonStorageError as error:
-            app_logger.event(
-                "lessons.progress.save_failed",
-                level=logging.WARNING,
-                attempt_id=str(self.attempt["id"]),
-                error=type(error).__name__,
-            )
+                return False
+            if candidate is not None:
+                updates: dict[str, Any] = {
+                    "asked": self.progress.asked,
+                    "introduced": self.progress.introduced,
+                }
+                if self.progress.clue is not current.clue and not progress.complete:
+                    updates.update(clue=self.progress.clue, mistake=None)
+                self.progress = progress.model_copy(update=updates)
+                await self._notify()
+                return True
+            # Do not send a newer, not-yet-committed state from an older save.
+            if progress is self.progress:
+                await self._notify()
+            return True
+
+    async def _notify(self) -> None:
         try:
             await self._send(self.state())
         except Exception as error:

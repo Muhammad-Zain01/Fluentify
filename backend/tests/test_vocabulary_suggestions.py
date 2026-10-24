@@ -214,6 +214,7 @@ class SuggesterTests(unittest.IsolatedAsyncioTestCase):
         self.vocabulary.closest = AsyncMock(return_value=self.found)
         self.persistence = Mock(spec=SessionRepository)
         self.sent = []
+        self.regeneration = AsyncMock()
         self.suggester = VocabularySuggester(
             tasks=self.tasks,
             llm=self.llm,
@@ -221,6 +222,7 @@ class SuggesterTests(unittest.IsolatedAsyncioTestCase):
             vocabulary=self.vocabulary,
             persistence=self.persistence,
             send=self.record_send,
+            send_regeneration=self.regeneration,
             model="test/cheap",
             messages=6,
             shortlist=3,
@@ -287,6 +289,87 @@ class SuggesterTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(
             "Previous scenario: A delayed flight", self.llm.complete_json.await_args.args[1][0]["content"]
         )
+
+    async def regenerate(self, messages=CONVERSATION):
+        self.suggester.regenerate(messages)
+        await asyncio.wait_for(self.suggester.task, 2)
+
+    async def test_regenerate_uses_current_messages_and_excludes_current_and_used_words(self):
+        self.answers = [self.scenario(), {"picks": [{"id": "w1", "example": "A delay."}]}]
+        await self.update()
+        used_id = uuid4()
+        self.suggester.state.used_ids.append(used_id)
+        self.vocabulary.closest.return_value = self.found[1:]
+        self.answers = [self.scenario(changed=False), {"picks": [{"id": "w1", "example": "Exhausted."}]}]
+        latest = [*CONVERSATION, {"role": "user", "content": "I waited in the airport lounge."}]
+        await self.regenerate(latest)
+        self.assertEqual([item.term for item in self.suggester.state.items], ["exhausted"])
+        self.assertEqual(self.suggester.state.used_ids, [used_id])
+        self.assertEqual(self.vocabulary.closest.await_args.kwargs["exclude"], [used_id, self.found[0]["id"]])
+        self.assertIn(
+            "learner: I waited in the airport lounge.",
+            self.llm.complete_json.await_args.args[1][0]["content"],
+        )
+        self.assertEqual(
+            [call.args[0] for call in self.regeneration.await_args_list], ["running", "completed"]
+        )
+        self.assertEqual(
+            SuggestionState.stored(self.persistence.save_vocabulary_state.await_args.args[1]),
+            self.suggester.state,
+        )
+
+    async def test_regenerate_with_no_alternatives_keeps_current_words_and_reports_empty(self):
+        self.answers = [self.scenario(), {"picks": [{"id": "w1", "example": "A delay."}]}]
+        await self.update()
+        before = self.suggester.state
+        self.vocabulary.closest.return_value = []
+        self.answers = [self.scenario(changed=False)]
+        await self.regenerate()
+        self.assertIs(self.suggester.state, before)
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(self.regeneration.await_args.args[0], "empty")
+
+    async def test_manual_provider_and_save_failures_preserve_words_and_report_safe_error(self):
+        self.answers = [self.scenario(), {"picks": [{"id": "w1", "example": "A delay."}]}]
+        await self.update()
+        before = self.suggester.state
+        self.llm.complete_json.side_effect = LlmJsonError("private provider error")
+        await self.regenerate()
+        self.assertEqual(self.regeneration.await_args.args[0], "error")
+        self.assertNotIn("private", self.regeneration.await_args.args[1])
+        self.assertIs(self.suggester.state, before)
+        self.llm.complete_json.side_effect = lambda *args, **kwargs: self.answers.pop(0)
+        self.answers = [self.scenario(changed=False), {"picks": [{"id": "w2", "example": "Exhausted."}]}]
+        self.persistence.save_vocabulary_state.side_effect = PersistenceError("private database error")
+        await self.regenerate()
+        self.assertEqual(self.regeneration.await_args.args[0], "error")
+        self.assertIs(self.suggester.state, before)
+        self.assertEqual(len(self.sent), 1)
+
+    async def test_manual_refresh_is_not_cancelled_by_a_reply_or_duplicate_request(self):
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def slow(*args, **kwargs):
+            started.set()
+            await release.wait()
+            return self.answers.pop(0)
+
+        self.answers = [self.scenario(), {"picks": [{"id": "w1", "example": "A delay."}]}]
+        self.llm.complete_json.side_effect = slow
+        self.suggester.regenerate(CONVERSATION)
+        task = self.suggester.task
+        await started.wait()
+        self.suggester.on_reply(CONVERSATION)
+        self.suggester.regenerate(CONVERSATION)
+        self.assertIs(self.suggester.task, task)
+        release.set()
+        await asyncio.wait_for(task, 2)
+        self.assertEqual(self.regeneration.await_args.args[0], "completed")
+
+    async def test_regenerate_without_learner_messages_does_not_call_provider(self):
+        await self.regenerate([])
+        self.llm.complete_json.assert_not_awaited()
+        self.assertEqual(self.regeneration.await_args.args[0], "empty")
 
     async def test_nothing_to_suggest_from_and_empty_answers_keep_the_words(self):
         await self.update([{"role": "assistant", "content": "Hello! How are you?"}])

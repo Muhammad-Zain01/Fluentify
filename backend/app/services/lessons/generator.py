@@ -88,6 +88,7 @@ def fixed_fields(request: GenerateRequest) -> dict[str, Any]:
         uses=max(3, min(20, round(base.uses * scale))),
         distinct=min(len(expressions), base.distinct) if family != "fix" else 0,
         accuracy=base.accuracy,
+        independent_distinct=min(len(expressions), base.independent_distinct) if family != "fix" else 0,
     )
     fields: dict[str, Any] = {
         "id": new_lesson_id(),
@@ -97,8 +98,19 @@ def fixed_fields(request: GenerateRequest) -> dict[str, Any]:
         "minutes": request.minutes,
         "patterns": patterns,
         "expressions": expressions if family != "fix" else [],
+        "vocabulary": list(
+            {
+                item.term: item.model_dump(mode="json")
+                for source in sources
+                for item in source.vocabulary
+                if item.term in expressions
+            }.values()
+        )
+        if family != "fix"
+        else [],
         "success": success.model_dump(),
         "custom": True,
+        "model_sentences": list(sources[0].model_sentences),
     }
     if family == "style":
         fields["styles"] = sources[0].styles.model_dump() if sources[0].styles else None

@@ -1,0 +1,3033 @@
+{
+  "family": "style",
+  "description": "B2–C1 curriculum: linked vocabulary, progressive conversation tasks and independent assessment. Existing foundation lessons remain in their original files.",
+  "lessons": [
+    {
+      "id": "tone-challenge-an-unfair-generalisation",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 30739,
+      "prerequisites": [
+        "vocabulary-disagree-with-a-reasonable-person",
+        "vocabulary-separate-evidence-from-assumptions",
+        "vocabulary-check-whether-you-actually-agree"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Challenge an unfair generalisation",
+      "goal": "Challenge an unfair generalisation about a group. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing accusatory language into language that is firm and reasoned. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "that's not always the case",
+        "to some extent",
+        "perspective",
+        "evidence",
+        "respectfully"
+      ],
+      "vocabulary": [
+        {
+          "term": "that's not always the case",
+          "item_type": "phrase"
+        },
+        {
+          "term": "to some extent",
+          "item_type": "phrase"
+        },
+        {
+          "term": "perspective",
+          "item_type": "word"
+        },
+        {
+          "term": "evidence",
+          "item_type": "word"
+        },
+        {
+          "term": "respectfully",
+          "item_type": "word"
+        }
+      ],
+      "contrasts": [
+        "that's not always the case: a polite way to say that a general statement is not always true",
+        "to some extent: partly, but not completely"
+      ],
+      "model_sentences": [
+        "People say big cities are unfriendly, but that's not always the case.",
+        "I agree with you to some extent."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Challenge an unfair generalisation about a group."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The speaker defends it using one personal experience.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "accusatory",
+        "target": "firm and reasoned"
+      }
+    },
+    {
+      "id": "tone-debate-a-value-without-attacking-identity",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 40887,
+      "prerequisites": [
+        "vocabulary-balance-principles-with-potential-outcomes",
+        "vocabulary-separate-evidence-from-assumptions",
+        "vocabulary-turn-a-vague-opinion-into-an",
+        "vocabulary-concede-a-weakness-and-continue",
+        "vocabulary-check-whether-you-actually-agree"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Debate a value without attacking identity",
+      "goal": "Discuss a value disagreement with someone whose experience differs from yours. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing personal and absolute language into language that is principled and respectful. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "principle",
+        "perspective",
+        "conviction",
+        "to be fair",
+        "respectfully"
+      ],
+      "vocabulary": [
+        {
+          "term": "principle",
+          "item_type": "word"
+        },
+        {
+          "term": "perspective",
+          "item_type": "word"
+        },
+        {
+          "term": "conviction",
+          "item_type": "word"
+        },
+        {
+          "term": "to be fair",
+          "item_type": "phrase"
+        },
+        {
+          "term": "respectfully",
+          "item_type": "word"
+        }
+      ],
+      "contrasts": [
+        "principle: a basic rule or belief that guides behaviour (not 'principal')",
+        "perspective: a particular way of thinking about something"
+      ],
+      "model_sentences": [
+        "I don't eat meat as a matter of principle.",
+        "Living abroad gave me a new perspective on my own country."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Discuss a value disagreement with someone whose experience differs from yours."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "They feel their identity is being judged.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "personal and absolute",
+        "target": "principled and respectful"
+      }
+    },
+    {
+      "id": "tone-disagree-with-someone-more-senior",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 40887,
+      "prerequisites": [
+        "vocabulary-disagree-with-a-reasonable-person",
+        "vocabulary-state-a-position-without-closing-discussion",
+        "vocabulary-concede-a-weakness-and-continue",
+        "vocabulary-separate-evidence-from-assumptions"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Disagree with someone more senior",
+      "goal": "Challenge a senior person's conclusion using relevant evidence. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing confrontational language into language that is respectful and evidence-based. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "I see where you're coming from",
+        "I'm not sure I agree",
+        "that's a fair point",
+        "having said that",
+        "evidence"
+      ],
+      "vocabulary": [
+        {
+          "term": "I see where you're coming from",
+          "item_type": "phrase"
+        },
+        {
+          "term": "I'm not sure I agree",
+          "item_type": "phrase"
+        },
+        {
+          "term": "that's a fair point",
+          "item_type": "phrase"
+        },
+        {
+          "term": "having said that",
+          "item_type": "phrase"
+        },
+        {
+          "term": "evidence",
+          "item_type": "word"
+        }
+      ],
+      "contrasts": [
+        "I see where you're coming from: I understand why you think that (often before giving a different view)",
+        "I'm not sure I agree: a polite, soft way to disagree"
+      ],
+      "model_sentences": [
+        "I see where you're coming from, but I think the risk is too high.",
+        "I'm not sure I agree that it's the best option."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Challenge a senior person's conclusion using relevant evidence."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "They ask whether you are questioning their judgment.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "confrontational",
+        "target": "respectful and evidence-based"
+      }
+    },
+    {
+      "id": "tone-respond-to-criticism-without-counterattacking",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 40889,
+      "prerequisites": [
+        "vocabulary-state-a-position-without-closing-discussion",
+        "vocabulary-criticise-an-idea-constructively",
+        "vocabulary-explain-a-difficult-trade-off-clearly",
+        "vocabulary-concede-a-weakness-and-continue",
+        "vocabulary-interpret-evidence-and-justify-a-choice"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Respond to criticism without counterattacking",
+      "goal": "Respond to criticism containing both a valid observation and an unfair assumption. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing defensive language into language that is reflective and assertive. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "that's a fair point",
+        "admit",
+        "clarify",
+        "having said that",
+        "maintain"
+      ],
+      "vocabulary": [
+        {
+          "term": "that's a fair point",
+          "item_type": "phrase"
+        },
+        {
+          "term": "admit",
+          "item_type": "word"
+        },
+        {
+          "term": "clarify",
+          "item_type": "word"
+        },
+        {
+          "term": "having said that",
+          "item_type": "phrase"
+        },
+        {
+          "term": "maintain",
+          "item_type": "word"
+        }
+      ],
+      "contrasts": [
+        "that's a fair point: used to accept that someone's argument is reasonable",
+        "admit: agree, often unwillingly, that something is true"
+      ],
+      "model_sentences": [
+        "That's a fair point, but we still need to think about the cost.",
+        "I have to admit, your idea is better than mine."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Respond to criticism containing both a valid observation and an unfair assumption."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The speaker treats your concession as acceptance of the assumption.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "defensive",
+        "target": "reflective and assertive"
+      }
+    },
+    {
+      "id": "tone-ask-for-clarification-without-embarrassment",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 41008,
+      "prerequisites": [
+        "vocabulary-explain-a-difficult-trade-off-clearly",
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-qualify-a-claim-about-everyday-behaviour",
+        "vocabulary-explain-a-change-in-plans",
+        "vocabulary-explain-what-missing-context-changes"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Ask for clarification without embarrassment",
+      "goal": "Ask someone to explain a point you did not understand. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing self-deprecating language into language that is confident and curious. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "clarify",
+        "specifically",
+        "what I mean is",
+        "in other words",
+        "context"
+      ],
+      "vocabulary": [
+        {
+          "term": "clarify",
+          "item_type": "word"
+        },
+        {
+          "term": "specifically",
+          "item_type": "word"
+        },
+        {
+          "term": "what I mean is",
+          "item_type": "phrase"
+        },
+        {
+          "term": "in other words",
+          "item_type": "phrase"
+        },
+        {
+          "term": "context",
+          "item_type": "word"
+        }
+      ],
+      "contrasts": [
+        "clarify: make something easier to understand by explaining it more",
+        "specifically: in an exact and detailed way; for one particular purpose"
+      ],
+      "model_sentences": [
+        "Could you clarify what you mean by 'soon'?",
+        "The course is designed specifically for beginners."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Ask someone to explain a point you did not understand."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "They repeat the same explanation more loudly.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "self-deprecating",
+        "target": "confident and curious"
+      }
+    },
+    {
+      "id": "tone-correct-a-misunderstanding-in-public",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 41037,
+      "prerequisites": [
+        "vocabulary-explain-a-difficult-trade-off-clearly",
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-emphasise-without-exaggerating",
+        "vocabulary-qualify-a-claim-about-everyday-behaviour"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Correct a misunderstanding in public",
+      "goal": "Correct an inaccurate account during a group discussion. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing humiliating language into language that is clear and face-saving. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "clarify",
+        "specifically",
+        "in fact",
+        "what I mean is",
+        "respectfully"
+      ],
+      "vocabulary": [
+        {
+          "term": "clarify",
+          "item_type": "word"
+        },
+        {
+          "term": "specifically",
+          "item_type": "word"
+        },
+        {
+          "term": "in fact",
+          "item_type": "phrase"
+        },
+        {
+          "term": "what I mean is",
+          "item_type": "phrase"
+        },
+        {
+          "term": "respectfully",
+          "item_type": "word"
+        }
+      ],
+      "contrasts": [
+        "clarify: make something easier to understand by explaining it more",
+        "specifically: in an exact and detailed way; for one particular purpose"
+      ],
+      "model_sentences": [
+        "Could you clarify what you mean by 'soon'?",
+        "The course is designed specifically for beginners."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Correct an inaccurate account during a group discussion."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The speaker may feel embarrassed in front of others.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "humiliating",
+        "target": "clear and face-saving"
+      }
+    },
+    {
+      "id": "tone-turn-casual-speech-into-a-professional",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 41069,
+      "prerequisites": [
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-explain-a-chain-of-consequences",
+        "vocabulary-explain-a-change-in-plans",
+        "vocabulary-summarise-a-balanced-comparison"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Turn casual speech into a professional update",
+      "goal": "Explain a delay to a professional audience. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing rambling and casual language into language that is concise and professional. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "regarding",
+        "specifically",
+        "consequently",
+        "meanwhile",
+        "to sum up"
+      ],
+      "vocabulary": [
+        {
+          "term": "regarding",
+          "item_type": "word"
+        },
+        {
+          "term": "specifically",
+          "item_type": "word"
+        },
+        {
+          "term": "consequently",
+          "item_type": "word"
+        },
+        {
+          "term": "meanwhile",
+          "item_type": "word"
+        },
+        {
+          "term": "to sum up",
+          "item_type": "phrase"
+        }
+      ],
+      "contrasts": [
+        "regarding: about; connected with (a little formal)",
+        "specifically: in an exact and detailed way; for one particular purpose"
+      ],
+      "model_sentences": [
+        "I'm writing regarding your email from Monday.",
+        "The course is designed specifically for beginners."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Explain a delay to a professional audience."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The audience needs the decision and next step before the full background.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "rambling and casual",
+        "target": "concise and professional"
+      }
+    },
+    {
+      "id": "tone-show-empathy-without-claiming-the-same",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 60376,
+      "prerequisites": [
+        "vocabulary-understand-another-generation",
+        "vocabulary-recognise-unsustainable-pressure",
+        "vocabulary-explain-a-difficult-trade-off-clearly",
+        "vocabulary-separate-evidence-from-assumptions",
+        "vocabulary-build-trust-with-a-new-colleague"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Show empathy without claiming the same experience",
+      "goal": "Respond to someone describing a difficult period. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing dismissive advice language into language that is empathetic listening. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "sympathetic",
+        "overwhelmed",
+        "clarify",
+        "perspective",
+        "supportive"
+      ],
+      "vocabulary": [
+        {
+          "term": "sympathetic",
+          "item_type": "word"
+        },
+        {
+          "term": "overwhelmed",
+          "item_type": "word"
+        },
+        {
+          "term": "clarify",
+          "item_type": "word"
+        },
+        {
+          "term": "perspective",
+          "item_type": "word"
+        },
+        {
+          "term": "supportive",
+          "item_type": "word"
+        }
+      ],
+      "contrasts": [
+        "sympathetic: showing that you understand and care about someone's problems (not 'nice' or 'likeable')",
+        "overwhelmed: feeling that you have too much to deal with"
+      ],
+      "model_sentences": [
+        "My doctor was very sympathetic when I explained the situation.",
+        "I felt overwhelmed by all the emails after my holiday."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Respond to someone describing a difficult period."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "They do not want advice or comparisons with your own life.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "dismissive advice",
+        "target": "empathetic listening"
+      }
+    },
+    {
+      "id": "tone-offer-advice-without-taking-control",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 60437,
+      "prerequisites": [
+        "vocabulary-state-a-position-without-closing-discussion",
+        "vocabulary-compare-access-to-opportunities",
+        "vocabulary-evaluate-a-worthwhile-risk",
+        "vocabulary-qualify-a-claim-about-everyday-behaviour",
+        "vocabulary-separate-evidence-from-assumptions"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Offer advice without taking control",
+      "goal": "Offer advice about an important choice. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing prescriptive language into language that is respectful and tentative. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "I'm inclined to think",
+        "alternative",
+        "worthwhile",
+        "it depends on",
+        "perspective"
+      ],
+      "vocabulary": [
+        {
+          "term": "I'm inclined to think",
+          "item_type": "phrase"
+        },
+        {
+          "term": "alternative",
+          "item_type": "word"
+        },
+        {
+          "term": "worthwhile",
+          "item_type": "word"
+        },
+        {
+          "term": "it depends on",
+          "item_type": "phrase"
+        },
+        {
+          "term": "perspective",
+          "item_type": "word"
+        }
+      ],
+      "contrasts": [
+        "I'm inclined to think: a careful way to say what you mostly believe, while staying open",
+        "alternative: another possible choice"
+      ],
+      "model_sentences": [
+        "I'm inclined to think we should wait another month.",
+        "Is there a cheaper alternative?"
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Offer advice about an important choice."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The listener wants support but wants to make the decision themselves.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "prescriptive",
+        "target": "respectful and tentative"
+      }
+    },
+    {
+      "id": "tone-request-a-change-from-a-busy",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 80046,
+      "prerequisites": [
+        "vocabulary-choose-priorities-you-can-sustain",
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-defend-a-feasible-proposal",
+        "vocabulary-compare-access-to-opportunities",
+        "phrasal-verb-manage-commitments-honestly"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Request a change from a busy person",
+      "goal": "Ask a busy person to change an arrangement that affects you. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing entitled language into language that is considerate and clear. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "priority",
+        "specifically",
+        "feasible",
+        "alternative",
+        "follow up on"
+      ],
+      "vocabulary": [
+        {
+          "term": "priority",
+          "item_type": "word"
+        },
+        {
+          "term": "specifically",
+          "item_type": "word"
+        },
+        {
+          "term": "feasible",
+          "item_type": "word"
+        },
+        {
+          "term": "alternative",
+          "item_type": "word"
+        },
+        {
+          "term": "follow up on",
+          "item_type": "phrasal_verb"
+        }
+      ],
+      "contrasts": [
+        "priority: something more important than other things that needs attention first",
+        "specifically: in an exact and detailed way; for one particular purpose"
+      ],
+      "model_sentences": [
+        "My health is my top priority this year.",
+        "The course is designed specifically for beginners."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Ask a busy person to change an arrangement that affects you."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "They have a competing priority with a legitimate deadline.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "entitled",
+        "target": "considerate and clear"
+      }
+    },
+    {
+      "id": "tone-make-a-complaint-that-invites-a",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 141188,
+      "prerequisites": [
+        "vocabulary-describe-disappointing-service-proportionately",
+        "vocabulary-challenge-a-purchase-that-was-poor",
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-resolve-a-dispute-about-relevance"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Make a complaint that invites a remedy",
+      "goal": "Explain a service failure and request a proportionate remedy. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing angry and general language into language that is firm and specific. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "disappointing",
+        "unacceptable",
+        "refund",
+        "specifically",
+        "resolve"
+      ],
+      "vocabulary": [
+        {
+          "term": "disappointing",
+          "item_type": "word"
+        },
+        {
+          "term": "unacceptable",
+          "item_type": "word"
+        },
+        {
+          "term": "refund",
+          "item_type": "word"
+        },
+        {
+          "term": "specifically",
+          "item_type": "word"
+        },
+        {
+          "term": "resolve",
+          "item_type": "word"
+        }
+      ],
+      "contrasts": [
+        "disappointing: not as good as you hoped (instead of 'bad' after high hopes)",
+        "unacceptable: too bad to be allowed or accepted (instead of 'very bad')"
+      ],
+      "model_sentences": [
+        "The ending of the film was disappointing.",
+        "Waiting three hours for a doctor is unacceptable."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Explain a service failure and request a proportionate remedy."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The provider offers sympathy without action.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "angry and general",
+        "target": "firm and specific"
+      }
+    },
+    {
+      "id": "tone-express-urgency-without-creating-panic",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 141248,
+      "prerequisites": [
+        "vocabulary-choose-priorities-you-can-sustain",
+        "vocabulary-explain-what-is-essential",
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-explain-a-change-in-plans",
+        "vocabulary-resolve-a-dispute-about-relevance"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Express urgency without creating panic",
+      "goal": "Explain why a problem needs prompt attention. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing alarmist language into language that is calm and purposeful. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "priority",
+        "crucial",
+        "specifically",
+        "meanwhile",
+        "resolve"
+      ],
+      "vocabulary": [
+        {
+          "term": "priority",
+          "item_type": "word"
+        },
+        {
+          "term": "crucial",
+          "item_type": "word"
+        },
+        {
+          "term": "specifically",
+          "item_type": "word"
+        },
+        {
+          "term": "meanwhile",
+          "item_type": "word"
+        },
+        {
+          "term": "resolve",
+          "item_type": "word"
+        }
+      ],
+      "contrasts": [
+        "priority: something more important than other things that needs attention first",
+        "crucial: extremely important, because other things depend on it (instead of 'very important')"
+      ],
+      "model_sentences": [
+        "My health is my top priority this year.",
+        "The first few minutes of an interview are crucial."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Explain why a problem needs prompt attention."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "Your listener either dismisses the issue or overreacts.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "alarmist",
+        "target": "calm and purposeful"
+      }
+    },
+    {
+      "id": "tone-apologise-without-erasing-responsibility",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 151636,
+      "prerequisites": [
+        "vocabulary-take-responsibility-after-a-poor-decision",
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-resolve-a-dispute-about-relevance",
+        "phrasal-verb-manage-commitments-honestly"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Apologise without erasing responsibility",
+      "goal": "Apologise for a mistake and propose a concrete remedy. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing defensive language into language that is accountable and practical. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "take responsibility",
+        "make a mistake",
+        "regarding",
+        "resolve",
+        "follow up on"
+      ],
+      "vocabulary": [
+        {
+          "term": "take responsibility",
+          "item_type": "phrase"
+        },
+        {
+          "term": "make a mistake",
+          "item_type": "phrase"
+        },
+        {
+          "term": "regarding",
+          "item_type": "word"
+        },
+        {
+          "term": "resolve",
+          "item_type": "word"
+        },
+        {
+          "term": "follow up on",
+          "item_type": "phrasal_verb"
+        }
+      ],
+      "contrasts": [
+        "take responsibility: accept that something is your job or your fault",
+        "make a mistake: do something wrong (not 'do a mistake')"
+      ],
+      "model_sentences": [
+        "Good leaders take responsibility for their team's mistakes.",
+        "Everyone makes mistakes when they start."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Apologise for a mistake and propose a concrete remedy."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The listener doubts that the remedy will happen.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "defensive",
+        "target": "accountable and practical"
+      }
+    },
+    {
+      "id": "tone-explain-limits-without-sounding-unhelpful",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 151637,
+      "prerequisites": [
+        "vocabulary-defend-a-feasible-proposal",
+        "vocabulary-compare-access-to-opportunities",
+        "vocabulary-set-conditions-for-an-agreement",
+        "vocabulary-take-responsibility-after-a-poor-decision",
+        "vocabulary-explain-a-change-in-plans"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Explain limits without sounding unhelpful",
+      "goal": "Explain which part of a request you can realistically fulfil. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing apologetic and vague language into language that is helpful and bounded. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "feasible",
+        "alternative",
+        "provided that",
+        "take responsibility",
+        "meanwhile"
+      ],
+      "vocabulary": [
+        {
+          "term": "feasible",
+          "item_type": "word"
+        },
+        {
+          "term": "alternative",
+          "item_type": "word"
+        },
+        {
+          "term": "provided that",
+          "item_type": "phrase"
+        },
+        {
+          "term": "take responsibility",
+          "item_type": "phrase"
+        },
+        {
+          "term": "meanwhile",
+          "item_type": "word"
+        }
+      ],
+      "contrasts": [
+        "feasible: possible and practical to do",
+        "alternative: another possible choice"
+      ],
+      "model_sentences": [
+        "Is it feasible to finish by Friday?",
+        "Is there a cheaper alternative?"
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Explain which part of a request you can realistically fulfil."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The requester treats a partial offer as complete agreement.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "apologetic and vague",
+        "target": "helpful and bounded"
+      }
+    },
+    {
+      "id": "tone-ask-for-help-without-transferring-ownership",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 151639,
+      "prerequisites": [
+        "vocabulary-explain-an-obstacle-and-a-useful",
+        "vocabulary-take-responsibility-after-a-poor-decision",
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-explain-a-change-in-plans",
+        "phrasal-verb-manage-commitments-honestly"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Ask for help without transferring ownership",
+      "goal": "Ask a busy colleague for a limited contribution. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing vague and dependent language into language that is specific and responsible. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "assist",
+        "take responsibility",
+        "specifically",
+        "meanwhile",
+        "follow up on"
+      ],
+      "vocabulary": [
+        {
+          "term": "assist",
+          "item_type": "word"
+        },
+        {
+          "term": "take responsibility",
+          "item_type": "phrase"
+        },
+        {
+          "term": "specifically",
+          "item_type": "word"
+        },
+        {
+          "term": "meanwhile",
+          "item_type": "word"
+        },
+        {
+          "term": "follow up on",
+          "item_type": "phrasal_verb"
+        }
+      ],
+      "contrasts": [
+        "assist: help someone (formal, instead of 'help')",
+        "take responsibility: accept that something is your job or your fault"
+      ],
+      "model_sentences": [
+        "Our staff will assist you with your luggage.",
+        "Good leaders take responsibility for their team's mistakes."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Ask a busy colleague for a limited contribution."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "They assume you want them to take over the whole task.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "vague and dependent",
+        "target": "specific and responsible"
+      }
+    },
+    {
+      "id": "tone-be-assertive-without-sounding-hostile",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 151696,
+      "prerequisites": [
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-explain-a-difficult-trade-off-clearly",
+        "vocabulary-take-responsibility-after-a-poor-decision",
+        "vocabulary-reach-an-agreement-under-time-pressure"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Be assertive without sounding hostile",
+      "goal": "Set a boundary on repeated last-minute requests. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing blunt and accusatory language into language that is calm, clear and assertive. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "respectfully",
+        "clarify",
+        "specifically",
+        "take responsibility",
+        "reach an agreement"
+      ],
+      "vocabulary": [
+        {
+          "term": "respectfully",
+          "item_type": "word"
+        },
+        {
+          "term": "clarify",
+          "item_type": "word"
+        },
+        {
+          "term": "specifically",
+          "item_type": "word"
+        },
+        {
+          "term": "take responsibility",
+          "item_type": "phrase"
+        },
+        {
+          "term": "reach an agreement",
+          "item_type": "phrase"
+        }
+      ],
+      "contrasts": [
+        "respectfully: in a polite way that shows respect, often used before disagreeing",
+        "clarify: make something easier to understand by explaining it more"
+      ],
+      "model_sentences": [
+        "I respectfully disagree with that decision.",
+        "Could you clarify what you mean by 'soon'?"
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Set a boundary on repeated last-minute requests."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The requester interprets a boundary as a refusal to cooperate.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "blunt and accusatory",
+        "target": "calm, clear and assertive"
+      }
+    },
+    {
+      "id": "tone-negotiate-instead-of-demanding",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 151697,
+      "prerequisites": [
+        "vocabulary-set-conditions-for-an-agreement",
+        "vocabulary-explain-a-difficult-trade-off-clearly",
+        "vocabulary-reach-an-agreement-under-time-pressure",
+        "vocabulary-compare-access-to-opportunities"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Negotiate instead of demanding",
+      "goal": "Propose a change to an existing arrangement. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing demanding language into language that is collaborative and firm. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "as long as",
+        "trade-off",
+        "provided that",
+        "reach an agreement",
+        "alternative"
+      ],
+      "vocabulary": [
+        {
+          "term": "as long as",
+          "item_type": "phrase"
+        },
+        {
+          "term": "trade-off",
+          "item_type": "word"
+        },
+        {
+          "term": "provided that",
+          "item_type": "phrase"
+        },
+        {
+          "term": "reach an agreement",
+          "item_type": "phrase"
+        },
+        {
+          "term": "alternative",
+          "item_type": "word"
+        }
+      ],
+      "contrasts": [
+        "as long as: only if; on condition that",
+        "trade-off: a situation where you accept something bad to get something good"
+      ],
+      "model_sentences": [
+        "You can borrow my car as long as you're careful.",
+        "Working from home is cheaper, but the trade-off is feeling lonely."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Propose a change to an existing arrangement."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The other person rejects your first option.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "demanding",
+        "target": "collaborative and firm"
+      }
+    },
+    {
+      "id": "tone-close-a-conversation-when-agreement-is",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 151698,
+      "prerequisites": [
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-explain-a-difficult-trade-off-clearly",
+        "vocabulary-reach-an-agreement-under-time-pressure",
+        "vocabulary-explain-a-change-in-plans",
+        "phrasal-verb-manage-commitments-honestly"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Close a conversation when agreement is incomplete",
+      "goal": "Close a discussion with one unresolved point and a practical next step. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing dismissive closure language into language that is accurate and collaborative. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "on the same page",
+        "clarify",
+        "reach an agreement",
+        "meanwhile",
+        "follow up on"
+      ],
+      "vocabulary": [
+        {
+          "term": "on the same page",
+          "item_type": "idiom"
+        },
+        {
+          "term": "clarify",
+          "item_type": "word"
+        },
+        {
+          "term": "reach an agreement",
+          "item_type": "phrase"
+        },
+        {
+          "term": "meanwhile",
+          "item_type": "word"
+        },
+        {
+          "term": "follow up on",
+          "item_type": "phrasal_verb"
+        }
+      ],
+      "contrasts": [
+        "on the same page: sharing the same understanding of a plan or situation",
+        "clarify: make something easier to understand by explaining it more"
+      ],
+      "model_sentences": [
+        "Let's have a quick call to make sure we're all on the same page.",
+        "Could you clarify what you mean by 'soon'?"
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Close a discussion with one unresolved point and a practical next step."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The other person wants a misleading statement of full agreement.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "dismissive closure",
+        "target": "accurate and collaborative"
+      }
+    },
+    {
+      "id": "tone-discuss-money-without-sounding-entitled",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 151699,
+      "prerequisites": [
+        "vocabulary-balance-enjoyment-and-restraint",
+        "vocabulary-build-a-realistic-household-budget",
+        "vocabulary-discuss-affordability-without-judging-people",
+        "vocabulary-explain-a-difficult-trade-off-clearly",
+        "vocabulary-reach-an-agreement-under-time-pressure"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Discuss money without sounding entitled",
+      "goal": "Question an unexpected shared expense. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing judgmental language into language that is practical and respectful. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "value for money",
+        "expense",
+        "affordable",
+        "trade-off",
+        "reach an agreement"
+      ],
+      "vocabulary": [
+        {
+          "term": "value for money",
+          "item_type": "phrase"
+        },
+        {
+          "term": "expense",
+          "item_type": "word"
+        },
+        {
+          "term": "affordable",
+          "item_type": "word"
+        },
+        {
+          "term": "trade-off",
+          "item_type": "word"
+        },
+        {
+          "term": "reach an agreement",
+          "item_type": "phrase"
+        }
+      ],
+      "contrasts": [
+        "value for money: worth the price you pay",
+        "expense: money spent on something; costs (often plural)"
+      ],
+      "model_sentences": [
+        "The set lunch is great value for money.",
+        "Rent is my biggest monthly expense."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Question an unexpected shared expense."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The other person hears your concern as a judgment about their income.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "judgmental",
+        "target": "practical and respectful"
+      }
+    },
+    {
+      "id": "tone-express-disappointment-without-guilt-tripping",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 151699,
+      "prerequisites": [
+        "vocabulary-describe-disappointing-service-proportionately",
+        "vocabulary-reach-an-agreement-under-time-pressure",
+        "vocabulary-explain-a-difficult-trade-off-clearly",
+        "vocabulary-resolve-a-dispute-about-relevance"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Express disappointment without guilt-tripping",
+      "goal": "Explain why a broken agreement affected you. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing emotionally coercive language into language that is honest and constructive. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "disappointing",
+        "meet expectations",
+        "clarify",
+        "resolve",
+        "reach an agreement"
+      ],
+      "vocabulary": [
+        {
+          "term": "disappointing",
+          "item_type": "word"
+        },
+        {
+          "term": "meet expectations",
+          "item_type": "phrase"
+        },
+        {
+          "term": "clarify",
+          "item_type": "word"
+        },
+        {
+          "term": "resolve",
+          "item_type": "word"
+        },
+        {
+          "term": "reach an agreement",
+          "item_type": "phrase"
+        }
+      ],
+      "contrasts": [
+        "disappointing: not as good as you hoped (instead of 'bad' after high hopes)",
+        "meet expectations: be as good as people hoped"
+      ],
+      "model_sentences": [
+        "The ending of the film was disappointing.",
+        "The new phone didn't meet my expectations."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Explain why a broken agreement affected you."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The other person believes you are questioning their intentions.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "emotionally coercive",
+        "target": "honest and constructive"
+      }
+    },
+    {
+      "id": "tone-decline-an-invitation-warmly",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 151729,
+      "prerequisites": [
+        "vocabulary-respond-to-an-emotionally-complicated-invitation",
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-maintain-a-professional-relationship",
+        "phrasal-verb-understand-an-unexpected-message"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Decline an invitation warmly",
+      "goal": "Decline an invitation while showing that the relationship matters. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing cold and abrupt language into language that is warm and boundaried. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "grateful",
+        "reluctant",
+        "regarding",
+        "keep in touch",
+        "look forward to"
+      ],
+      "vocabulary": [
+        {
+          "term": "grateful",
+          "item_type": "word"
+        },
+        {
+          "term": "reluctant",
+          "item_type": "word"
+        },
+        {
+          "term": "regarding",
+          "item_type": "word"
+        },
+        {
+          "term": "keep in touch",
+          "item_type": "phrase"
+        },
+        {
+          "term": "look forward to",
+          "item_type": "phrasal_verb"
+        }
+      ],
+      "contrasts": [
+        "grateful: wanting to thank someone because they helped you",
+        "reluctant: not wanting to do something, so doing it slowly or unwillingly"
+      ],
+      "model_sentences": [
+        "I'm really grateful for your advice.",
+        "He was reluctant to ask for help."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Decline an invitation while showing that the relationship matters."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The host presses you for a private reason.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "cold and abrupt",
+        "target": "warm and boundaried"
+      }
+    },
+    {
+      "id": "tone-explain-disagreement-between-friends",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 151729,
+      "prerequisites": [
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-state-a-position-without-closing-discussion",
+        "vocabulary-separate-evidence-from-assumptions",
+        "vocabulary-choose-a-collaboration-partner",
+        "vocabulary-maintain-a-professional-relationship"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Explain disagreement between friends",
+      "goal": "Discuss a meaningful disagreement with a close friend. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing cold and argumentative language into language that is honest and warm. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "see it differently",
+        "that's a fair point",
+        "perspective",
+        "compromise",
+        "keep in touch"
+      ],
+      "vocabulary": [
+        {
+          "term": "see it differently",
+          "item_type": "phrase"
+        },
+        {
+          "term": "that's a fair point",
+          "item_type": "phrase"
+        },
+        {
+          "term": "perspective",
+          "item_type": "word"
+        },
+        {
+          "term": "compromise",
+          "item_type": "word"
+        },
+        {
+          "term": "keep in touch",
+          "item_type": "phrase"
+        }
+      ],
+      "contrasts": [
+        "see it differently: have a different opinion about something (a polite way to disagree)",
+        "that's a fair point: used to accept that someone's argument is reasonable"
+      ],
+      "model_sentences": [
+        "I understand your point, but I see it differently.",
+        "That's a fair point, but we still need to think about the cost."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Discuss a meaningful disagreement with a close friend."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "They think disagreement threatens the friendship.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "cold and argumentative",
+        "target": "honest and warm"
+      }
+    },
+    {
+      "id": "tone-accept-praise-without-dismissing-others",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 151756,
+      "prerequisites": [
+        "vocabulary-respond-to-an-emotionally-complicated-invitation",
+        "vocabulary-choose-a-collaboration-partner",
+        "vocabulary-assess-consequences-before-acting",
+        "vocabulary-show-progress-through-concrete-actions",
+        "vocabulary-lead-by-example"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Accept praise without dismissing others",
+      "goal": "Accept recognition while acknowledging other contributors. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing self-dismissive language into language that is confident and generous. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "grateful",
+        "collaboration",
+        "contribute",
+        "make an effort",
+        "play a role in"
+      ],
+      "vocabulary": [
+        {
+          "term": "grateful",
+          "item_type": "word"
+        },
+        {
+          "term": "collaboration",
+          "item_type": "word"
+        },
+        {
+          "term": "contribute",
+          "item_type": "word"
+        },
+        {
+          "term": "make an effort",
+          "item_type": "phrase"
+        },
+        {
+          "term": "play a role in",
+          "item_type": "phrase"
+        }
+      ],
+      "contrasts": [
+        "grateful: wanting to thank someone because they helped you",
+        "collaboration: people working together to create or achieve something"
+      ],
+      "model_sentences": [
+        "I'm really grateful for your advice.",
+        "The app was built in close collaboration with teachers."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Accept recognition while acknowledging other contributors."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "Someone asks whether you are avoiding credit for your own work.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "self-dismissive",
+        "target": "confident and generous"
+      }
+    },
+    {
+      "id": "tone-discuss-a-mistake-with-an-inexperienced",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 151756,
+      "prerequisites": [
+        "vocabulary-take-responsibility-after-a-poor-decision",
+        "vocabulary-show-progress-through-concrete-actions",
+        "vocabulary-explain-a-difficult-trade-off-clearly",
+        "vocabulary-lead-by-example"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Discuss a mistake with an inexperienced person",
+      "goal": "Discuss an avoidable error with someone still learning. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing patronising language into language that is supportive and accountable. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "make a mistake",
+        "make progress",
+        "clarify",
+        "take responsibility",
+        "set an example"
+      ],
+      "vocabulary": [
+        {
+          "term": "make a mistake",
+          "item_type": "phrase"
+        },
+        {
+          "term": "make progress",
+          "item_type": "phrase"
+        },
+        {
+          "term": "clarify",
+          "item_type": "word"
+        },
+        {
+          "term": "take responsibility",
+          "item_type": "phrase"
+        },
+        {
+          "term": "set an example",
+          "item_type": "phrase"
+        }
+      ],
+      "contrasts": [
+        "make a mistake: do something wrong (not 'do a mistake')",
+        "make progress: improve or move forward (not 'do progress')"
+      ],
+      "model_sentences": [
+        "Everyone makes mistakes when they start.",
+        "You're making real progress with your pronunciation."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Discuss an avoidable error with someone still learning."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "They interpret feedback as evidence they do not belong.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "patronising",
+        "target": "supportive and accountable"
+      }
+    },
+    {
+      "id": "tone-give-critical-feedback-that-can-be",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 151758,
+      "prerequisites": [
+        "vocabulary-lead-by-example",
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-show-progress-through-concrete-actions",
+        "vocabulary-reach-an-agreement-under-time-pressure",
+        "vocabulary-explain-a-difficult-trade-off-clearly"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Give critical feedback that can be acted on",
+      "goal": "Give feedback on a recurring communication problem. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing vague and judgmental language into language that is specific and constructive. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "draw attention to",
+        "specifically",
+        "make progress",
+        "meet expectations",
+        "clarify"
+      ],
+      "vocabulary": [
+        {
+          "term": "draw attention to",
+          "item_type": "phrase"
+        },
+        {
+          "term": "specifically",
+          "item_type": "word"
+        },
+        {
+          "term": "make progress",
+          "item_type": "phrase"
+        },
+        {
+          "term": "meet expectations",
+          "item_type": "phrase"
+        },
+        {
+          "term": "clarify",
+          "item_type": "word"
+        }
+      ],
+      "contrasts": [
+        "draw attention to: make people notice something",
+        "specifically: in an exact and detailed way; for one particular purpose"
+      ],
+      "model_sentences": [
+        "The campaign drew attention to the housing crisis.",
+        "The course is designed specifically for beginners."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Give feedback on a recurring communication problem."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The recipient thinks you are criticising their personality.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "vague and judgmental",
+        "target": "specific and constructive"
+      }
+    },
+    {
+      "id": "tone-deliver-an-unwelcome-decision",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 151907,
+      "prerequisites": [
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-concede-a-weakness-and-continue",
+        "vocabulary-explain-a-difficult-trade-off-clearly",
+        "vocabulary-compare-access-to-opportunities",
+        "vocabulary-discuss-experience-and-financial-pressure"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Deliver an unwelcome decision",
+      "goal": "Explain an unwelcome decision and offer a realistic alternative. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing evasive language into language that is empathetic and clear. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "regarding",
+        "admittedly",
+        "clarify",
+        "alternative",
+        "in the long run"
+      ],
+      "vocabulary": [
+        {
+          "term": "regarding",
+          "item_type": "word"
+        },
+        {
+          "term": "admittedly",
+          "item_type": "word"
+        },
+        {
+          "term": "clarify",
+          "item_type": "word"
+        },
+        {
+          "term": "alternative",
+          "item_type": "word"
+        },
+        {
+          "term": "in the long run",
+          "item_type": "idiom"
+        }
+      ],
+      "contrasts": [
+        "regarding: about; connected with (a little formal)",
+        "admittedly: used to accept that something is true, even though it weakens your argument"
+      ],
+      "model_sentences": [
+        "I'm writing regarding your email from Monday.",
+        "Admittedly, I didn't read all of it, but the main idea was clear."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Explain an unwelcome decision and offer a realistic alternative."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The recipient asks for a promise you cannot make.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "evasive",
+        "target": "empathetic and clear"
+      }
+    },
+    {
+      "id": "tone-refuse-an-unreasonable-favour",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 151937,
+      "prerequisites": [
+        "vocabulary-explain-the-limits-of-your-control",
+        "vocabulary-make-a-workable-long-term-plan",
+        "vocabulary-compare-access-to-opportunities",
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-maintain-a-professional-relationship"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Refuse an unreasonable favour",
+      "goal": "Decline a favour that would create an unfair burden. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing guilty and evasive language into language that is warm and firm. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "go out of your way",
+        "a busy schedule",
+        "alternative",
+        "regarding",
+        "keep in touch"
+      ],
+      "vocabulary": [
+        {
+          "term": "go out of your way",
+          "item_type": "idiom"
+        },
+        {
+          "term": "a busy schedule",
+          "item_type": "phrase"
+        },
+        {
+          "term": "alternative",
+          "item_type": "word"
+        },
+        {
+          "term": "regarding",
+          "item_type": "word"
+        },
+        {
+          "term": "keep in touch",
+          "item_type": "phrase"
+        }
+      ],
+      "contrasts": [
+        "go out of your way: make a special effort to help someone or do something",
+        "a busy schedule: a plan with many things to do"
+      ],
+      "model_sentences": [
+        "The staff went out of their way to make us comfortable.",
+        "Thanks for meeting me despite your busy schedule."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Decline a favour that would create an unfair burden."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The requester invokes previous help they gave you.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "guilty and evasive",
+        "target": "warm and firm"
+      }
+    },
+    {
+      "id": "tone-disclose-uncertainty-professionally",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 162328,
+      "prerequisites": [
+        "vocabulary-explain-a-discrepancy-under-pressure",
+        "vocabulary-explain-a-narrow-escape-or-unexpected",
+        "vocabulary-assess-consequences-before-acting",
+        "vocabulary-explain-a-change-in-plans",
+        "vocabulary-explain-a-difficult-trade-off-clearly"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Disclose uncertainty professionally",
+      "goal": "Report an uncertain finding to someone making a decision. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing hesitant and confusing language into language that is transparent and useful. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "caveat",
+        "apparently",
+        "assess",
+        "meanwhile",
+        "clarify"
+      ],
+      "vocabulary": [
+        {
+          "term": "caveat",
+          "item_type": "word"
+        },
+        {
+          "term": "apparently",
+          "item_type": "word"
+        },
+        {
+          "term": "assess",
+          "item_type": "word"
+        },
+        {
+          "term": "meanwhile",
+          "item_type": "word"
+        },
+        {
+          "term": "clarify",
+          "item_type": "word"
+        }
+      ],
+      "contrasts": [
+        "caveat: a warning or condition to keep in mind",
+        "apparently: based on what you have heard or read, though you are not sure it is true"
+      ],
+      "model_sentences": [
+        "The plan sounds good, with one caveat: it's expensive.",
+        "Apparently, the restaurant is closing next month."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Report an uncertain finding to someone making a decision."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "They want you to present it as confirmed.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "hesitant and confusing",
+        "target": "transparent and useful"
+      }
+    },
+    {
+      "id": "tone-question-a-claim-without-accusing-the",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 162328,
+      "prerequisites": [
+        "vocabulary-explain-a-difficult-trade-off-clearly",
+        "vocabulary-separate-evidence-from-assumptions",
+        "vocabulary-explain-a-narrow-escape-or-unexpected",
+        "vocabulary-check-whether-you-actually-agree"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Question a claim without accusing the speaker",
+      "goal": "Ask someone to explain the support for a confident claim. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing suspicious language into language that is curious and precise. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "clarify",
+        "evidence",
+        "assumption",
+        "apparently",
+        "specifically"
+      ],
+      "vocabulary": [
+        {
+          "term": "clarify",
+          "item_type": "word"
+        },
+        {
+          "term": "evidence",
+          "item_type": "word"
+        },
+        {
+          "term": "assumption",
+          "item_type": "word"
+        },
+        {
+          "term": "apparently",
+          "item_type": "word"
+        },
+        {
+          "term": "specifically",
+          "item_type": "word"
+        }
+      ],
+      "contrasts": [
+        "clarify: make something easier to understand by explaining it more",
+        "evidence: facts or information that show something is true (uncountable)"
+      ],
+      "model_sentences": [
+        "Could you clarify what you mean by 'soon'?",
+        "There's no evidence that the new diet works."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Ask someone to explain the support for a confident claim."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "They interpret the question as an accusation of dishonesty.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "suspicious",
+        "target": "curious and precise"
+      }
+    },
+    {
+      "id": "tone-ask-a-sensitive-follow-up-question",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 162388,
+      "prerequisites": [
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-separate-evidence-from-assumptions",
+        "vocabulary-explain-a-difficult-trade-off-clearly",
+        "vocabulary-explain-what-missing-context-changes",
+        "vocabulary-choose-the-right-degree-of-precision"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Ask a sensitive follow-up question",
+      "goal": "Ask about a sensitive issue relevant to a shared decision. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing intrusive language into language that is tactful and relevant. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "regarding",
+        "perspective",
+        "clarify",
+        "context",
+        "appropriate"
+      ],
+      "vocabulary": [
+        {
+          "term": "regarding",
+          "item_type": "word"
+        },
+        {
+          "term": "perspective",
+          "item_type": "word"
+        },
+        {
+          "term": "clarify",
+          "item_type": "word"
+        },
+        {
+          "term": "context",
+          "item_type": "word"
+        },
+        {
+          "term": "appropriate",
+          "item_type": "word"
+        }
+      ],
+      "contrasts": [
+        "regarding: about; connected with (a little formal)",
+        "perspective: a particular way of thinking about something"
+      ],
+      "model_sentences": [
+        "I'm writing regarding your email from Monday.",
+        "Living abroad gave me a new perspective on my own country."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Ask about a sensitive issue relevant to a shared decision."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "The other person signals that part of the topic is private.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "intrusive",
+        "target": "tactful and relevant"
+      }
+    },
+    {
+      "id": "tone-handle-an-interruption-without-escalating",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 162416,
+      "prerequisites": [
+        "vocabulary-explain-a-difficult-trade-off-clearly",
+        "vocabulary-summarise-an-awkward-incident-tactfully",
+        "vocabulary-emphasise-without-exaggerating",
+        "vocabulary-check-whether-you-actually-agree",
+        "vocabulary-explain-a-change-in-plans"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Handle an interruption without escalating",
+      "goal": "Recover your speaking turn during a pressured discussion. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing irritated language into language that is composed and concise. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "clarify",
+        "brief",
+        "above all",
+        "specifically",
+        "in other words"
+      ],
+      "vocabulary": [
+        {
+          "term": "clarify",
+          "item_type": "word"
+        },
+        {
+          "term": "brief",
+          "item_type": "word"
+        },
+        {
+          "term": "above all",
+          "item_type": "phrase"
+        },
+        {
+          "term": "specifically",
+          "item_type": "word"
+        },
+        {
+          "term": "in other words",
+          "item_type": "phrase"
+        }
+      ],
+      "contrasts": [
+        "clarify: make something easier to understand by explaining it more",
+        "brief: lasting only a short time, or using few words"
+      ],
+      "model_sentences": [
+        "Could you clarify what you mean by 'soon'?",
+        "Let's have a brief chat after lunch."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Recover your speaking turn during a pressured discussion."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "Another participant repeatedly changes the subject.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "irritated",
+        "target": "composed and concise"
+      }
+    },
+    {
+      "id": "tone-give-reassurance-without-false-certainty",
+      "category": "conversation",
+      "track": "tone",
+      "unit": "Tone and social judgment",
+      "sequence": 162506,
+      "prerequisites": [
+        "vocabulary-explain-a-narrow-escape-or-unexpected",
+        "vocabulary-discuss-potential-without-hype",
+        "vocabulary-set-conditions-for-an-agreement",
+        "vocabulary-defend-a-feasible-proposal",
+        "vocabulary-take-responsibility-after-a-poor-decision"
+      ],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Give reassurance without false certainty",
+      "goal": "Reassure someone facing an uncertain decision. Use the target language accurately, then handle a new situation without prompts.",
+      "rule": "Keep the message honest while changing overconfident language into language that is supportive and realistic. Preserve the request, limit or disagreement rather than hiding it behind politeness.",
+      "expressions": [
+        "apparently",
+        "potentially",
+        "as long as",
+        "pragmatic",
+        "take into account"
+      ],
+      "vocabulary": [
+        {
+          "term": "apparently",
+          "item_type": "word"
+        },
+        {
+          "term": "potentially",
+          "item_type": "word"
+        },
+        {
+          "term": "as long as",
+          "item_type": "phrase"
+        },
+        {
+          "term": "pragmatic",
+          "item_type": "word"
+        },
+        {
+          "term": "take into account",
+          "item_type": "phrase"
+        }
+      ],
+      "contrasts": [
+        "apparently: based on what you have heard or read, though you are not sure it is true",
+        "potentially: possibly, in the future"
+      ],
+      "model_sentences": [
+        "Apparently, the restaurant is closing next month.",
+        "This is a potentially serious problem."
+      ],
+      "triggers": [
+        {
+          "label": "Explain a concrete choice",
+          "prompts": [
+            "Reassure someone facing an uncertain decision."
+          ]
+        },
+        {
+          "label": "Handle a competing priority",
+          "prompts": [
+            "They ask you to guarantee a positive outcome.",
+            "What would change your recommendation in this situation, and why?"
+          ]
+        },
+        {
+          "label": "Defend and qualify your judgment",
+          "prompts": [
+            "What is the strongest reasonable objection to your position? Respond without dismissing it.",
+            "Under what circumstances would your recommendation no longer apply?"
+          ]
+        },
+        {
+          "label": "Transfer to a fresh context",
+          "prompts": [
+            "Apply the same reasoning to a different situation in your life. What would change?",
+            "A new person rejects your conclusion. Explain your reasoning and agree on a practical next step."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 5,
+        "independent_distinct": 5,
+        "accuracy": 0.9
+      },
+      "styles": {
+        "source": "overconfident",
+        "target": "supportive and realistic"
+      }
+    }
+  ]
+}

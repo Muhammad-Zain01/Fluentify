@@ -38,6 +38,12 @@ class ReviewRecord(TypedDict):
     history: list[dict[str, Any]]
 
 
+class LessonTotals(TypedDict):
+    attempts: int
+    completed: int
+    best: int
+
+
 class PlanItemRecord(TypedDict):
     id: UUID
     position: int

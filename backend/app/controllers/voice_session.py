@@ -109,6 +109,7 @@ class VoiceSession:
                 vocabulary=vocabulary,
                 persistence=persistence,
                 send=self._send_vocabulary,
+                send_regeneration=self._send_vocabulary_regeneration,
             )
             if persistence is not None and vocabulary is not None and vocabulary_embeddings is not None
             else None
@@ -222,6 +223,11 @@ class VoiceSession:
             await self._capture_service.stop(payload.get("capture_id"))
         elif kind == "user.text":
             await self._handle_user_text(payload)
+        elif kind == "vocabulary.regenerate":
+            if self._suggestions is None or self._lesson is not None:
+                await self._send_vocabulary_regeneration("error", "Vocabulary suggestions are unavailable.")
+            else:
+                self._suggestions.regenerate(self.conversations.snapshot())
         elif kind == "turn.cancel":
             await self._handle_turn_cancel(payload)
         elif kind == "input.cancel":
@@ -536,6 +542,13 @@ class VoiceSession:
     async def send_vocabulary(self, suggestions: dict) -> None:
         await self._writer.send_control(
             protocol.event("vocabulary.suggestions", session_id=self.session_id, **suggestions)
+        )
+
+    async def _send_vocabulary_regeneration(self, status: str, message: str | None) -> None:
+        await self._writer.send_control(
+            protocol.event(
+                "vocabulary.regeneration", session_id=self.session_id, status=status, message=message
+            )
         )
 
     # ------------------------------------------------------------------

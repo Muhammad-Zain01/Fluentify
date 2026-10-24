@@ -24,6 +24,7 @@ from app.repositories.progress import ProgressRepository
 from app.services.progress.collector import Segment
 
 SCHEMA_NAME = "conversation_segment_analysis"
+SEGMENT_PROMPT_VERSION = "2026-10-16.1"
 # Includes the model's own reasoning tokens, so it is far above the JSON's size.
 SEGMENT_MAX_TOKENS = 8000
 SKILLS_PLACEHOLDER = "{{SKILLS}}"
@@ -102,7 +103,8 @@ class SegmentAnalyser:
     async def _one(self, segment: Segment, system: str, cached: dict | None) -> AnalysedSegment | None:
         if cached is not None:
             try:
-                return AnalysedSegment(segment.learner_words, SegmentAnalysis.model_validate(cached))
+                analysis = SegmentAnalysis.model_validate(cached).verified(segment.learner_texts)
+                return AnalysedSegment(segment.learner_words, analysis, segment.key.session_id)
             except ValidationError:
                 app_logger.event("progress.segment.cache_invalid", level=logging.WARNING)
         for attempt in range(self._retries + 1):
@@ -134,5 +136,5 @@ class SegmentAnalyser:
                 learner_words=segment.learner_words,
                 analysis=json.loads(analysis.model_dump_json()),
             )
-            return AnalysedSegment(segment.learner_words, analysis)
+            return AnalysedSegment(segment.learner_words, analysis, segment.key.session_id)
         return None

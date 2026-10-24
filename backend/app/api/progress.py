@@ -38,7 +38,7 @@ async def latest_report(service: ServiceDep, response: Response) -> ProgressStat
 
 @router.post("/reports", response_model=RefreshResponse)
 async def refresh_report(service: ServiceDep, response: Response) -> RefreshResponse:
-    """Start a report for the last 7 days; returns the latest one when nothing changed."""
+    """Start a report; reuse it only when the practice data and report version match."""
     try:
         outcome = await service.refresh()
     except ReportAlreadyRunning as error:

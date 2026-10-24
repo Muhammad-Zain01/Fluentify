@@ -263,6 +263,7 @@ export default function PracticeChat({ sessionId, renderHeader, starters = conve
     </Flex>
       </Card>
     </Flex>
-    {renderPanels ? renderPanels(chat) : <LessonPanels activeSeconds={chat.activeSeconds} live={chat.recording} performance={chat.performance} cadence={chat.performanceCadence} messages={chat.messages} suggestions={chat.vocabulary} />}
+    {renderPanels ? renderPanels(chat) : <LessonPanels activeSeconds={chat.activeSeconds} live={chat.recording} performance={chat.performance} cadence={chat.performanceCadence} messages={chat.messages} suggestions={chat.vocabulary}
+      onRegenerateVocabulary={chat.regenerateVocabulary} vocabularyRegenerating={chat.vocabularyRegenerating} vocabularyNotice={chat.vocabularyNotice} />}
   </Flex>
 }

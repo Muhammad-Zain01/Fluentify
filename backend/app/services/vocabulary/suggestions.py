@@ -38,6 +38,7 @@ from app.repositories.vocabulary import VocabularyRepository
 from app.services.vocabulary.embeddings import VocabularyEmbeddings
 
 SendSuggestions = Callable[[dict], Awaitable[None]]
+SendRegeneration = Callable[[str, str | None], Awaitable[None]]
 _SPEAKERS = {"user": "learner", "assistant": "tutor"}
 # Caps include the model's reasoning, not just the short JSON answer.
 SCENARIO_MAX_TOKENS = 1500
@@ -104,6 +105,7 @@ class VocabularySuggester:
         vocabulary: VocabularyRepository,
         persistence: SessionRepository,
         send: SendSuggestions,
+        send_regeneration: SendRegeneration,
         model: str | None = None,
         messages: int | None = None,
         shortlist: int | None = None,
@@ -116,6 +118,8 @@ class VocabularySuggester:
         self._vocabulary = vocabulary
         self._persistence = persistence
         self._send = send
+        self._send_regeneration = send_regeneration
+        self._regenerating = False
         self._model = model or settings.VOCABULARY_SUGGEST_MODEL
         self._messages = messages or settings.VOCABULARY_SUGGEST_MESSAGES
         self._shortlist = shortlist or settings.VOCABULARY_SHORTLIST
@@ -150,11 +154,21 @@ class VocabularySuggester:
 
     def on_reply(self, messages: list[HistoryMessage]) -> None:
         """A tutor reply was saved: update the suggestions from the latest messages."""
-        if self._session_id is None:
+        if self._session_id is None or self._regenerating:
             return
         # Only the newest conversation matters; an update still running is out of date.
         self.cancel()
         self._task = self._tasks.start(self._run(self._session_id, messages[-self._messages :]))
+
+    def regenerate(self, messages: list[HistoryMessage]) -> None:
+        """Find different words for the current conversation, even on the same topic."""
+        if self._session_id is None or self._regenerating:
+            return
+        self.cancel()
+        self._regenerating = True
+        self._task = self._tasks.start(
+            self._run(self._session_id, messages[-self._messages :], regenerate=True)
+        )
 
     def on_learner_message(self, text: str) -> None:
         """Tick suggested words the learner just used, then save and send in the background."""
@@ -167,14 +181,38 @@ class VocabularySuggester:
         if self.running:
             self._task.cancel()
         self._task = None
+        self._regenerating = False
 
-    async def _run(self, session_id: UUID, messages: list[HistoryMessage]) -> None:
+    async def _run(
+        self, session_id: UUID, messages: list[HistoryMessage], *, regenerate: bool = False
+    ) -> None:
         self._stage = "scenario"
         try:
-            updated = await self._suggest(messages)
+            if regenerate:
+                await self._send_regeneration("running", None)
+            updated = await self._suggest(messages, regenerate=regenerate)
+            if regenerate:
+                if updated is None:
+                    await self._send_regeneration(
+                        "empty", "No new matching words were found. Your current words are kept."
+                    )
+                    return
+                self._stage = "save"
+                # A manual refresh succeeds only after its new words are durably saved.
+                await self._persistence.save_vocabulary_state(session_id, updated.to_json())
+            if updated is not None:
+                self.state = updated
+                app_logger.event(
+                    "vocabulary.suggestions.updated", session_id=str(session_id), items=len(updated.items)
+                )
+                if regenerate:
+                    await self._send(updated.client())
+                    await self._send_regeneration("completed", None)
+                else:
+                    await self._publish(session_id, updated.model_copy(deep=True))
         except asyncio.CancelledError:
             raise
-        except (LlmJsonError, EmbeddingError, VocabularyError, SuggestionError) as error:
+        except (LlmJsonError, EmbeddingError, VocabularyError, PersistenceError, SuggestionError) as error:
             app_logger.event(
                 "vocabulary.suggestions.failed",
                 level=logging.WARNING,
@@ -182,6 +220,8 @@ class VocabularySuggester:
                 stage=self._stage,
                 error=type(error).__name__,
             )
+            if regenerate:
+                await self._send_regeneration("error", "Could not regenerate vocabulary. Please try again.")
             return
         except Exception as error:
             app_logger.error(
@@ -190,15 +230,16 @@ class VocabularySuggester:
                 session_id=str(session_id),
                 stage=self._stage,
             )
+            if regenerate:
+                await self._send_regeneration("error", "Could not regenerate vocabulary. Please try again.")
             return
-        if updated is not None:
-            self.state = updated
-            app_logger.event(
-                "vocabulary.suggestions.updated", session_id=str(session_id), items=len(updated.items)
-            )
-            await self._publish(session_id, updated.model_copy(deep=True))
+        finally:
+            if regenerate and self._task is asyncio.current_task():
+                self._regenerating = False
 
-    async def _suggest(self, messages: list[HistoryMessage]) -> SuggestionState | None:
+    async def _suggest(
+        self, messages: list[HistoryMessage], *, regenerate: bool = False
+    ) -> SuggestionState | None:
         """New suggestions, or None to keep the current ones."""
         if not any(message["role"] == "user" and message["content"].strip() for message in messages):
             return None
@@ -221,15 +262,18 @@ class VocabularySuggester:
         scenario = clean_scenario(raw.get("scenario"))
         if scenario is None:
             raise SuggestionError("The scenario was empty.")
-        if previous.items and raw.get("topic_changed") is False:
+        if not regenerate and previous.items and raw.get("topic_changed") is False:
             return None
         likely_reply = clean_example(raw.get("likely_reply")) or ""
 
         self._stage = "embed"
         vector = await self._embeddings.query(f"{scenario}\n{likely_reply}".strip())
         self._stage = "search"
+        excluded = list(previous.used_ids)
+        if regenerate:
+            excluded = list(dict.fromkeys([*excluded, *(item.id for item in previous.items)]))
         found = await self._vocabulary.closest(
-            vector, model=self._embeddings.model, limit=self._shortlist, exclude=previous.used_ids
+            vector, model=self._embeddings.model, limit=self._shortlist, exclude=excluded
         )
         if not found:
             return None
@@ -256,6 +300,9 @@ class VocabularySuggester:
         if not items:
             return None
         # Words ticked while this update ran stay ticked and excluded.
+        items = [item for item in items if item.id not in self.state.used_ids]
+        if not items:
+            return None
         return SuggestionState(scenario=scenario, items=items, used_ids=list(self.state.used_ids))
 
     def _picked(self, picks: object, candidates: dict[str, VocabularyCandidate]) -> list[SuggestedWord]:

@@ -1,5 +1,5 @@
 import { CheckCircleOutlined, HistoryOutlined, RiseOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons'
-import { App as AntApp, Avatar, Button, Card, Col, Empty, Flex, Grid, Input, Row, Tag, Typography, theme } from 'antd'
+import { App as AntApp, Avatar, Button, Card, Col, Empty, Flex, Grid, Input, Pagination, Row, Select, Tag, Typography, theme } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 import { useLoaderData, useNavigate, useRevalidator, useSearchParams } from 'react-router'
 import { paths } from '../app/paths'
@@ -13,7 +13,7 @@ import MetricCard from '../components/overview/MetricCard'
 import PageHeader from '../components/overview/PageHeader'
 import PanelHeading from '../components/overview/PanelHeading'
 import { buildPlan, deleteLesson, updatePlanItem } from '../features/lessons/api'
-import { filterLessons, LESSON_FAMILIES, startChoice, summarizeLessons } from '../features/lessons/presentation'
+import { filterLessons, LESSON_FAMILIES, LESSON_LEVELS, LESSON_TRACKS, startChoice, summarizeLessons } from '../features/lessons/presentation'
 import { useStartLesson } from '../features/lessons/useStartLesson'
 import { timesLabel } from '../features/memory/presentation'
 import { semanticTone } from '../theme/designSystem'
@@ -69,11 +69,16 @@ export default function LessonsPage() {
   const [openId, setOpenId] = useState(() => searchParams.get('next'))
   const family = searchParams.get('focus') || 'all'
   const query = searchParams.get('q') || ''
+  const level = searchParams.get('level') || 'all'
+  const track = searchParams.get('track') || 'all'
   const plan = builtPlan ?? loadedPlan
   const lessonsById = useMemo(() => new Map(lessons.map(lesson => [lesson.id, lesson])), [lessons])
   const custom = lessons.filter(lesson => lesson.custom)
   const library = lessons.filter(lesson => !lesson.custom)
-  const visible = filterLessons(library, { family, query })
+  const visible = filterLessons(library, { family, query, level, track })
+  const pageSize = 18
+  const page = Math.min(Math.max(1, Number(searchParams.get('page')) || 1), Math.max(1, Math.ceil(visible.length / pageSize)))
+  const pageItems = visible.slice((page - 1) * pageSize, page * pageSize)
   const summary = summarizeLessons(lessons)
   const opened = lessonsById.get(openId) || null
 
@@ -87,6 +92,7 @@ export default function LessonsPage() {
     setSearchParams(params => {
       if (value && value !== fallback) params.set(name, value)
       else params.delete(name)
+      if (name !== 'page') params.delete('page')
       return params
     }, { replace: true })
   }
@@ -170,10 +176,19 @@ export default function LessonsPage() {
         <Input className="lessons-search" size={mobile ? 'large' : 'middle'} prefix={<SearchOutlined />} placeholder="Search lessons…" aria-label="Search lessons" allowClear
           value={query} onChange={event => updateParam('q', event.target.value, '')} />
       </Flex>
-      {visible.length ? <LessonGrid items={visible} {...gridProps} />
+      <Flex gap="small" wrap style={{ marginBottom: token.margin }}>
+        <Select aria-label="Filter lessons by level" value={level} onChange={value => updateParam('level', value, 'all')}
+          options={[{ value: 'all', label: 'All levels' }, ...Object.entries(LESSON_LEVELS).map(([value, label]) => ({ value, label: `${value} · ${label}` }))]} />
+        <Select aria-label="Filter lessons by track" value={track} onChange={value => updateParam('track', value, 'all')}
+          options={[{ value: 'all', label: 'All tracks' }, ...Object.entries(LESSON_TRACKS).map(([value, label]) => ({ value, label }))]} />
+        <Typography.Text type="secondary">{visible.length} lessons</Typography.Text>
+      </Flex>
+      {visible.length ? <LessonGrid items={pageItems} {...gridProps} />
         : <Card><Empty description="No lessons match these filters.">
           <Button onClick={() => setSearchParams({}, { replace: true })}>Clear filters</Button>
         </Empty></Card>}
+      {visible.length > pageSize && <Pagination current={page} pageSize={pageSize} total={visible.length} showSizeChanger={false}
+        onChange={value => updateParam('page', String(value), '1')} style={{ marginTop: token.margin }} aria-label="Lesson library pages" />}
     </Flex>
 
     <Caption>Each lesson runs as a normal conversation, so it also appears in Sessions. Finished lessons come back as short reviews after 1, 3, 7 and 14 days.</Caption>

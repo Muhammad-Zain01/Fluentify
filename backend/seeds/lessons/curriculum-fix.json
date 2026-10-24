@@ -1,0 +1,1158 @@
+{
+  "family": "fix",
+  "description": "B2–C1 curriculum: linked vocabulary, progressive conversation tasks and independent assessment. Existing foundation lessons remain in their original files.",
+  "lessons": [
+    {
+      "id": "grammar-connect-a-past-choice-to-a",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 25000,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Connect a past choice to a present consequence",
+      "goal": "How would a different decision last year have changed your life now?",
+      "rule": "Use if + past perfect for the past condition and would + base verb for its present result.",
+      "patterns": [
+        "verb_tense"
+      ],
+      "model_sentences": [
+        "If I had accepted the role, I would live closer to the office now."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "How would a different decision last year have changed your life now?"
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Distinguish a present result from a result that also finished in the past."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-explain-a-past-result-of-a",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 25500,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Explain a past result of a lasting characteristic",
+      "goal": "How might a lasting habit have changed the outcome of a past task?",
+      "rule": "Use if + past simple for an unreal continuing characteristic and would have + past participle for a past result.",
+      "patterns": [
+        "verb_tense"
+      ],
+      "model_sentences": [
+        "If I were more organised, I would have submitted it yesterday."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "How might a lasting habit have changed the outcome of a past task?"
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Your listener assumes the condition describes only the past."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-speculate-about-an-unexplained-past-event",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 26000,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Speculate about an unexplained past event",
+      "goal": "Why might someone have missed an important meeting despite accepting the invitation?",
+      "rule": "Use might have for a possible explanation, must have for a strong inference and cannot have when an explanation is incompatible with the facts.",
+      "patterns": [
+        "auxiliary_verbs"
+      ],
+      "model_sentences": [
+        "They might have misunderstood the meeting time."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Why might someone have missed an important meeting despite accepting the invitation?"
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "New information makes your first explanation less likely."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-distinguish-obligation-from-an-unnecessary-action",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 26500,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Distinguish obligation from an unnecessary action",
+      "goal": "Describe something you did before learning it was unnecessary.",
+      "rule": "Did not need to does not by itself say whether the action happened. Need not have + past participle says it happened but was unnecessary.",
+      "patterns": [
+        "auxiliary_verbs"
+      ],
+      "model_sentences": [
+        "I need not have printed the form because they accepted the digital copy."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Describe something you did before learning it was unnecessary."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Explain how the meaning changes if the person never did the action."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-express-regret-without-rewriting-the-facts",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 27000,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Express regret without rewriting the facts",
+      "goal": "Describe a misunderstanding and explain what you wish you had done differently.",
+      "rule": "Use wish or if only + past perfect for a past regret; use wish + past simple for an unreal present situation.",
+      "patterns": [
+        "verb_tense"
+      ],
+      "model_sentences": [
+        "I wish I had asked for clarification before agreeing."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Describe a misunderstanding and explain what you wish you had done differently."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Separate regret about a past action from dissatisfaction with the present."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-report-a-request-and-an-objection",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 27500,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Report a request and an objection accurately",
+      "goal": "Report a discussion where a request came with a warning.",
+      "rule": "Report requests with ask + object + to-infinitive. Report objections with the appropriate reporting clause; preserve who said what.",
+      "patterns": [
+        "verb_tense"
+      ],
+      "model_sentences": [
+        "She asked me to revise the plan but warned that the budget would not increase."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Report a discussion where a request came with a warning."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Your listener confuses the warning with a promise."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-report-time-and-perspective-changes",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 28000,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Report time and perspective changes",
+      "goal": "Report a promise made yesterday to someone who was not present.",
+      "rule": "Adjust pronouns and time references to the reporting context. Backshift when needed, but do not mechanically imply that a continuing fact is false.",
+      "patterns": [
+        "verb_tense"
+      ],
+      "model_sentences": [
+        "He said he would send it the following day."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Report a promise made yesterday to someone who was not present."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "The listener needs to know whether the promise still applies."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-report-a-disputed-claim-cautiously",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 28500,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Report a disputed claim cautiously",
+      "goal": "Report two conflicting accounts without endorsing either.",
+      "rule": "Use reporting verbs that match the evidence: claim does not establish truth; admit implies accepting something, often unwelcome.",
+      "patterns": [
+        "verb_tense"
+      ],
+      "model_sentences": [
+        "She claimed that the figures had been checked."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Report two conflicting accounts without endorsing either."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "One participant wants their account described as an established fact."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-explain-a-passive-process-clearly",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 29000,
+      "prerequisites": [],
+      "level": "B2",
+      "minutes": 20,
+      "title": "Explain a passive process clearly",
+      "goal": "Explain how a decision was reviewed and communicated.",
+      "rule": "Use an appropriate form of be + past participle to focus on the process or recipient. Name the agent when responsibility matters.",
+      "patterns": [
+        "verb_forms"
+      ],
+      "model_sentences": [
+        "The application was reviewed by two people before it was accepted."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Explain how a decision was reviewed and communicated."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Your listener asks who was responsible for the final decision."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-express-a-planned-service-or-repair",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 29500,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Express a planned service or repair",
+      "goal": "Describe a service you arranged and explain who performed the work.",
+      "rule": "Use have or get + object + past participle for a service someone arranges; distinguish this from doing it personally.",
+      "patterns": [
+        "verb_forms"
+      ],
+      "model_sentences": [
+        "I had the heating repaired before the guests arrived."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Describe a service you arranged and explain who performed the work."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "A listener thinks you carried out the repair yourself."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-use-relative-clauses-to-distinguish-the",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 30000,
+      "prerequisites": [],
+      "level": "B2",
+      "minutes": 20,
+      "title": "Use relative clauses to distinguish the right person",
+      "goal": "Explain which of several people dealt with a problem.",
+      "rule": "Defining relative clauses identify which person or thing you mean. A non-defining clause adds information to an already identified referent.",
+      "patterns": [
+        "sentence_structure"
+      ],
+      "model_sentences": [
+        "The colleague who reviewed the figures noticed the discrepancy."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Explain which of several people dealt with a problem."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Your listener assumes you mean every person in the group."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-condense-information-with-participle-clauses",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 30500,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Condense information with participle clauses",
+      "goal": "Explain what you did before recommending an option.",
+      "rule": "A participle clause usually shares its understood subject with the main clause. Avoid implying that the wrong person performed the action.",
+      "patterns": [
+        "sentence_structure"
+      ],
+      "model_sentences": [
+        "Having reviewed the options, I recommended the cheaper route."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Explain what you did before recommending an option."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Check that the person reviewing is also the person making the recommendation."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-emphasise-the-real-issue-with-a",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 31000,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Emphasise the real issue with a cleft",
+      "goal": "Explain what matters most in a disagreement.",
+      "rule": "Use what + clause + be or it is/was + focus + that to emphasise one part while keeping the rest grammatical.",
+      "patterns": [
+        "sentence_structure"
+      ],
+      "model_sentences": [
+        "What concerns me is the lack of a clear agreement."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Explain what matters most in a disagreement."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "The other person keeps focusing on a secondary detail."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-use-negative-inversion-selectively",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 31500,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Use negative inversion selectively",
+      "goal": "Describe an unusual experience using an appropriate emphatic structure.",
+      "rule": "After a fronted limiting negative such as rarely or not only, invert auxiliary and subject in the affected clause.",
+      "patterns": [
+        "word_order"
+      ],
+      "model_sentences": [
+        "Rarely have I seen a team respond so quickly."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Describe an unusual experience using an appropriate emphatic structure."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Your listener asks for a plainer restatement to check the meaning."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-express-a-hypothetical-condition-without-if",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 32000,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Express a hypothetical condition without if",
+      "goal": "Explain how earlier information would have changed a past decision.",
+      "rule": "Were I to introduces an unreal future condition; had I known introduces an unreal past condition. Match the result clause to its time.",
+      "patterns": [
+        "verb_tense"
+      ],
+      "model_sentences": [
+        "Had I known about the delay, I would have rearranged the meeting."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Explain how earlier information would have changed a past decision."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Then restate the same meaning using an ordinary if-clause."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-use-whether-and-if-without-confusion",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 32500,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Use whether and if without confusion",
+      "goal": "Explain a discussion of alternatives followed by a conditional decision.",
+      "rule": "Use whether for alternatives, especially before to-infinitives and after prepositions. Use if for a condition; preserve the distinction in meaning.",
+      "patterns": [
+        "sentence_structure"
+      ],
+      "model_sentences": [
+        "We discussed whether to postpone the launch."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Explain a discussion of alternatives followed by a conditional decision."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Your listener confuses the open question with an agreed condition."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-choose-gerunds-and-infinitives-when-meaning",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 33000,
+      "prerequisites": [],
+      "level": "B2",
+      "minutes": 20,
+      "title": "Choose gerunds and infinitives when meaning changes",
+      "goal": "Describe an avoidable communication mistake.",
+      "rule": "Remember doing refers to a memory; remember to do refers to not forgetting a required action. Stop doing ends an activity; stop to do interrupts one for a purpose.",
+      "patterns": [
+        "verb_forms"
+      ],
+      "model_sentences": [
+        "I remembered sending the message, but I forgot to attach the file."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Describe an avoidable communication mistake."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Explain how the meaning changes when the verb takes a different complement."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-use-verb-and-object-patterns-naturally",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 33500,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Use verb and object patterns naturally",
+      "goal": "Explain how someone influenced a decision.",
+      "rule": "Use the complement a verb requires: persuade someone to do something, suggest doing something, and explain something to someone.",
+      "patterns": [
+        "verb_forms"
+      ],
+      "model_sentences": [
+        "She persuaded me to review the proposal rather than reject it."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Explain how someone influenced a decision."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Do not force every verb into the same object-plus-infinitive pattern."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-express-a-future-viewed-from-the",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 34000,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Express a future viewed from the past",
+      "goal": "Explain an intended action that did not happen.",
+      "rule": "Use was going to for a past intention and would for an appropriate future-in-the-past report; distinguish intention from fulfilment.",
+      "patterns": [
+        "verb_tense"
+      ],
+      "model_sentences": [
+        "I was going to call, but the meeting overran."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Explain an intended action that did not happen."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "The listener assumes the original intention was a promise."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-explain-ongoing-duration-up-to-a",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 34500,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Explain ongoing duration up to a past event",
+      "goal": "Explain why someone reacted strongly to a minor delay.",
+      "rule": "Use past perfect continuous for an ongoing earlier activity when its duration or effect matters at a later past point.",
+      "patterns": [
+        "verb_tense"
+      ],
+      "model_sentences": [
+        "We had been waiting for an hour when the update arrived."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Explain why someone reacted strongly to a minor delay."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Connect the reaction to the activity leading up to it."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-use-articles-with-abstract-and-specific",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 35000,
+      "prerequisites": [],
+      "level": "B2",
+      "minutes": 20,
+      "title": "Use articles with abstract and specific meanings",
+      "goal": "Explain a general principle and one specific example of it.",
+      "rule": "Abstract nouns often take no article in a general sense; use the when referring to a specific identified instance or concept.",
+      "patterns": [
+        "articles"
+      ],
+      "model_sentences": [
+        "Trust matters, but the trust we built took years."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Explain a general principle and one specific example of it."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Your listener asks which particular experience you mean."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-maintain-parallel-structure-in-a-complex",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 35500,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Maintain parallel structure in a complex answer",
+      "goal": "Describe three responsibilities and explain how they connect.",
+      "rule": "Coordinate equivalent grammatical forms when listing comparable actions or qualities; keep the relationship between ideas clear.",
+      "patterns": [
+        "sentence_structure"
+      ],
+      "model_sentences": [
+        "The role involves planning activities, supporting learners and reviewing progress."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Describe three responsibilities and explain how they connect."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "A listener misunderstands one responsibility because the list changes structure."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-choose-a-dependent-preposition-accurately",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 36000,
+      "prerequisites": [],
+      "level": "B2",
+      "minutes": 20,
+      "title": "Choose a dependent preposition accurately",
+      "goal": "Explain the conditions someone set before accepting responsibility.",
+      "rule": "Learn adjective and verb complements as whole constructions: responsible for, capable of, insist on, and contribute to + noun or -ing.",
+      "patterns": [
+        "prepositions"
+      ],
+      "model_sentences": [
+        "She insisted on reviewing the evidence before agreeing."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Explain the conditions someone set before accepting responsibility."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Use new examples rather than repeating the memorised constructions."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    },
+    {
+      "id": "grammar-control-tense-across-a-nuanced-explanation",
+      "category": "grammar",
+      "track": "grammar",
+      "unit": "Advanced grammar in conversation",
+      "sequence": 36500,
+      "prerequisites": [],
+      "level": "C1",
+      "minutes": 20,
+      "title": "Control tense across a nuanced explanation",
+      "goal": "Explain a past change, its continuing effects and the next expected result.",
+      "rule": "Anchor each clause to its intended time: past events, continuing effects and future expectations may require different tenses in one answer.",
+      "patterns": [
+        "verb_tense"
+      ],
+      "model_sentences": [
+        "We changed the process last month, it has improved response times, and we expect further gains."
+      ],
+      "contrasts": [
+        "Practise the target construction in your own examples; do not merely repeat the model."
+      ],
+      "triggers": [
+        {
+          "label": "Make the target relationship explicit",
+          "prompts": [
+            "Explain a past change, its continuing effects and the next expected result."
+          ]
+        },
+        {
+          "label": "Handle a distinction in meaning",
+          "prompts": [
+            "Your listener asks which results are observed and which are predictions."
+          ]
+        },
+        {
+          "label": "Transfer the construction",
+          "prompts": [
+            "Explain a different situation in your own life using the same time, logical or grammatical relationship.",
+            "Your listener has misunderstood the relationship between two events. Clarify it."
+          ]
+        }
+      ],
+      "success": {
+        "uses": 8,
+        "distinct": 0,
+        "accuracy": 0.9
+      }
+    }
+  ]
+}

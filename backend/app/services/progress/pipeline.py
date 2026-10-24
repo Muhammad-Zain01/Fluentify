@@ -1,8 +1,8 @@
 """Generate weekly progress reports in the background.
 
 refresh() → collect the last 7 days → measure → segment → analyse each segment
-(LLM) → verify → aggregate (code) → write the text (LLM) → save. A refresh with
-no new learner message since the last report returns that report instead.
+(LLM) → verify → aggregate (code) → write the coaching plan (LLM) → save.
+Unchanged practice reuses a report only when its format, prompt and model match.
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ from app.domain.progress import (
     displayed_cefr,
     skill_changes,
 )
+from app.domain.progress_coaching import REPORT_FORMAT_VERSION, REPORT_PROMPT_VERSION
 from app.lib.logger import app_logger
 from app.lib.tasks import TaskSupervisor
 from app.repositories.progress import ProgressRepository
@@ -38,8 +39,6 @@ from app.services.progress.analyser import SegmentAnalyser
 from app.services.progress.collector import Week, build_week
 from app.services.progress.writer import ReportWriter, ReportWritingError
 
-# Bump when a prompt or schema changes meaning, so cached segment analyses are redone.
-PROMPT_VERSION = "2026-10-16.1"
 SEGMENT_CACHE_DAYS = 30
 INTERRUPTED = "The report was interrupted. Refresh to try again."
 
@@ -101,7 +100,7 @@ class ProgressReportService:
         return await self._store.history(limit)
 
     async def refresh(self) -> RefreshOutcome:
-        """Start a report, or return the latest one when nothing new was said since."""
+        """Regenerate outdated coaching, or reuse an unchanged current report."""
         if running := await self._store.running():
             raise ReportAlreadyRunning(running["id"])
         now = self._clock()
@@ -109,10 +108,20 @@ class ProgressReportService:
         messages = await self._store.window_messages(since, now)
         latest = await self._store.latest_finished()
         newest = max((message.created_at for message in messages if message.role == "user"), default=None)
-        if latest is not None and latest["last_message_at"] == newest:
+        if (
+            latest is not None
+            and latest["last_message_at"] == newest
+            and latest["format_version"] == REPORT_FORMAT_VERSION
+            and latest["prompt_version"] == REPORT_PROMPT_VERSION
+            and latest["model"] == self._model
+        ):
             return RefreshOutcome(latest, started=False)
         report_id = await self._store.start(
-            period_start=since, period_end=now, model=self._model, prompt_version=PROMPT_VERSION
+            period_start=since,
+            period_end=now,
+            model=self._model,
+            prompt_version=REPORT_PROMPT_VERSION,
+            format_version=REPORT_FORMAT_VERSION,
         )
         self._tasks.start(self._run(report_id, since, now, messages))
         report = await self._store.get(report_id)
@@ -179,19 +188,20 @@ class ProgressReportService:
         history = await self._store.history(10)
         previous = history[0] if history else None
         changes = skill_changes(scores.skills, previous["skills"] if previous else None)
-        text = await self._writer.write(
-            scores, changes, week.metrics, run.analysed, previous, week.learner_texts
-        )
         past = [
             PastReport(item["completed_at"], item["cefr"], item["display_cefr"])
             for item in history
             if item["cefr"] is not None and item["display_cefr"] is not None
         ]
+        display_cefr = None if scores.cefr is None else displayed_cefr(scores.cefr, now, past)
+        text = await self._writer.write(
+            scores, changes, week.metrics, run.analysed, previous, display_cefr=display_cefr
+        )
         await self._prune_cache(now)
         return {
             "status": "completed",
             "cefr": scores.cefr,
-            "display_cefr": None if scores.cefr is None else displayed_cefr(scores.cefr, now, past),
+            "display_cefr": display_cefr,
             "skills": [
                 {
                     "key": skill.key,
@@ -205,10 +215,7 @@ class ProgressReportService:
             ],
             "top_patterns": scores.top_patterns,
             "summary": text.summary,
-            "level_note": text.level_note,
-            "strengths": [item.model_dump() for item in text.strengths],
-            "focus_areas": [item.model_dump() for item in text.focus_areas],
-            "next_steps": list(text.next_steps),
+            "priorities": [item.model_dump(mode="json") for item in text.priorities],
         }
 
     async def _prune_cache(self, now: datetime) -> None:

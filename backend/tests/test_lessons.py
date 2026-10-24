@@ -472,7 +472,9 @@ class SpacedReviewTests(unittest.TestCase):
 
 
 class StudyPlanTests(unittest.TestCase):
-    catalog = [CatalogEntry(spec.id, spec.family, tuple(spec.patterns)) for spec in LIBRARY]
+    catalog = [
+        CatalogEntry(spec.id, spec.family, tuple(spec.patterns)) for spec in LIBRARY if spec.track is None
+    ]
 
     def plan(self, needs=()):
         return build_plan(needs=list(needs), catalog=self.catalog)
@@ -482,7 +484,7 @@ class StudyPlanTests(unittest.TestCase):
         ids = [item.lesson_id for item in planned]
         self.assertEqual(ids[0], "articles")
         self.assertEqual(ids[2], "past-simple")
-        self.assertEqual(set(ids), {spec.id for spec in LIBRARY})
+        self.assertEqual(set(ids), {spec.id for spec in LIBRARY if spec.track is None})
         self.assertEqual(ids[-2:], ["articles", "past-simple"], "the top needs come back once more")
         # The first day mixes families.
         first_day = {BY_ID[item.lesson_id].family for item in planned if item.day == 1}

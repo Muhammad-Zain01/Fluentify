@@ -3,6 +3,7 @@ import { Alert, Button, Card, Flex, Skeleton, theme } from 'antd'
 import { lazy, Suspense } from 'react'
 import { useLoaderData, useRevalidator } from 'react-router'
 import PageHeader from '../components/overview/PageHeader'
+import CopyReportButton from '../components/personal/CopyReportButton'
 import LevelOverviewCard, { LevelPlaceholder } from '../components/personal/LevelOverviewCard'
 import ReportGenerating from '../components/personal/ReportGenerating'
 import WeeklyReportCard from '../components/personal/WeeklyReportCard'
@@ -51,14 +52,13 @@ export default function PersonalPage() {
 
   return <Flex vertical gap={token.margin} className="page-content overview-page personal-page">
     <PageHeader title="Personal" description={shown ? `Weekly report · ${reportCoverage(shown)}` : 'Your level, your progress, and your weekly report.'}
-      action={generate} />
+      action={<Flex gap="small" wrap><CopyReportButton report={shown} history={history.reports} />{generate}</Flex>} />
     <ReportAlerts report={report} retrying={retrying} onRetry={retry} />
     <LevelOverviewCard report={shown} placeholder={placeholder} />
-    {history.error
+    <WeeklyReportCard report={shown} placeholder={placeholder} details={history.error
       ? <Alert type="error" showIcon title={history.error} />
       : historyPoints(history.reports).length > 0 && <Suspense fallback={<Card style={{ minHeight: chartDimensions.loadingHeight }}><Skeleton active paragraph={{ rows: 4 }} /></Card>}>
         <ProgressCard reports={history.reports} />
-      </Suspense>}
-    <WeeklyReportCard report={shown} placeholder={placeholder} />
+      </Suspense>} />
   </Flex>
 }

@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from app import settings
 from app.contracts.llm import LlmClient
+from app.domain.evidence import normalize_quote
 from app.domain.lessons import (
     LessonAssessment,
     LessonProgress,
@@ -75,4 +76,9 @@ class LessonAssessor:
             ) from None
         if progress.clue is None:
             assessment = assessment.model_copy(update={"clue_result": "none"})
-        return verify_assessment(spec, assessment, learner_text)
+        assessment = verify_assessment(spec, assessment, learner_text)
+        # A tutor-provided sentence is imitation, even if the model calls it original.
+        answer = normalize_quote(learner_text)
+        if answer and answer in normalize_quote(tutor_text):
+            assessment = assessment.model_copy(update={"new_sentence": False, "independent": False})
+        return assessment
