@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-0066ff"></a>
   <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-0066ff?logo=python&logoColor=white">
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-backend-0066ff?logo=fastapi&logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-0066ff?logo=react&logoColor=white">
@@ -195,6 +196,7 @@ frontend/    Web app and tests
 brand/       Logo files
 docs/        Images used in the documentation
 start.sh     Starts the whole app
+LICENSE      MIT license
 ```
 
 ## 🤝 Contributing
@@ -215,6 +217,15 @@ cd frontend && npm run lint && npm test && npm run build
 
 More detail: **[Setup](SETUP.md)** · **[Backend](backend/README.md)** ·
 **[Frontend](frontend/README.md)** · **[Design system](frontend/DESIGN_SYSTEM.md)**
+
+## 📄 License
+
+Fluentify is open source under the [MIT License](LICENSE). You can use, change
+and share it, including commercially, as long as you keep the copyright and
+license notice. It comes without any warranty.
+
+The speech models, libraries and fonts it uses are not covered by this license;
+each has its own terms.
 
 ---
 
