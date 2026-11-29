@@ -7,9 +7,9 @@ from dataclasses import replace
 from app.contracts.settings import InvalidVoice, SettingsChanges, SettingsError, SettingsVoiceProvider
 from app.contracts.tts import TtsConfigError, TtsConnectionError
 from app.domain.settings import LearnerPreferences, selectable_voice
-from app.lib.audio import pcm16_to_wav
 from app.lib.logger import app_logger
 from app.repositories.settings import SettingsRepository
+from app.services.voice.synthesis import synthesize_wav
 
 
 class SettingsService:
@@ -83,16 +83,7 @@ class SettingsService:
 
     async def preview(self, *, voice: str, text: str) -> bytes:
         await self._require_voice(voice)
-        adapter = None
         try:
-            adapter = self._provider.create_local_tts(voice)
-            async with asyncio.timeout(90):
-                pcm, rate = await adapter.synthesize(text)
-            if not pcm or len(pcm) % 2 or rate <= 0:
-                raise TtsConnectionError("Invalid preview audio.")
-            return pcm16_to_wav(pcm, rate)
+            return await synthesize_wav(self._provider.create_local_tts(voice), text)
         except (TtsConnectionError, TtsConfigError, TimeoutError) as error:
             raise SettingsError("The voice preview could not be created. Please try again.") from error
-        finally:
-            if adapter is not None:
-                await adapter.close()

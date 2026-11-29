@@ -1,3 +1,5 @@
+import { clockTime, shortDate } from '../../lib/dates.js'
+
 // How weekly progress reports are described on the Personal page. The backend
 // decides every number (level, progress, scores); this only formats them.
 
@@ -11,11 +13,9 @@ export const CEFR_SCALE = [
 ]
 
 // Matches backend MIN_LEARNER_MESSAGES / MIN_LEARNER_WORDS in app/domain/progress.py.
-export const MIN_REPORT_MESSAGES = 20
-export const MIN_REPORT_WORDS = 300
+const MIN_REPORT_MESSAGES = 20
+const MIN_REPORT_WORDS = 300
 
-const dayFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 
 function validDate(value) {
   const date = value ? new Date(value) : null
@@ -26,7 +26,7 @@ function validDate(value) {
 export function reportPeriod(report) {
   const start = validDate(report?.period_start)
   const end = validDate(report?.period_end)
-  return start && end ? `${dayFormat.format(start)} – ${dayFormat.format(end)}` : ''
+  return start && end ? `${shortDate.format(start)} – ${shortDate.format(end)}` : ''
 }
 
 /** "just now", "5 min ago", "3 h ago", "2 days ago". */
@@ -64,12 +64,12 @@ export function historyPoints(reports) {
     .reverse()
     .map(report => ({
       date: report.completed_at,
-      label: dayFormat.format(new Date(report.completed_at)),
+      label: shortDate.format(new Date(report.completed_at)),
       value: report.level.value,
       level: report.level.code,
     }))
   const repeated = new Set(points.filter((point, index) => points.findIndex(other => other.label === point.label) !== index).map(point => point.label))
-  return points.map(point => (repeated.has(point.label) ? { ...point, label: `${point.label}, ${timeFormat.format(new Date(point.date))}` } : point))
+  return points.map(point => (repeated.has(point.label) ? { ...point, label: `${point.label}, ${clockTime.format(new Date(point.date))}` } : point))
 }
 
 /** A CEFR decimal as a position a learner can read: 3.25 → "B1 · 25%" ("B1 25%" when `compact`). */
@@ -107,7 +107,7 @@ export function levelRemaining(level, { named = false } = {}) {
 }
 
 // How close a level is to complete, from red (just started) to green (nearly there).
-export const PROGRESS_BANDS = [
+const PROGRESS_BANDS = [
   { band: 'low', below: 25 },
   { band: 'building', below: 50 },
   { band: 'good', below: 75 },
@@ -118,12 +118,6 @@ export const PROGRESS_BANDS = [
 export function progressBand(percent) {
   const value = Number.isFinite(percent) ? percent : 0
   return PROGRESS_BANDS.find(item => value < item.below).band
-}
-
-/** The CEFR code for a decimal: 3.22 → "B1". */
-export function cefrCode(value) {
-  if (!Number.isFinite(value)) return null
-  return CEFR_SCALE[Math.min(CEFR_SCALE.length, Math.max(1, Math.floor(value))) - 1].code
 }
 
 /**
@@ -139,15 +133,6 @@ export function reportComparison(reports) {
     ...latest.skills.map(skill => ({ key: skill.key, label: skill.label, previous: before[skill.key] ?? null, latest: skill.cefr ?? null })),
   ]
   return { latest, previous, rows }
-}
-
-/** The whole-level range the comparison needs, e.g. [2, 4] for values 2.96–3.72 (A2 to B2). */
-export function levelRange(rows) {
-  const values = rows.flatMap(row => [row.previous, row.latest]).filter(Number.isFinite)
-  if (!values.length) return [1, 7]
-  const low = Math.max(1, Math.floor(Math.min(...values)))
-  const high = Math.min(7, Math.floor(Math.max(...values)) + 1)
-  return [low, Math.max(high, low + 1)]
 }
 
 /** Signed change label for a skill: "+3", "−2", "±0", or "" without a previous report. */

@@ -84,7 +84,7 @@ Use Flex gaps and Row gutters. The dashboard uses 16px between sections and card
 - Radii: borderRadiusSM 6px, borderRadius 8px, borderRadiusLG 12px.
 - Surfaces: white cards on the pale canvas, a quiet 1px outline. Chart areas use a vertical primary gradient from 22% to 0% opacity (an SVG `linearGradient` inside the chart is allowed); there are no other decorative gradients.
 - Shadows: root boxShadow is `0 4px 20px rgba(30, 65, 110, 0.04)`; boxShadowSecondary is `0 2px 12px rgba(30, 65, 110, 0.03)`. The only added shadow is Ant Design's `--ant-box-shadow-tertiary` on metric-card hover; chart tooltips use boxShadowSecondary.
-- Avatars: metric cards use 28px rounded squares (8px radius, 13px icon) tinted with `semanticTone`; the sidebar brand is the logo image (44px high, 36px mascot when collapsed); Sessions table rows use a 32px neutral square (colorTextSecondary on colorFillAlter).
+- Avatars: metric cards use 28px rounded squares (8px radius, 13px icon) tinted with `semanticTone`; the sidebar brand is the logo image (44px high, 36px mascot when collapsed), set in `OverviewLayout`; Sessions table rows use a 32px neutral square (colorTextSecondary on colorFillAlter).
 - Tags: use `variant="filled"` (borderless) for trends, counts and score deltas. Status uses Ant Badge dots instead of Tags.
 - Numbers: metric values, chart headlines, legends and table numbers use `font-variant-numeric: tabular-nums` so they don't shift while sorting or updating.
 - Controls: small/default/large heights are 28/32/44px. Use large inputs for primary mobile text entry. Ant Design owns disabled, focus, hover, loading and error presentation.

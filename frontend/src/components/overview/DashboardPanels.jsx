@@ -9,6 +9,7 @@ import { changeLabel } from '../../features/progress/presentation'
 import Caption from '../Caption'
 import { SlotRow } from '../lessons/StudyPlan'
 import PanelHeading from './PanelHeading'
+import { shortDate } from '../../lib/dates.js'
 
 const CUSTOM_PREFIX = 'for-you-'
 
@@ -130,7 +131,7 @@ function SkillsCard({ level }) {
         action={<Button type="primary" onClick={() => navigate(paths.personal)}>Generate a report</Button>} />
     </Card>
   }
-  const date = level.completed_at ? new Date(level.completed_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : null
+  const date = level.completed_at ? shortDate.format(new Date(level.completed_at)) : null
   return <Card className="overview-panel">
     <PanelHeading title="Skills" description={date ? `From your report on ${date}` : 'From your latest report'} action={<ViewAll to={paths.personal}>Open report</ViewAll>} />
     <Flex vertical gap={token.marginSM} role="list" aria-label="Skill scores">

@@ -12,10 +12,10 @@ export const DIFFICULTY_OPTIONS = [
 // Kokoro speech speed for the tutor's replies.
 export const SPEECH_SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5].map(value => ({ value, label: `${value}×` }))
 
-export const DEFAULT_MICROPHONE = 'default'
+const DEFAULT_MICROPHONE = 'default'
 
 // Input gain multiplier applied to the microphone in sessions.
-export const MIC_GAIN_RANGE = { min: 0.5, max: 3 }
+const MIC_GAIN_RANGE = { min: 0.5, max: 3 }
 
 /**
  * Microphone choices from enumerateDevices(). Chromium lists the operating system's
@@ -34,9 +34,6 @@ export function microphoneOptions(devices) {
 
 export function defaultPreferences() {
   return {
-    fullName: '',
-    dailyGoal: 30,
-    difficulty: 'intermediate',
     microphone: DEFAULT_MICROPHONE,
     speechSpeed: 1,
     micGain: 1,
@@ -48,9 +45,6 @@ const text = maxLength => value => typeof value === 'string' && value.length <= 
 
 // Each saved value must pass its check, so stale or edited storage falls back to defaults.
 const validators = {
-  fullName: text(60),
-  dailyGoal: oneOf(DAILY_GOAL_OPTIONS),
-  difficulty: oneOf(DIFFICULTY_OPTIONS),
   microphone: text(256),
   speechSpeed: oneOf(SPEECH_SPEED_OPTIONS),
   micGain: value => Number.isFinite(value) && value >= MIC_GAIN_RANGE.min && value <= MIC_GAIN_RANGE.max,

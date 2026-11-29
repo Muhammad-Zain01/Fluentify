@@ -1,23 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readFile } from 'node:fs/promises'
 import vm from 'node:vm'
+import { loadModule } from './support/loadModule.js'
 import { isSessionId, paths } from '../src/app/paths.js'
 import { ApiError } from '../src/lib/apiClient.js'
 import { replace } from 'react-router'
 
 const sessionId = 'e2a05cca-9e75-467f-856c-a6aa062a4887'
-
-async function loadModule(path, dependencies, context) {
-  const module = new vm.SourceTextModule(await readFile(new URL(path, import.meta.url), 'utf8'), { context })
-  await module.link(specifier => {
-    const key = Object.keys(dependencies).sort((a, b) => b.length - a.length).find(name => specifier.includes(name))
-    if (!key) throw new Error(`Unexpected import: ${specifier}`)
-    return dependencies[key]
-  })
-  await module.evaluate()
-  return module.namespace
-}
 
 function exportsModule(values, context) {
   return new vm.SyntheticModule(Object.keys(values), function () {
@@ -132,7 +121,7 @@ test('session creation guards repeated clicks and navigates only after success',
     await pending
     assert.equal(resetCount, 1)
     assert.deepEqual(app.navigations, [paths.practice(sessionId)])
-    assert.equal(app.states[0], false)
+    assert.equal(app.states[0], null)
   } finally { app.cleanup() }
 })
 
@@ -146,7 +135,7 @@ test('failed session creation preserves the existing conversation and allows ret
   try {
     await app.hook.startNewSession(() => { resetCount++ })
     assert.equal(app.states[1], 'Storage unavailable.')
-    assert.equal(app.states[0], false)
+    assert.equal(app.states[0], null)
     assert.equal(resetCount, 0)
     assert.equal(app.navigations.length, 0)
     await app.hook.startNewSession(() => { resetCount++ })

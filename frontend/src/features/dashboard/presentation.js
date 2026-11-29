@@ -1,3 +1,5 @@
+import { shortDate } from '../../lib/dates.js'
+
 // How the dashboard describes the learner's stored practice. The backend
 // (`/api/dashboard`) counts everything; this only formats and slices it.
 
@@ -7,7 +9,6 @@ export const PRACTICE_KINDS = [
   { key: 'review', label: 'Reviews' },
 ]
 
-const dayFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 
 export function toMinutes(seconds) {
   return Math.round((Number.isFinite(seconds) ? Math.max(0, seconds) : 0) / 60)
@@ -40,7 +41,7 @@ export function calendarDate(isoDate) {
 export function activityRows(days, weeks) {
   return days.slice(-weeks * 7).map(day => ({
     date: day.date,
-    label: dayFormat.format(calendarDate(day.date)),
+    label: shortDate.format(calendarDate(day.date)),
     ...Object.fromEntries(PRACTICE_KINDS.map(kind => [kind.key, toMinutes(day[kind.key])])),
   }))
 }

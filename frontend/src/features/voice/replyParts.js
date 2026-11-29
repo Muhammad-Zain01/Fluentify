@@ -4,7 +4,7 @@
 
 const LIMITS = { sentence: 500, short: 100, field: 300, key: 60 }
 
-export const CARD_FIELDS = {
+const CARD_FIELDS = {
   alternative: { original: 'sentence', alternative: 'sentence', explanation: 'field' },
   vocabulary: { expression: 'short', meaning: 'field', example: 'field' },
   grammar: { rule: 'field', pattern: 'field', example: 'field' },
@@ -14,7 +14,7 @@ export const CARD_FIELDS = {
 // A correction card lists up to MAX_CORRECTIONS fixes, each with these fields.
 // `pattern` names the backend's recurring mistake group; it is stored, not shown.
 const CORRECTION_ITEM = { original: 'sentence', corrected: 'sentence', reason: 'field', pattern: 'key' }
-export const MAX_CORRECTIONS = 4
+const MAX_CORRECTIONS = 4
 // Short descriptions are optional: the tutor adds one only when it helps.
 const OPTIONAL = new Set(['explanation', 'example', 'tip', 'hint'])
 const CORRECTION_OPTIONAL = new Set(['reason', 'pattern'])

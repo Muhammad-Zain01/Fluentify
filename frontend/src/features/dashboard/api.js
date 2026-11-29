@@ -1,7 +1,7 @@
 import { request } from '../../lib/apiClient'
 
 /** The learner's IANA time zone, so the backend counts days, streaks and "today" on their calendar. */
-export function localTimeZone() {
+function localTimeZone() {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
   } catch {

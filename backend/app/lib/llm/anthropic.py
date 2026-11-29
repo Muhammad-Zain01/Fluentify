@@ -12,12 +12,12 @@ import httpx
 
 from app import settings
 from app.contracts.llm import Completed, LlmEvent, LlmJsonError, StreamError, TextDelta
+from app.lib.llm.answers import INCOMPLETE_REPLY, UNAVAILABLE, json_answer
 from app.lib.logger import app_logger
 
 ANTHROPIC_URL = "https://api.anthropic.com/v1"
 # This version rejects temperature, top_p and top_k, so none are ever sent.
 ANTHROPIC_VERSION = "2026-10-21"
-UNAVAILABLE = "The language model is unavailable. Please try again."
 
 _REPLY_MAX_TOKENS = 8192
 _JSON_MAX_TOKENS = 16000
@@ -125,9 +125,7 @@ class AnthropicLlm:
                         usage.update(event.get("usage") or {})
                         stop = event["delta"].get("stop_reason")
                         if stop == "refusal":
-                            yield StreamError(
-                                "The language model could not complete the reply. Please try again.", stage
-                            )
+                            yield StreamError(INCOMPLETE_REPLY, stage)
                             return
                         if stop:
                             finish_reason = _FINISH_REASONS.get(stop, stop)
@@ -181,14 +179,8 @@ class AnthropicLlm:
         except Exception as error:
             app_logger.error("llm.provider.failed", exception=error)
             raise LlmJsonError(UNAVAILABLE) from error
-        if stop in ("max_tokens", "model_context_window_exceeded"):
-            raise LlmJsonError("The language model answer was cut off before it finished.")
-        if stop == "refusal" or not content:
-            raise LlmJsonError("The language model returned no structured content.")
-        try:
-            parsed = json.loads(content)
-        except json.JSONDecodeError as error:
-            raise LlmJsonError(f"The language model returned invalid JSON: {error}") from error
-        if not isinstance(parsed, dict):
-            raise LlmJsonError("The language model returned JSON that is not an object.")
-        return parsed
+        return json_answer(
+            content,
+            cut_off=stop in ("max_tokens", "model_context_window_exceeded"),
+            refused=stop == "refusal",
+        )

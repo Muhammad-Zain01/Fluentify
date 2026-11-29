@@ -38,7 +38,7 @@ export const PAGE_SIZE = 10
 const STATUS_FILTERS = ['all', 'active', 'default']
 
 // Columns the table can sort by; values match the API's sort_by.
-export const SORT_FIELDS = ['created_at', 'term', 'cefr_level']
+const SORT_FIELDS = ['created_at', 'term', 'cefr_level']
 
 const DEFAULT_ORDER = { created_at: 'desc', updated_at: 'desc', term: 'asc', cefr_level: 'desc' }
 
@@ -50,10 +50,6 @@ const TYPE_COLORS = {
 
 export function typeLabel(value) {
   return ITEM_TYPES.find(type => type.value === value)?.label || value
-}
-
-export function categoryLabel(value) {
-  return CATEGORIES.find(category => category.value === value)?.label || value
 }
 
 /** The tag shown in the Type column: part of speech for words, otherwise the item type. */
@@ -113,15 +109,4 @@ export function highlightParts(text, term) {
     { text: found[0], match: true },
     { text: text.slice(found.index + found[0].length), match: false },
   ].filter(part => part.text)
-}
-
-/** Largest categories for the donut; the rest are grouped as Others. Values are whole percentages. */
-export function categoryDistribution(byCategory, limit = 4) {
-  const total = byCategory.reduce((sum, row) => sum + row.count, 0)
-  if (!total) return []
-  const named = byCategory.filter(row => row.category)
-  const top = named.slice(0, limit).map(row => ({ name: categoryLabel(row.category), count: row.count }))
-  const rest = total - top.reduce((sum, row) => sum + row.count, 0)
-  const rows = rest > 0 ? [...top, { name: 'Others', count: rest }] : top
-  return rows.map(row => ({ ...row, value: Math.round((row.count / total) * 100) }))
 }

@@ -13,10 +13,8 @@ from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from asyncpg import PostgresError
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.contracts.lessons import (
@@ -31,6 +29,7 @@ from app.contracts.lessons import (
     ReviewRecord,
     ReviewUpdate,
 )
+from app.lib.database_errors import DATABASE_ERRORS
 from app.lib.logger import app_logger
 from app.models import (
     CustomLesson,
@@ -96,7 +95,7 @@ class LessonRepository:
                 yield session
         except LessonStorageError:
             raise
-        except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
+        except DATABASE_ERRORS as error:
             app_logger.error("database.lessons.failed", exception=error, operation=operation)
             raise LessonStorageError("Lessons are unavailable right now. Please try again.") from None
 

@@ -11,11 +11,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date
-from typing import Annotated, Any, Literal
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from app.domain.evidence import quoted_from
+from app.domain.text import bounded_text
 
 MemoryKind = Literal["fact", "goal", "preference", "event"]
 MEMORY_KINDS: tuple[str, ...] = MemoryKind.__args__
@@ -83,19 +84,15 @@ def area_of(memory_key: str) -> Area:
     return AREAS[match.group(1)]
 
 
-def _text(max_length: int) -> Any:
-    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)]
-
-
 class PersonalMemoryDraft(BaseModel):
     """One explicit statement about the learner, before it is saved."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    memory_key: _text(80)
-    label: _text(80)
-    value: _text(300)
-    evidence: _text(500)
+    memory_key: bounded_text(80)
+    label: bounded_text(80)
+    value: bounded_text(300)
+    evidence: bounded_text(500)
     event_date: date | None = None
 
     @field_validator("memory_key", mode="before")

@@ -1,11 +1,11 @@
-import { PauseCircleOutlined, PlayCircleOutlined } from '@ant-design/icons'
-import { Alert, App, Button, Flex, Input, Select, Space, theme } from 'antd'
+import { Alert, App, Button, Flex, Select, theme } from 'antd'
 import { useState } from 'react'
 import { useVoicePreview } from '../../features/settings/useVoicePreview'
 import { useVoiceSettings } from '../../features/settings/useVoiceSettings'
-import { PREVIEW_TEXT, PREVIEW_TEXT_MAX, VOICE_DESCRIPTIONS, voiceName, voiceOptionGroups } from '../../features/settings/voices'
+import { VOICE_DESCRIPTIONS, voiceName, voiceOptionGroups } from '../../features/settings/voices'
 import Caption from '../Caption'
 import { SettingsGroup, SettingsRow } from './SettingsGroup'
+import VoicePreviewRow from './VoicePreviewRow'
 
 /** Readable name with a short note on how the voice sounds. */
 function VoiceLabel({ name, id }) {
@@ -25,23 +25,14 @@ export default function VoiceSettingsGroup({ size }) {
   const settings = useVoiceSettings()
   const preview = useVoicePreview()
   const [choice, setChoice] = useState(null)
-  const [sample, setSample] = useState(PREVIEW_TEXT)
   const selected = choice ?? settings.saved
   const selectedName = settings.voices.find(voice => voice.id === selected)?.name ?? voiceName(selected)
   const dirty = selected !== settings.saved
-  const busy = preview.status !== 'idle'
-  const text = sample.trim()
-
   function choose(voice) {
     preview.stop()
     preview.clearError()
     settings.clearSaveError()
     setChoice(voice)
-  }
-
-  function togglePreview() {
-    if (busy) preview.stop()
-    else if (text) void preview.play(selected, text)
   }
 
   async function save() {
@@ -63,17 +54,8 @@ export default function VoiceSettingsGroup({ size }) {
         optionRender={option => <VoiceLabel id={option.value} name={option.label} />} />
     </SettingsRow>
 
-    <SettingsRow key="preview" id="setting-preview" label="Preview" description="Type a sentence and hear it in the selected voice." stacked>
-      <Space.Compact block size={size}>
-        <Input value={sample} onChange={event => setSample(event.target.value)} onPressEnter={event => { event.preventDefault(); togglePreview() }}
-          maxLength={PREVIEW_TEXT_MAX} allowClear placeholder="Type a sentence to preview" aria-label="Preview sentence" />
-        <Button icon={preview.status === 'playing' ? <PauseCircleOutlined /> : <PlayCircleOutlined />} loading={preview.status === 'loading'}
-          disabled={!text || settings.loading} onClick={togglePreview}
-          aria-label={busy ? 'Stop preview' : `Preview ${selectedName} voice`}>
-          {busy ? 'Stop' : 'Preview'}
-        </Button>
-      </Space.Compact>
-    </SettingsRow>
+    <VoicePreviewRow key="preview" id="setting-preview" description="Type a sentence and hear it in the selected voice."
+      preview={preview} voice={selected} voiceName={selectedName} disabled={settings.loading} size={size} />
 
     {preview.error && <Alert key="preview-error" banner type="error" title={preview.error} closable={{ onClose: preview.clearError }} />}
     {settings.saveError && <Alert key="save-error" banner type="error" title={settings.saveError} closable={{ onClose: settings.clearSaveError }} />}

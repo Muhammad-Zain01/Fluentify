@@ -2,7 +2,6 @@
 
 Follow [ARCHITECTURE.md](ARCHITECTURE.md). These boundaries are implemented and
 enforced by architecture tests; do not reintroduce the old mixed structure.
-[BACKEND_REVIEW.md](BACKEND_REVIEW.md) is the historical review and resolution log.
 
 - Keep routes focused on transport validation, typed dependency injection,
   calling a use case, response mapping, and translating named errors.

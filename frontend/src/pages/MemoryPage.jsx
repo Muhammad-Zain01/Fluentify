@@ -165,7 +165,7 @@ export default function MemoryPage() {
 
   const section = items.find(item => item.key === tab)
 
-  return <Flex vertical gap={token.margin} className="page-content overview-page memory-page">
+  return <Flex vertical gap={token.margin} className="overview-page">
     <PageHeader title="Memory" description="What Mira remembers about you and your mistakes, used to personalise every session." />
     <MemoryMetrics stats={stats} />
     {/* Sized to its labels so the counts never truncate on phones. */}

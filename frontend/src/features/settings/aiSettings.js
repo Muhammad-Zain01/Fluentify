@@ -1,5 +1,5 @@
 // Provider choices and Settings sections. The backend validates every saved choice.
-export const SETTINGS_SECTIONS = ['profile', 'keys', 'models', 'speech']
+const SETTINGS_SECTIONS = ['profile', 'keys', 'models', 'speech']
 
 export function settingsSection(value) {
   return SETTINGS_SECTIONS.includes(value) ? value : SETTINGS_SECTIONS[0]

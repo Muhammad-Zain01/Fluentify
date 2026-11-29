@@ -1,15 +1,6 @@
-import { ApiError, request } from '../../lib/apiClient'
+import { featureRequest } from '../../lib/apiClient'
 
-async function requestProgress(path, options) {
-  try {
-    return await request(`/api/progress${path}`, options)
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) {
-      throw new ApiError('The progress API is unavailable. Restart the backend to load the latest routes.', 404)
-    }
-    throw error
-  }
-}
+const requestProgress = featureRequest('/api/progress', 'progress')
 
 /** `{ latest, running, failed }`: the report to show, the one generating, and a failed last attempt. */
 export function getProgressStatus(options = {}) {

@@ -258,7 +258,6 @@ class TurnServiceTests(unittest.IsolatedAsyncioTestCase):
 
         saved = Mock()
         service, _, history, _ = self.make_service(Reply(), on_reply_saved=saved)
-        service.ui_cards = True
         await service.start()
         await asyncio.wait_for(prepared.wait(), 0.3)
         saved.assert_not_called()

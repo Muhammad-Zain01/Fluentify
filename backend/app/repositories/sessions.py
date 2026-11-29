@@ -20,6 +20,7 @@ from app.domain.memory import PersonalMemoryDraft
 from app.domain.mistakes import observations_from_parts
 from app.domain.performance import PerformanceSnapshot, Scores, SessionPerformance, WindowMessage
 from app.domain.sessions import InvalidDuration, SessionTitle, validate_duration
+from app.lib.database_errors import DATABASE_ERRORS
 from app.lib.logger import app_logger
 from app.models import LessonAttempt, Message, Session
 from app.repositories.memory import record_mistakes, save_personal_memories
@@ -41,7 +42,7 @@ class SessionRepository:
         try:
             async with self._session_factory.begin() as session:
                 yield session
-        except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
+        except DATABASE_ERRORS as error:
             app_logger.error(
                 "database.persistence.failed",
                 exception=error,
@@ -65,7 +66,7 @@ class SessionRepository:
                 await session.flush()
                 await session.refresh(conversation)
                 return self._session_record(conversation, message_count=0)
-        except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
+        except DATABASE_ERRORS as error:
             app_logger.error(
                 "database.persistence.failed",
                 exception=error,
@@ -81,7 +82,7 @@ class SessionRepository:
             async with self._session_factory() as session:
                 rows = (await session.execute(statement)).mappings().all()
                 return [_record(row) for row in rows]
-        except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
+        except DATABASE_ERRORS as error:
             app_logger.error("database.persistence.failed", exception=error, operation="list_sessions")
             raise PersistenceError("The conversations could not be loaded. Please try again.") from None
 

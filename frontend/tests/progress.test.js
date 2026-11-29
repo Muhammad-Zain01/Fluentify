@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import vm from 'node:vm'
+import { loadModule } from './support/loadModule.js'
 import {
-  CEFR_SCALE, cefrCode, changeLabel, historyPoints, insufficientReason, levelChange, levelPosition, levelRange, levelRemaining, progressBand, reportComparison, reportCoverage, reportPeriod, studyPlanRows, timeAgo, zoomedLevelAxis,
+  CEFR_SCALE, changeLabel, historyPoints, insufficientReason, levelChange, levelPosition, levelRemaining, progressBand, reportComparison, reportCoverage, reportPeriod, studyPlanRows, timeAgo, zoomedLevelAxis,
 } from '../src/features/progress/presentation.js'
 
 const level = (code, value) => ({ code, value, name: CEFR_SCALE.find(step => step.code === code).name, progress: 0 })
@@ -62,17 +62,6 @@ test('skill changes read as signed labels', () => {
   assert.equal(changeLabel(0), '±0')
   assert.equal(changeLabel(null), '')
 })
-
-async function loadModule(path, dependencies, context) {
-  const module = new vm.SourceTextModule(await readFile(new URL(path, import.meta.url), 'utf8'), { context })
-  await module.link(specifier => {
-    const key = Object.keys(dependencies).find(name => specifier.includes(name))
-    if (!key) throw new Error(`Unexpected import: ${specifier}`)
-    return dependencies[key]
-  })
-  await module.evaluate()
-  return module.namespace
-}
 
 test('the Personal loader keeps each section when another fails and forwards cancellation', async () => {
   const context = vm.createContext({ URL })
@@ -139,14 +128,4 @@ test('the comparison lines up the overall level and each skill in the last two r
   ])
   assert.equal(reportComparison(reports.slice(0, 2)), null)
   assert.equal(reportComparison(undefined), null)
-  assert.deepEqual([1, 3.22, 6.99, 7, null].map(cefrCode), ['A1', 'B1', 'C2', 'C2', null])
-})
-
-test('the comparison axis covers only the levels in use', () => {
-  const row = (previous, latest) => ({ previous, latest })
-  assert.deepEqual(levelRange([row(2.96, 3.22), row(3.72, 3.7)]), [2, 4])
-  assert.deepEqual(levelRange([row(3.0, 3.5)]), [3, 4])
-  assert.deepEqual(levelRange([row(6.5, 6.99)]), [6, 7])
-  assert.deepEqual(levelRange([row(null, 4.2)]), [4, 5])
-  assert.deepEqual(levelRange([row(null, null)]), [1, 7])
 })

@@ -1,10 +1,8 @@
 """FastAPI transport setup; application resources are owned by bootstrap."""
 
-from asyncpg import PostgresError
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import settings
@@ -18,6 +16,7 @@ from app.api.vocabulary import router as vocabulary_router
 from app.api.voice import router as voice_router
 from app.bootstrap import lifespan
 from app.lib.database import get_db
+from app.lib.database_errors import DATABASE_ERRORS
 
 
 def create_app() -> FastAPI:
@@ -42,7 +41,7 @@ def create_app() -> FastAPI:
     async def health(session: AsyncSession = Depends(get_db)) -> dict[str, str]:
         try:
             await session.execute(text("SELECT 1"))
-        except (SQLAlchemyError, PostgresError, OSError, TimeoutError):
+        except DATABASE_ERRORS:
             raise HTTPException(status_code=503, detail="Database unavailable.") from None
         return {"status": "ok"}
 

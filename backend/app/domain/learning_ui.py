@@ -14,13 +14,13 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    StringConstraints,
     TypeAdapter,
     ValidationError,
     model_validator,
 )
 
 from app.domain.mistakes import PatternKey
+from app.domain.text import bounded_text
 
 MAX_BLOCK_BYTES = 8 * 1024
 MAX_CARDS_PER_REPLY = 2
@@ -32,13 +32,9 @@ MAX_TEXT_PART_CHARS = 20_000
 MAX_CLUE_LEVEL = 4
 
 
-def _text(max_length: int) -> Any:
-    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)]
-
-
-Sentence = _text(500)
-Short = _text(100)
-Field300 = _text(300)
+Sentence = bounded_text(500)
+Short = bounded_text(100)
+Field300 = bounded_text(300)
 
 
 class _Strict(BaseModel):

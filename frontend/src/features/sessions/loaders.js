@@ -1,6 +1,7 @@
 import { replace } from 'react-router'
 import { isSessionId, paths } from '../../app/paths'
 import { ApiError } from '../../lib/apiClient'
+import { ignoringSearchParams } from '../../lib/revalidation.js'
 import { getSession, listSessions } from './api'
 
 export function sessionsLoader({ request }) {
@@ -14,17 +15,7 @@ export async function overviewLoader(args) {
 
 // Local search and type filters reuse the same 50 records.
 // Normal navigation, explicit revalidation and other URL changes still reload.
-export function shouldRevalidateSessions({ currentUrl, nextUrl, defaultShouldRevalidate }) {
-  const current = new URL(currentUrl)
-  const next = new URL(nextUrl)
-  const filtersChanged = ['q', 'type'].some(key => current.searchParams.get(key) !== next.searchParams.get(key))
-  for (const key of ['q', 'type']) {
-    current.searchParams.delete(key)
-    next.searchParams.delete(key)
-  }
-  if (filtersChanged && current.href === next.href) return false
-  return defaultShouldRevalidate
-}
+export const shouldRevalidateSessions = ignoringSearchParams(['q', 'type'])
 
 export async function practiceLoader({ params, request }) {
   if (!isSessionId(params.sessionId)) throw new Response('Session not found', { status: 404 })

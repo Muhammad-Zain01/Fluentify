@@ -38,6 +38,10 @@ class TtsConnectionError(RuntimeError):
     """The selected TTS provider is unavailable or failed."""
 
 
+class TtsInvalidAudio(TtsConnectionError):
+    """The provider answered with audio that cannot be played."""
+
+
 class TtsClearTimeout(RuntimeError):
     """A provider could not clear a cancelled turn in time."""
 

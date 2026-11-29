@@ -8,13 +8,14 @@ broad focus areas that group related mistakes, never one area per tiny rule.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Annotated, Literal
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import Field
 
 from app.domain.mistakes import PATTERNS
 from app.domain.progress import SKILL_KEYS, SKILLS, AnalysedSegment, SkillKey, SkillResult
+from app.domain.text import FrozenModel, bounded_text
 
 REPORT_PROMPT_VERSION = "2026-10-24.4"
 MAX_FOCUS_AREAS = 3
@@ -25,22 +26,14 @@ MAX_STRENGTH_QUOTES = 2
 ROLE_WEIGHTS = {"first_focus": 4, "focus": 3, "steady": 2, "strength": 1}
 
 
-def _text(max_length: int):
-    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)]
-
-
-class _Model(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-class CoachingExample(_Model):
+class CoachingExample(FrozenModel):
     session_id: UUID
-    quote: _text(500)
-    better: _text(500)
-    note: _text(500)
+    quote: bounded_text(500)
+    better: bounded_text(500)
+    note: bounded_text(500)
 
 
-class FocusEvidence(_Model):
+class FocusEvidence(FrozenModel):
     """One verified finding a focus area is built on: a mistake pattern or a skill observation."""
 
     key: str
@@ -53,36 +46,36 @@ class FocusEvidence(_Model):
     examples: list[CoachingExample] = Field(min_length=1, max_length=3)
 
 
-class StrengthQuote(_Model):
+class StrengthQuote(FrozenModel):
     session_id: UUID
-    quote: _text(500)
-    note: _text(300)
+    quote: bounded_text(500)
+    note: bounded_text(300)
 
 
-class SkillPlan(_Model):
+class SkillPlan(FrozenModel):
     skill: SkillKey
     role: Literal["strength", "steady", "focus"]
     # Suggested share of practice time, in percent.
     time_share: int = Field(ge=0, le=100)
-    action: _text(120)
+    action: bounded_text(120)
 
 
-class Strength(_Model):
+class Strength(FrozenModel):
     skill: SkillKey
-    title: _text(80)
-    detail: _text(200)
+    title: bounded_text(80)
+    detail: bounded_text(200)
     quotes: list[StrengthQuote] = Field(min_length=1, max_length=MAX_STRENGTH_QUOTES)
 
 
-class FocusArea(_Model):
+class FocusArea(FrozenModel):
     skill: SkillKey
-    title: _text(80)
-    why: _text(200)
-    practice: list[_text(200)] = Field(min_length=2, max_length=3)
+    title: bounded_text(80)
+    why: bounded_text(200)
+    practice: list[bounded_text(200)] = Field(min_length=2, max_length=3)
     evidence: list[FocusEvidence] = Field(min_length=1, max_length=MAX_EVIDENCE_PER_AREA)
 
 
-class StudyPlan(_Model):
+class StudyPlan(FrozenModel):
     summary: str
     skill_notes: dict[SkillKey, str]
     skill_plan: list[SkillPlan]
@@ -95,27 +88,27 @@ class StudyPlan(_Model):
 # ---------------------------------------------------------------------------
 
 
-class SkillDraft(_Model):
-    note: _text(300)
-    action: _text(120)
+class SkillDraft(FrozenModel):
+    note: bounded_text(300)
+    action: bounded_text(120)
 
 
-class StrengthDraft(_Model):
+class StrengthDraft(FrozenModel):
     skill: SkillKey
-    title: _text(80)
-    detail: _text(200)
+    title: bounded_text(80)
+    detail: bounded_text(200)
 
 
-class FocusDraft(_Model):
+class FocusDraft(FrozenModel):
     skill: SkillKey
-    title: _text(80)
-    why: _text(200)
-    practice: list[_text(200)] = Field(min_length=2, max_length=3)
+    title: bounded_text(80)
+    why: bounded_text(200)
+    practice: list[bounded_text(200)] = Field(min_length=2, max_length=3)
     evidence_keys: list[str] = Field(min_length=1, max_length=MAX_EVIDENCE_PER_AREA)
 
 
-class StudyPlanDraft(_Model):
-    summary: _text(240)
+class StudyPlanDraft(FrozenModel):
+    summary: bounded_text(240)
     skills: dict[SkillKey, SkillDraft]
     strengths: list[StrengthDraft] = Field(max_length=MAX_STRENGTHS)
     focus_areas: list[FocusDraft] = Field(max_length=MAX_FOCUS_AREAS)

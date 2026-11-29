@@ -1,9 +1,7 @@
 # Backend architecture
 
 These are the implemented backend boundaries. Follow them for new work and
-refactors. [AGENTS.md](AGENTS.md) contains the contributor checklist;
-[BACKEND_REVIEW.md](BACKEND_REVIEW.md) preserves the review that motivated this
-cleanup and records its resolution.
+refactors. [AGENTS.md](AGENTS.md) contains the contributor checklist.
 
 ## Responsibilities
 
@@ -69,7 +67,7 @@ app/
     settings.py
     dashboard.py
     pagination.py
-  domain/                           # product concepts and shared rules
+  domain/                           # product concepts and shared rules (text.py: shared text rules)
   contracts/                        # internal values, interfaces and errors
   models/                           # SQLAlchemy mappings
   repositories/
@@ -85,6 +83,8 @@ app/
     ai_settings.py
     dashboard.py                    # the whole dashboard in one read
     performance_evaluator.py
+    transcript.py                   # conversation text as written into prompts
+    meaning.py                      # shared base of the meaning-vector services
     performance_tracker.py
     memory_context.py               # core memory plus memories recalled by meaning
     memory_embeddings.py            # memory vectors: backfill and recall
@@ -108,6 +108,7 @@ app/
       turn.py                       # tutor reply/speech coordination
       state.py
       conversation.py               # bounded in-memory history/resume data
+      synthesis.py                  # whole-text speech for previews and HTTP callers
       registry.py                   # app-owned sessions/evaluation tasks
       context.py                    # tutor instruction composition
       reply_stream.py
@@ -119,6 +120,7 @@ app/
     voice_event_dispatcher.py
   lib/
     database.py                     # engine, session factory, get_db
+    database_errors.py              # the errors that mean the database failed
     orm.py                          # Base/metadata without engine configuration
     logger.py
     timing.py
@@ -131,7 +133,7 @@ app/
     secret_store.py                 # API keys in an owner-only local file
     provider_urls.py                # the only addresses keys are sent to
     provider_directory.py           # key checks and model lists
-    llm/                            # router, Chat Completions and Anthropic adapters
+    llm/                            # router, Chat Completions and Anthropic adapters, answer checks
     stt/                            # local Parakeet and cloud transcription
     tts/                            # shared PCM streaming, Kokoro and cloud speech
 ```
@@ -262,10 +264,11 @@ From `backend/`:
 RUN_POSTGRES_TESTS=1 .venv/bin/python -m pytest
 ```
 
-Use fake providers for routine tests. Run PostgreSQL checks against the intended
+Use fake providers for routine tests. Database tests build on
+`tests/support/database.py`. Run PostgreSQL checks against the intended
 migrated test database for repository/transaction/model/migration changes, and
-report skipped or unavailable integration checks. Historical migration files
-are excluded from automatic formatting and lint migration.
+report skipped or unavailable integration checks. Migration files
+are excluded from automatic formatting and lint.
 
 Update imports, tests, scripts, Alembic registration where needed and docs in
 the same change as a move. Do not add compatibility shims for internal paths;

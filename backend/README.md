@@ -1,9 +1,8 @@
 # Backend setup
 
 Backend responsibility definitions and folder boundaries are documented
-in [ARCHITECTURE.md](ARCHITECTURE.md). See [BACKEND_REVIEW.md](BACKEND_REVIEW.md)
-for the original architecture review and implementation resolution, and [AGENTS.md](AGENTS.md)
-for contributor rules.
+in [ARCHITECTURE.md](ARCHITECTURE.md), and contributor rules in
+[AGENTS.md](AGENTS.md).
 
 To start the frontend and backend together, run `./start.sh` from the project
 root after completing setup below. See the [project guide](../README.md).
@@ -87,10 +86,7 @@ use the absolute path to the appropriate script.
 The first model warm-up can take longer than subsequent starts.
 
 After updating the backend, run `.venv/bin/python -m alembic upgrade head` from
-`backend/` before starting it. Revision `f9c5b8d3e021` converts stored single-fix
-correction cards to the current `data.items` format, preserving message text and
-part order. The runtime accepts only the current card format. Downgrading keeps
-the normalized cards, which the preceding reader also supports.
+`backend/` before starting it.
 
 To manage speech separately:
 
@@ -169,8 +165,8 @@ Install the backend requirements and configure `DATABASE_URL` in the ignored
 database is `english_learning_app`. Never put the real URL in `alembic.ini`.
 
 PostgreSQL needs the [pgvector](https://github.com/pgvector/pgvector) extension
-files (`brew install pgvector` for Homebrew PostgreSQL). The migration that adds
-vocabulary vectors runs `CREATE EXTENSION IF NOT EXISTS vector`.
+files (`brew install pgvector` for Homebrew PostgreSQL). The initial migration
+runs `CREATE EXTENSION IF NOT EXISTS vector`.
 
 `app.lib.database` owns one async SQLAlchemy engine and session factory;
 `app.lib.orm` owns model metadata independently of connection configuration.
@@ -179,6 +175,13 @@ request; commit changes explicitly. WebSocket handlers should instead open a
 `session_factory()` context for each database operation. The FastAPI lifespan
 disposes the engine on shutdown, and `/health` checks PostgreSQL with `SELECT 1`
 (returning 503 if it is unavailable).
+
+One migration, `alembic/versions/a9e2c4f7b153_initial_schema.py`, creates the
+whole schema in an empty database. It replaced the earlier step-by-step
+migrations and keeps the newest one's revision ID, so a database that was
+already up to date needs nothing. A database that stopped at an older revision
+must first be upgraded to head with the code from before they were combined.
+Add later schema changes as new migrations on top of it.
 
 Run these commands from `backend/`:
 
@@ -193,9 +196,8 @@ Run these commands from `backend/`:
 .venv/bin/python -m alembic upgrade head
 ```
 
-Alembic loads the same `DATABASE_URL` as the application. The initial migration
-creates `sessions` and `messages`; schema changes use migrations rather than
-`create_all()`.
+Alembic loads the same `DATABASE_URL` as the application. Schema changes use
+migrations rather than `create_all()`.
 
 Session and message models live in `app/models/session.py` and
 `app/models/message.py`. Export future models in `app/models/__init__.py` so
@@ -224,18 +226,18 @@ RUN_POSTGRES_TESTS=1 .venv/bin/python -m pytest tests/test_session_persistence.p
 ```
 
 These tests roll back their fixtures; ordinary backend tests need no database
-connection.
+connection. Their shared setup is in `tests/support/database.py`. To keep your
+own data out of reach entirely, point `DATABASE_URL` at a separate migrated
+test database while running them.
 
 ## Learner settings
 
-Migration `e8a4c7b2d910` adds `learner_settings`, a singleton table for the current
-single-learner application. Run `.venv/bin/python -m alembic upgrade head` before
-starting the updated backend. Typed columns store the trimmed name (0–60
+`learner_settings` is a singleton table for the current single-learner
+application. Typed columns store the trimmed name (0–60
 characters), daily goal (10, 15, 20, 30, 45 or 60 minutes), difficulty
 (`beginner`, `intermediate`, `advanced`) and optional voice ID, plus creation and
 update timestamps. A missing record defaults to an empty name, 30 minutes,
-intermediate level and `KOKORO_VOICE`. The migration does not read browser storage.
-Downgrade removes the settings table and its saved preferences.
+intermediate level and `KOKORO_VOICE`.
 
 The HTTP controller in `app/api/settings.py` uses schemas in
 `app/schemas/settings.py`, the application-owned `SettingsService`, and the
@@ -333,9 +335,7 @@ they do not change the application's saved preferences.
   (correction, alternative, vocabulary, grammar, pronunciation, practice), no
   extra keys, trimmed non-empty strings, 8 KiB per block. Its generated JSON
   Schema is injected into `prompts/visual_cards.md` at `{{CARD_SCHEMA}}`.
-- Cards are prompted only when the client sends
-  `capabilities: {"ui_cards": true}` in `session.start`; `session.ready`
-  echoes `capabilities.ui_cards`.
+- Every reply is prompted for cards; the web app renders them.
 - `VisualBlockParser` (`app/services/voice/visual_blocks.py`) runs inside
   `ReplyStreamService` before the segmenter, so block contents never reach chat
   text or TTS, whatever the chunking. Invalid, oversized or unfinished blocks
@@ -351,12 +351,11 @@ they do not change the application's saved preferences.
   carries `turn_id`, `part_index` and the validated `ui` card;
   `assistant.text.done` adds `parts` (ordered text and card parts) for replies
   with a card. Protocol version stays 1.
-- `messages.parts` (JSONB, nullable, migration `d7b3e9a1c4f2`) stores those
+- `messages.parts` (JSONB, nullable) stores those
   parts next to `content`, the combined spoken text, in the same transaction.
   Restored history returns `parts` after validating them again (invalid parts
   fall back to text). The LLM gets a short plain-text note for each card
-  (`[Shown correction card — ...]`), never the JSON. Downgrading drops the column and
-  loses stored cards, but keeps each message's text.
+  (`[Shown correction card — ...]`), never the JSON.
 
 ## Session performance
 
@@ -391,7 +390,7 @@ Untitled conversations are named once, automatically. After
 `AutoTitler` starts a background task that sends the latest
 `SESSION_TITLE_MESSAGES` (default 30) messages to the model with
 `prompts/session_title.md` and stores a short `title` and a one-line `summary`
-(`sessions.summary`, migration `c8f2a6d4e913`). The save only fills a session
+(`sessions.summary`). The save only fills a session
 whose title is still empty, so it never overwrites a learner's own title, and a
 session with a title is never named again automatically. A resumed untitled
 session is named on connect. Failures are logged as `session_title.failed` and
@@ -414,8 +413,7 @@ retried on the next learner message; the conversation never waits for them.
 
 ## Learner memory
 
-Long-term memory shared by all conversations, in two tables (migration
-`a1d4f6c8e2b7`). Neither table references messages or sessions, so deleting a
+Long-term memory shared by all conversations, in two tables. Neither table references messages or sessions, so deleting a
 conversation keeps what was learned.
 
 - `personal_memories`: one row per fact, goal, preference or event, keyed by
@@ -480,9 +478,7 @@ The Personal page's **Refresh report** button calls `POST /api/progress/reports`
 7. Compute each skill's role (focus, keep practising, strength) and share of
    practice time in code: focus skills get the most time (the first focus area
    most of all), strengths the least, in steps of 5% summing to 100.
-8. Save `skill_plan`, `strengths` and `focus_areas` to `progress_reports`
-   (migration `c5d8e2a7f310`). Older reports keep their scores and levels for the
-   history chart; their earlier narrative was removed, so refresh to get a plan.
+8. Save `skill_plan`, `strengths` and `focus_areas` to `progress_reports`.
 
 A refresh with no new learner message returns the latest report only when its
 report prompt version and model also match, so older reports can be regenerated
@@ -600,12 +596,9 @@ Run backend checks from this directory with:
 
 ## Active practice time (protocol v1)
 
-After `alembic upgrade head`, `sessions.duration_seconds` is a non-null integer
-with default zero. It stores cumulative active speaking/listening time, never
-`ended_at - started_at`. The migration backfills nulls and preserves non-null
-legacy values; review legacy elapsed-time data before interpreting it as measured
-active practice. Downgrade removes the default and restores nullable behavior
-without deleting accumulated values. Explicit completion sets `ended_at`.
+`sessions.duration_seconds` is a non-null integer with default zero. It stores
+cumulative active speaking/listening time, never `ended_at - started_at`.
+Explicit completion sets `ended_at`.
 
 `session.ready` adds `duration_seconds` and `capabilities.active_time`, retaining
 history, audio settings and existing capabilities. Clients should send
@@ -649,7 +642,7 @@ page exit and crashes can lose progress, and throttling makes the save cadence a
 target rather than a guaranteed loss bound. This is client-reported practice,
 not a billing clock.
 
-Run timing contracts and isolated, rolled-back PostgreSQL migration/storage tests:
+Run timing contracts and isolated, rolled-back PostgreSQL storage tests:
 
 ```sh
 .venv/bin/python -m pytest tests/test_active_time.py -q

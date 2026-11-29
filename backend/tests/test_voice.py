@@ -160,7 +160,9 @@ class VadInputTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(transcripts[0]["capture_id"], capture)
             turn = next(e for e in sent if isinstance(e, dict) and e["type"] == "turn.started")
             self.assertEqual(turn["input_id"], capture)
-            self.assertEqual([m["content"] for m in session.history if m["role"] == "user"], ["third"])
+            self.assertEqual(
+                [m["content"] for m in session.conversations.snapshot() if m["role"] == "user"], ["third"]
+            )
         finally:
             release.set()
 
@@ -184,7 +186,7 @@ class VadInputTests(unittest.IsolatedAsyncioTestCase):
             release.set()
             await asyncio.wait_for(task, 1)
             await writer.drain()
-            self.assertEqual(session.history, [])
+            self.assertEqual(session.conversations.snapshot(), [])
             self.assertFalse(any(name == "tts_request" for name, _ in calls))
             self.assertFalse(any(isinstance(e, dict) and e["type"] == "transcript.final" for e in sent))
         finally:

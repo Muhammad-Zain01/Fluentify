@@ -14,13 +14,14 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import Field, field_validator
 
 from app.domain.evidence import quoted_from
 from app.domain.mistakes import PATTERN_KEYS, PATTERNS
+from app.domain.text import FrozenModel, bounded_text, words
 
 # ---------------------------------------------------------------------------
 # Skills
@@ -139,13 +140,8 @@ MAX_UNANALYSED_SHARE = 0.3
 # Exact metrics from learner text (no LLM)
 # ---------------------------------------------------------------------------
 
-_WORD = re.compile(r"[a-z]+(?:'[a-z]+)?")
 FILLERS = frozenset({"uh", "um", "er", "erm", "hmm", "uhm", "umm"})
 TTR_WINDOW = 50
-
-
-def words(text: str) -> list[str]:
-    return _WORD.findall(text.lower().replace("’", "'"))
 
 
 def filler_rate(tokens: Sequence[str]) -> float:
@@ -219,15 +215,7 @@ MAX_VOCABULARY_NOTES = 5
 MAX_TOPICS = 5
 
 
-def _text(max_length: int) -> Any:
-    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)]
-
-
-class _Model(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-class SkillJudgement(_Model):
+class SkillJudgement(FrozenModel):
     score: float | None
     cefr: float | None
     note: str = Field(max_length=400)
@@ -243,39 +231,39 @@ class SkillJudgement(_Model):
         return None if value is None else clamp_cefr(value)
 
 
-class Strength(_Model):
+class Strength(FrozenModel):
     skill: SkillKey
-    quote: _text(500)
-    note: _text(300)
+    quote: bounded_text(500)
+    note: bounded_text(300)
 
 
-class Weakness(_Model):
+class Weakness(FrozenModel):
     skill: SkillKey
-    quote: _text(500)
-    better: _text(500)
-    note: _text(300)
+    quote: bounded_text(500)
+    better: bounded_text(500)
+    note: bounded_text(300)
 
 
-class SegmentMistake(_Model):
+class SegmentMistake(FrozenModel):
     pattern: str
-    said: _text(500)
-    better: _text(500)
-    why: _text(300)
+    said: bounded_text(500)
+    better: bounded_text(500)
+    why: bounded_text(300)
 
 
-class VocabularyNote(_Model):
-    word: _text(80)
+class VocabularyNote(FrozenModel):
+    word: bounded_text(80)
     note: Literal["used well", "misused", "could use"]
 
 
-class SegmentAnalysis(_Model):
+class SegmentAnalysis(FrozenModel):
     evidence: Evidence
     skills: dict[SkillKey, SkillJudgement]
     strengths: list[Strength]
     weaknesses: list[Weakness]
     mistakes: list[SegmentMistake]
     vocabulary_notes: list[VocabularyNote]
-    topics: list[_text(60)]
+    topics: list[bounded_text(60)]
     summary: str = Field(max_length=600)
 
     @field_validator("skills")

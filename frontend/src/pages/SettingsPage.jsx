@@ -44,7 +44,7 @@ export default function SettingsPage() {
   const open = key => setParams(key === 'profile' ? {} : { section: key }, { replace: true })
   const missing = ai.settings ? missingKeys(ai.settings) : []
 
-  return <Flex vertical className="page-content overview-page settings-page">
+  return <Flex vertical className="overview-page">
     <Flex vertical gap={token.marginLG} className="settings-layout">
       <PageHeader title="Settings" description={section.description} />
       <div className="settings-shell">

@@ -1,17 +1,7 @@
-import { ApiError, request } from '../../lib/apiClient'
+import { featureRequest } from '../../lib/apiClient'
 import { vocabularyQuery } from './presentation'
 
-async function requestVocabulary(path, options) {
-  try {
-    return await request(`/api/vocabulary${path}`, options)
-  } catch (error) {
-    // A 404 for an item means it no longer exists; for the collection it means an outdated backend.
-    if (error instanceof ApiError && error.status === 404 && !/^\/[\w-]{36}$/.test(path)) {
-      throw new ApiError('The vocabulary API is unavailable. Restart the backend to load the latest routes.', 404)
-    }
-    throw error
-  }
-}
+const requestVocabulary = featureRequest('/api/vocabulary', 'vocabulary', path => /^\/[\w-]{36}$/.test(path))
 
 export function listVocabulary(filters, options = {}) {
   return requestVocabulary(`?${vocabularyQuery(filters)}`, options)

@@ -6,12 +6,11 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime
 
-from asyncpg import PostgresError
 from sqlalchemy import func, select
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.contracts.dashboard import DashboardStorageError, SessionActivity, VocabularyCounts
+from app.lib.database_errors import DATABASE_ERRORS
 from app.lib.logger import app_logger
 from app.models import LessonAttempt, Session, VocabularyItem
 
@@ -25,7 +24,7 @@ class DashboardRepository:
         try:
             async with self._session_factory.begin() as session:
                 yield session
-        except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
+        except DATABASE_ERRORS as error:
             app_logger.error("database.dashboard.failed", exception=error, operation=operation)
             raise DashboardStorageError(
                 "Your dashboard is unavailable right now. Please try again."

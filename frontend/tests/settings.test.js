@@ -16,21 +16,18 @@ test('preferences fall back to defaults when storage is empty, corrupt or unavai
 })
 
 test('preferences keep valid saved values and drop unknown or invalid ones', () => {
-  const preferences = normalizePreferences({
-    fullName: 'Zain', dailyGoal: 45, difficulty: 'expert', microphone: 'usb-mic', speechSpeed: 1.25, noiseReduction: false,
-  })
-  assert.deepEqual(preferences, { fullName: 'Zain', dailyGoal: 45, difficulty: 'intermediate', microphone: 'usb-mic', speechSpeed: 1.25, micGain: 1 })
-  assert.equal(normalizePreferences({ dailyGoal: 25 }).dailyGoal, 30)
+  const preferences = normalizePreferences({ microphone: 'usb-mic', speechSpeed: 1.25, micGain: 99, fullName: 'Zain' })
+  assert.deepEqual(preferences, { microphone: 'usb-mic', speechSpeed: 1.25, micGain: 1 })
   assert.equal(normalizePreferences({ speechSpeed: 1.1 }).speechSpeed, 1)
-  assert.equal(normalizePreferences({ fullName: 'x'.repeat(61) }).fullName, '')
+  assert.equal(normalizePreferences({ microphone: 'x'.repeat(257) }).microphone, 'default')
 })
 
 test('saved preferences round-trip through storage', () => {
   const storage = memoryStorage()
-  const saved = savePreferences({ ...defaultPreferences(), difficulty: 'advanced', speechSpeed: 0.75 }, storage)
-  assert.equal(saved.difficulty, 'advanced')
+  const saved = savePreferences({ ...defaultPreferences(), speechSpeed: 0.75 }, storage)
+  assert.equal(saved.speechSpeed, 0.75)
   assert.deepEqual(loadPreferences(storage), saved)
-  assert.equal(updatePreferences({ microphone: 'usb-mic' }, storage).difficulty, 'advanced')
+  assert.equal(updatePreferences({ microphone: 'usb-mic' }, storage).speechSpeed, 0.75)
   assert.equal(loadPreferences(storage).microphone, 'usb-mic')
 })
 

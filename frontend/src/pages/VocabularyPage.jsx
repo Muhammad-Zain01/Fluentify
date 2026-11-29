@@ -203,7 +203,7 @@ export default function VocabularyPage() {
     <Button size="small" danger icon={<DeleteOutlined />} loading={bulkBusy === 'archive'} disabled={Boolean(bulkBusy)} onClick={confirmBulkArchive}>Archive</Button>
   </>
 
-  return <Flex vertical gap={token.margin} className="page-content overview-page vocabulary-page">
+  return <Flex vertical gap={token.margin} className="overview-page">
     <PageHeader title="Vocabulary" description="Track the words and phrases you’re learning. Items you practice show up in your sessions."
       action={<Button type="primary" icon={<PlusOutlined />} onClick={openAdd}>Add vocabulary</Button>} />
     <VocabularyMetrics stats={stats} />

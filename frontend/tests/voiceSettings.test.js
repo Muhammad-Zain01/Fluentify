@@ -54,7 +54,7 @@ test('settings API falls back to the default voice and explains missing endpoint
   respond(200, { voice: 'bf_emma' })
   assert.equal(await getVoiceSetting(), 'bf_emma')
   respond(404, { detail: 'Not Found' })
-  await assert.rejects(getVoiceSetting(), /aren’t available on the backend yet/)
+  await assert.rejects(getVoiceSetting(), /settings API is unavailable/)
   sandbox.fetch = async () => { throw new TypeError('Failed to fetch') }
   await assert.rejects(getVoiceSetting(), /can’t be reached/)
 })
@@ -69,7 +69,7 @@ test('saving patches the voice and previews post the sample text', async () => {
   assert.match(respond.calls[0].url, /\/api\/settings\/voice-preview$/)
   assert.deepEqual(JSON.parse(respond.calls[0].options.body), { voice: 'af_nova', text: 'Hello there' })
   respond(404)
-  await assert.rejects(fetchVoicePreview({ voice: 'af_nova', text: 'Hi' }), /aren’t available on the backend yet/)
+  await assert.rejects(fetchVoicePreview({ voice: 'af_nova', text: 'Hi' }), /preview could not be created/)
   respond(503)
   await assert.rejects(fetchVoicePreview({ voice: 'af_nova', text: 'Hi' }), /preview could not be created/)
 })

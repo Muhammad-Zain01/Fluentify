@@ -32,7 +32,7 @@ function SessionScores({ scores }) {
   const label = metrics.map(metric => `${metric.title} ${scores[metric.key]}`).join(', ')
   return <Popover title="Session scores" content={<ScoreChart scores={scores} />} placement="left">
     <Flex gap={token.marginXXS} wrap role="group" aria-label={label} style={{ display: 'inline-flex' }}>
-      {metrics.map(metric => <Tag key={metric.key} bordered={false} color={tagColors[metric.tone]} style={{ marginInlineEnd: 0, fontVariantNumeric: 'tabular-nums' }}>
+      {metrics.map(metric => <Tag key={metric.key} color={tagColors[metric.tone]} style={{ marginInlineEnd: 0, fontVariantNumeric: 'tabular-nums' }}>
         {metric.title[0]} {scores[metric.key]}
       </Tag>)}
     </Flex>

@@ -16,9 +16,8 @@ import { buildPlan, deleteLesson, updatePlanItem } from '../features/lessons/api
 import { filterLessons, LESSON_FAMILIES, LESSON_LEVELS, LESSON_TRACKS, startChoice, summarizeLessons } from '../features/lessons/presentation'
 import { useStartLesson } from '../features/lessons/useStartLesson'
 import { timesLabel } from '../features/memory/presentation'
-import { semanticTone } from '../theme/designSystem'
+import { semanticTone, statColumn } from '../theme/designSystem'
 
-const statColumn = { xs: 24, sm: 12, lg: 6 }
 const cardColumn = { xs: 24, md: 12, xl: 8 }
 
 function ForYouCard({ needs, onGenerate }) {
@@ -148,7 +147,7 @@ export default function LessonsPage() {
 
   const gridProps = { starting, onOpen: lesson => setOpenId(lesson.id), onStart: start }
 
-  return <Flex vertical gap={token.marginLG} className="page-content overview-page lessons-page">
+  return <Flex vertical gap={token.marginLG} className="overview-page">
     <PageHeader title="Lessons" description="Deliberate practice: fix your own mistakes, repeat in new sentences, and come back to it on schedule." />
 
     <Row gutter={[token.margin, token.margin]}>

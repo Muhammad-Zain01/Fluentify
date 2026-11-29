@@ -6,7 +6,7 @@ export const DEFAULT_VOICE = 'af_heart'
 export const PREVIEW_TEXT = "Hi! I'm your English tutor. Let's practice speaking together today."
 export const PREVIEW_TEXT_MAX = 200
 
-export const ACCENTS = [
+const ACCENTS = [
   { key: 'american', prefix: 'af_', label: 'American English' },
   { key: 'british', prefix: 'bf_', label: 'British English' },
 ]

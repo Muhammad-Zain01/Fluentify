@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getProgressStatus, refreshProgressReport } from './api'
 
-export const POLL_MS = 3000
+const POLL_MS = 3000
 
 /**
  * Status of the weekly report with Refresh and polling while one generates.

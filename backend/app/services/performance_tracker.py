@@ -20,7 +20,7 @@ from app.contracts.llm import LlmJsonError
 from app.contracts.persistence import PersistenceError
 from app.domain.performance import SessionPerformance
 from app.lib.logger import app_logger
-from app.lib.tasks import TaskSupervisor
+from app.lib.tasks import SingleTaskOwner, TaskSupervisor
 from app.repositories.sessions import SessionRepository
 from app.services.performance_evaluator import EvaluationError, PerformanceEvaluator
 
@@ -28,7 +28,7 @@ SendPerformance = Callable[[dict[str, Any]], Awaitable[None]]
 SendFailure = Callable[[], Awaitable[None]]
 
 
-class PerformanceTracker:
+class PerformanceTracker(SingleTaskOwner):
     def __init__(
         self,
         *,
@@ -61,14 +61,6 @@ class PerformanceTracker:
         # session keeps its scores but saves no personal memories.
         self.collect_memories = True
 
-    @property
-    def task(self) -> asyncio.Task | None:
-        return self._task
-
-    @property
-    def running(self) -> bool:
-        return self._task is not None and not self._task.done()
-
     def restore(self, session_id: UUID, pending_learner_messages: int) -> None:
         """Bind to the database session; a full pending batch is assessed right away."""
         self._session_id = session_id
@@ -82,11 +74,6 @@ class PerformanceTracker:
         self._pending += 1
         if self._pending >= self._every and not self.running:
             self._start()
-
-    def cancel(self) -> None:
-        if self.running:
-            self._task.cancel()
-        self._task = None
 
     def _start(self) -> None:
         self._pending = 0

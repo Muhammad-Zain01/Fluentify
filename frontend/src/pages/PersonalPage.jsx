@@ -50,7 +50,7 @@ export default function PersonalPage() {
   const placeholder = <LevelPlaceholder title={busy ? 'Generating your first report…' : 'No report yet'}
     description={busy ? 'This usually takes under a minute.' : 'Use Generate report above to review your last 7 days of conversations.'} />
 
-  return <Flex vertical gap={token.margin} className="page-content overview-page personal-page">
+  return <Flex vertical gap={token.margin} className="overview-page">
     <PageHeader title="Personal" description={shown ? `Weekly report · ${reportCoverage(shown)}` : 'Your level, your progress, and your weekly report.'}
       action={<Flex gap="small" wrap><CopyReportButton report={shown} history={history.reports} />{generate}</Flex>} />
     <ReportAlerts report={report} retrying={retrying} onRetry={retry} />

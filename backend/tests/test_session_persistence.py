@@ -90,7 +90,7 @@ class ConversationPersistenceTests(unittest.IsolatedAsyncioTestCase):
         )
         persistence.complete.assert_awaited_once_with(UUID(database_id), 0)
         self.assertNotEqual(second._database_session_id, database_id)
-        self.assertEqual(second.history, [])
+        self.assertEqual(second.conversations.snapshot(), [])
         await second._commit_user("A new conversation")
         self.assertEqual(persistence.append_message.await_count, 3)
 
@@ -121,7 +121,7 @@ class ConversationPersistenceTests(unittest.IsolatedAsyncioTestCase):
         await session.handle_event(
             {"type": "session.start", "protocol_version": 1, "database_session_id": str(identity)}
         )
-        self.assertEqual(session.history, persistence.start.return_value)
+        self.assertEqual(session.conversations.snapshot(), persistence.start.return_value)
         self.assertEqual(session._database_session_id, str(identity))
         ready = writer.send_control.call_args.args[0]
         self.assertTrue(ready["restored"])
@@ -148,7 +148,7 @@ class ConversationPersistenceTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(session.on_disconnect)
         session.started = True
         await session.handle_event({"type": "user.text", "text": "Hello"})
-        self.assertEqual(session.history, [])
+        self.assertEqual(session.conversations.snapshot(), [])
         session._turns.start.assert_not_awaited()
         self.assertEqual(writer.send_control.call_args.args[0]["message"], "Cannot save conversation.")
 
@@ -427,7 +427,7 @@ class PostgresPersistenceTests(RolledBackDatabaseTest):
                 ).all()
                 self.assertEqual([item.role for item in messages], ["user", "assistant"])
                 self.assertEqual(messages[0].content, "Hello")
-                self.assertEqual(messages[1].content, first.history[1]["content"])
+                self.assertEqual(messages[1].content, first.conversations.snapshot()[1]["content"])
             await first.on_disconnect()
             second = VoiceSession(
                 session_id=str(uuid4()),

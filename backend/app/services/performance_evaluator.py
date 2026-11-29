@@ -26,10 +26,10 @@ from app.domain.performance import (
 )
 from app.lib.logger import app_logger
 from app.lib.prompts import PromptLoader
+from app.services.transcript import transcript_line
 
 SCHEMA_NAME = "session_performance"
 MEMORY_AREAS_PLACEHOLDER = "{{MEMORY_AREAS}}"
-_SPEAKERS = {"user": "learner", "assistant": "tutor"}
 
 
 class EvaluationError(RuntimeError):
@@ -95,10 +95,6 @@ def system_prompt(template: str) -> str:
     )
 
 
-def _line(message: WindowMessage) -> str:
-    return f"{_SPEAKERS.get(message.role, message.role)}: {' '.join(message.content.split())}"
-
-
 def build_request(
     batch: list[WindowMessage], previous: PerformanceSnapshot | None, *, today: date | None = None
 ) -> str:
@@ -108,8 +104,11 @@ def build_request(
         previous_text = json.dumps(
             {"scores": previous.scores.model_dump(), "summary": previous.summary}, ensure_ascii=False
         )
-    context = "\n".join(_line(message) for message in batch if not message.assessed) or "none"
-    new = "\n".join(_line(message) for message in batch if message.assessed)
+    context = (
+        "\n".join(transcript_line(message.role, message.content) for message in batch if not message.assessed)
+        or "none"
+    )
+    new = "\n".join(transcript_line(message.role, message.content) for message in batch if message.assessed)
     # The date lets the model turn "next Tuesday" into an event date.
     return (
         f"Today's date: {(today or datetime.now(UTC).date()).isoformat()}\n\n"

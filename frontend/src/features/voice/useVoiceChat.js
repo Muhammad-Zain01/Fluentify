@@ -614,7 +614,6 @@ export default function useVoiceChat(notify, databaseSessionId, audio = {}) {
       socket.onopen = () => {
         socket.send(JSON.stringify({ type: 'session.start', protocol_version: PROTOCOL_VERSION, resume_token: resumeRef.current,
           ...(databaseIdRef.current ? { database_session_id: databaseIdRef.current } : {}),
-          capabilities: { ui_cards: true },
           preferences: { speech_speed: audioSettingsRef.current.speechSpeed ?? 1 } }))
       }
       socket.onmessage = event => {

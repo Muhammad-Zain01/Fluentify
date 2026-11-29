@@ -16,8 +16,8 @@ from app.services.session_titles import (
     SessionTitleService,
     SessionTitleWriter,
     TitleError,
-    build_transcript,
 )
+from app.services.transcript import format_transcript
 
 TRANSCRIPT = [
     {"role": "user", "content": "I want to  practise a job interview."},
@@ -43,7 +43,7 @@ class TitleRulesTests(unittest.TestCase):
 
     def test_transcript_labels_speakers(self):
         self.assertEqual(
-            build_transcript(TRANSCRIPT),
+            format_transcript(TRANSCRIPT),
             "learner: I want to practise a job interview.\ntutor: Sure! Tell me about yourself.",
         )
 

@@ -1,13 +1,12 @@
 """Short PostgreSQL transactions for loading and patching learner settings."""
 
-from asyncpg import PostgresError
 from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.contracts.settings import SettingsChanges, SettingsError
 from app.domain.settings import LearnerPreferences
+from app.lib.database_errors import DATABASE_ERRORS
 from app.lib.logger import app_logger
 from app.models import LearnerSettings
 
@@ -30,7 +29,7 @@ class SettingsRepository:
             async with self._session_factory() as session:
                 row = await session.get(LearnerSettings, 1)
                 return preferences(row) if row is not None else LearnerPreferences()
-        except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
+        except DATABASE_ERRORS as error:
             app_logger.error("database.settings.failed", exception=error, operation="load")
             raise SettingsError(
                 "Settings are unavailable. Check the database and run alembic upgrade head."
@@ -48,6 +47,6 @@ class SettingsRepository:
                 saved = preferences(row)
             # The transaction has committed before the service can publish this value.
             return saved
-        except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
+        except DATABASE_ERRORS as error:
             app_logger.error("database.settings.failed", exception=error, operation="save")
             raise SettingsError("Settings could not be saved. Please try again.") from None

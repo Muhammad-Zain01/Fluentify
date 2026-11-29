@@ -2,12 +2,12 @@
 
 A React + Ant Design app with routed dashboard, sessions, and conversation pages, hands-free voice input, automatic streamed voice playback, and replay. Voice replies are always enabled. Sessions and text messages are stored by the backend in PostgreSQL; replay audio remains browser-session-only. Frontend UI conventions are documented in [AGENTS.md](../AGENTS.md).
 
-The main tutor instructions live in [backend/prompt.md](../backend/prompt.md). The LLM service reads this file for every reply, so prompt edits apply to the next request. Responses have no prompt-imposed sentence or word limit; ask for a detailed explanation or story to test longer streamed speech.
+The main tutor instructions live in [backend/prompts/tutor.md](../backend/prompts/tutor.md). The LLM service reads this file for every reply, so prompt edits apply to the next request. Responses have no prompt-imposed sentence or word limit; ask for a detailed explanation or story to test longer streamed speech.
 
 ## Run
 
 After completing frontend and backend setup, run `./start.sh` from the project
-root to start both together. It runs this frontend with `yarn dev`; Ctrl+C stops
+root to start both together. It runs this frontend with `npm run dev`; Ctrl+C stops
 both services. See the [project guide](../README.md).
 
 Start the backend and its local Kokoro-FastAPI speech service using the commands in [backend/README.md](../backend/README.md). For local speech, download the Parakeet transcription model (`python scripts/download_parakeet.py`). Then open **Settings** in the app to add an OpenRouter, OpenAI or Anthropic API key and, if you like, switch speech to a cloud provider. The combined launcher waits for speech readiness before starting the backend on port 8000.
@@ -42,18 +42,19 @@ src/
   components/chat/     Chat presentation and message components
   features/sessions/   Session API, loaders, and creation hook
   features/voice/      Voice hook, protocol, playback, and speech detection
-  lib/                 Shared HTTP client and backend URL
+  features/settings/   Profile, AI providers, keys and speech setup
+  lib/                 Shared HTTP client, date formats and small shared hooks
 ```
 
 Add future routes to `src/app/router.jsx`, URLs to `src/app/paths.js`, and page components to `src/pages/`. Keep feature behavior under `src/features/` and reusable presentation under `src/components/`; no global state library is needed for this structure.
 
-Navigating away releases microphones, sockets, playback, and pending requests without completing the database session. New conversation explicitly resets the old session after successful creation. Sending a message or starting voice connects and restores the backend's bounded recent history. Existing messages are not duplicated on reconnect. Audio replay cannot survive a page reload because audio is not stored by the backend. The existing voice handshake validates database existence/status; malformed route IDs are rejected immediately. Completed-session transcript browsing is not implemented by the existing API/UI. Dashboard metrics remain explicitly labelled demo data.
+Navigating away releases microphones, sockets, playback, and pending requests without completing the database session. New conversation explicitly resets the old session after successful creation. Sending a message or starting voice connects and restores the backend's bounded recent history. Existing messages are not duplicated on reconnect. Audio replay cannot survive a page reload because audio is not stored by the backend. The existing voice handshake validates database existence/status; malformed route IDs are rejected immediately. Completed-session transcript browsing is not implemented by the existing API/UI.
 
 ### Production hosting
 
 Run `npm run build` and serve `dist/`. With browser-history routing, the production host must fall back to `index.html` for frontend routes such as `/sessions/<uuid>`; do not rewrite API requests or missing static assets. Vite dev/preview already provide SPA fallback. For a subdirectory deployment, configure both Vite's `base` and the router's `basename`; the default deployment is at `/`.
 
-Run `npm audit` before a public deployment. Verification found 8 advisories (2 moderate, 6 high) in the existing build-tool dependency chains, including Tailwind and the static-copy plugin. Suggested forced fixes include breaking upgrades/downgrades; these are not applied as part of a routing refactor. The build also reports a large shared dependency chunk, although page and speech-model loading are split on demand.
+Run `npm audit` before a public deployment and review its advice before applying forced upgrades. The build reports a large shared dependency chunk, although page and speech-model loading are split on demand.
 
 ## API contract
 
@@ -68,6 +69,8 @@ npm run lint
 npm test
 npm run build
 ```
+
+Tests that need a module loaded with fake dependencies use `tests/support/loadModule.js`.
 
 ## Voice detection and interruption
 

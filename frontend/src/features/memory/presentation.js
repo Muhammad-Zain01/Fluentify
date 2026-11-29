@@ -1,3 +1,5 @@
+import { fullDate } from '../../lib/dates.js'
+
 // Labels and grouping for the learner's memory. The backend owns the values
 // (app/domain/memory.py and app/domain/mistakes.py); these only describe them.
 
@@ -16,13 +18,12 @@ export const MISTAKE_CATEGORIES = [
 
 export const STATUS_LABELS = { active: 'Active', completed: 'Completed', past: 'Past' }
 
-const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 
 export function formatMemoryDate(value) {
   if (!value) return ''
   // Plain dates (YYYY-MM-DD) are calendar days, not instants: read them as local dates.
   const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : new Date(value)
-  return Number.isNaN(date.getTime()) ? '' : dateFormat.format(date)
+  return Number.isNaN(date.getTime()) ? '' : fullDate.format(date)
 }
 
 /** A local calendar day as YYYY-MM-DD, comparable with stored event dates. */

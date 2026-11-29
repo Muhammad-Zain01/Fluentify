@@ -7,9 +7,8 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from asyncpg import PostgresError
 from sqlalchemy import RowMapping, Text, case, cast, func, or_, select, update
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.contracts.vocabulary import (
@@ -21,6 +20,7 @@ from app.contracts.vocabulary import (
     VocabularyRecord,
 )
 from app.domain.vocabulary import normalize_term, renamed_synonyms
+from app.lib.database_errors import DATABASE_ERRORS
 from app.lib.logger import app_logger
 from app.models import VocabularyItem
 
@@ -75,7 +75,7 @@ class VocabularyRepository:
                 raise DuplicateVocabulary("This item is already in your vocabulary.") from None
             app_logger.error("database.vocabulary.failed", exception=error, operation=operation)
             raise VocabularyError("Your vocabulary could not be saved. Please try again.") from None
-        except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
+        except DATABASE_ERRORS as error:
             app_logger.error("database.vocabulary.failed", exception=error, operation=operation)
             raise VocabularyError("Your vocabulary is unavailable right now. Please try again.") from None
 

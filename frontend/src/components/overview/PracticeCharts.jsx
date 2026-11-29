@@ -19,7 +19,7 @@ function ActivityTooltip({ active, payload, label }) {
   </Card>
 }
 
-export function DistributionChart({ data, value, caption, small = false, label }) {
+function DistributionChart({ data, value, caption, small = false, label }) {
   const { token } = theme.useToken()
   const screens = Grid.useBreakpoint()
   const [active, setActive] = useState(null)

@@ -10,12 +10,12 @@ from __future__ import annotations
 import logging
 from uuid import UUID
 
-from app import settings
 from app.contracts.llm import EmbeddingError, TextEmbedder
-from app.contracts.vocabulary import EMBEDDING_DIMENSIONS, VocabularyError, VocabularyRecord
+from app.contracts.vocabulary import VocabularyError, VocabularyRecord
 from app.domain.vocabulary_suggestions import embedding_text
 from app.lib.logger import app_logger
 from app.repositories.vocabulary import VocabularyRepository
+from app.services.meaning import MeaningIndex
 
 # Changing any of these changes what an item means, so its vector is rewritten.
 MEANING_FIELDS = frozenset(
@@ -24,7 +24,7 @@ MEANING_FIELDS = frozenset(
 BATCH_SIZE = 256
 
 
-class VocabularyEmbeddings:
+class VocabularyEmbeddings(MeaningIndex):
     def __init__(
         self,
         embedder: TextEmbedder,
@@ -33,15 +33,8 @@ class VocabularyEmbeddings:
         model: str | None = None,
         timeout: float | None = None,
     ) -> None:
-        self._embedder = embedder
+        super().__init__(embedder, model=model, timeout=timeout)
         self._repository = repository
-        self.model = model or settings.EMBEDDING_MODEL
-        self._timeout = timeout or settings.EMBEDDING_TIMEOUT_SECONDS
-
-    async def _embed(self, texts: list[str]) -> list[list[float]]:
-        return await self._embedder.embed(
-            texts, model=self.model, dimensions=EMBEDDING_DIMENSIONS, timeout=self._timeout
-        )
 
     async def query(self, text: str) -> list[float]:
         """The meaning vector of a search text; raises EmbeddingError."""

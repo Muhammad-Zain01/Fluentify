@@ -26,6 +26,10 @@ from app.domain.progress import (
 CHARS_PER_TOKEN = 4
 
 
+def _learner_texts(messages: list[ConversationMessage]) -> list[str]:
+    return [message.content for message in messages if message.role == "user"]
+
+
 @dataclass(frozen=True)
 class Segment:
     key: SegmentKey
@@ -35,7 +39,7 @@ class Segment:
 
     @property
     def learner_texts(self) -> list[str]:
-        return [message.content for message in self.messages if message.role == "user"]
+        return _learner_texts(self.messages)
 
     @property
     def learner_words(self) -> int:
@@ -50,7 +54,7 @@ class Week:
 
     @property
     def learner_texts(self) -> list[str]:
-        return [message.content for message in self.messages if message.role == "user"]
+        return _learner_texts(self.messages)
 
     @property
     def session_count(self) -> int:

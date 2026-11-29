@@ -14,10 +14,8 @@ from datetime import date, datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
-from asyncpg import PostgresError
 from sqlalchemy import and_, case, delete, func, literal_column, null, or_, select, update
 from sqlalchemy.dialects.postgresql import JSONB, insert
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.contracts.memory import (
@@ -31,6 +29,7 @@ from app.contracts.memory import (
 from app.domain.memory import MemoryCategory, MemoryKind, MemoryStatus, PersonalMemoryDraft
 from app.domain.mistakes import MAX_RECENT_EXAMPLES, MistakeObservation
 from app.domain.performance import Category
+from app.lib.database_errors import DATABASE_ERRORS
 from app.lib.logger import app_logger
 from app.models import MistakePattern, PersonalMemory
 
@@ -159,7 +158,7 @@ class MemoryRepository:
                 yield session
         except MemoryStorageError:
             raise
-        except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
+        except DATABASE_ERRORS as error:
             app_logger.error("database.memory.failed", exception=error, operation=operation)
             raise MemoryStorageError(
                 "Your learning memory is unavailable right now. Please try again."

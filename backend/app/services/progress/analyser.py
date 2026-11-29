@@ -15,13 +15,13 @@ from dataclasses import dataclass
 from pydantic import ValidationError
 
 from app.contracts.llm import LlmClient, LlmJsonError
-from app.contracts.progress import ConversationMessage
 from app.domain.mistakes import PATTERNS
 from app.domain.progress import SKILLS, AnalysedSegment, SegmentAnalysis, segment_json_schema
 from app.lib.logger import app_logger
 from app.lib.prompts import PromptLoader
 from app.repositories.progress import ProgressRepository
 from app.services.progress.collector import Segment
+from app.services.transcript import transcript_line
 
 SCHEMA_NAME = "conversation_segment_analysis"
 SEGMENT_PROMPT_VERSION = "2026-10-16.1"
@@ -29,7 +29,6 @@ SEGMENT_PROMPT_VERSION = "2026-10-16.1"
 SEGMENT_MAX_TOKENS = 8000
 SKILLS_PLACEHOLDER = "{{SKILLS}}"
 PATTERNS_PLACEHOLDER = "{{PATTERNS}}"
-_SPEAKERS = {"user": "learner", "assistant": "tutor"}
 
 
 @dataclass(frozen=True)
@@ -49,13 +48,11 @@ def segment_prompt(template: str) -> str:
     return template.replace(SKILLS_PLACEHOLDER, skills).replace(PATTERNS_PLACEHOLDER, patterns)
 
 
-def _line(message: ConversationMessage) -> str:
-    return f"{_SPEAKERS.get(message.role, message.role)}: {' '.join(message.content.split())}"
-
-
 def segment_request(segment: Segment) -> str:
-    context = "\n".join(_line(message) for message in segment.context) or "none"
-    conversation = "\n".join(_line(message) for message in segment.messages)
+    context = (
+        "\n".join(transcript_line(message.role, message.content) for message in segment.context) or "none"
+    )
+    conversation = "\n".join(transcript_line(message.role, message.content) for message in segment.messages)
     return (
         f"Learner messages in this segment: {len(segment.learner_texts)}; "
         f"learner words: {segment.learner_words}.\n\n"

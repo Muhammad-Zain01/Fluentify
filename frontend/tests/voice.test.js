@@ -1051,8 +1051,6 @@ test('visual cards stream in order, stay hidden with the reply, and survive the 
   const app = await loadHook()
   try {
     await app.hook.sendText('Yesterday I go to work.')
-    const handshake = app.sent.map(value => typeof value === 'string' ? JSON.parse(value) : null).find(value => value?.type === 'session.start')
-    assert.deepEqual(handshake.capabilities, { ui_cards: true })
     const card = { type: 'correction', data: { items: [{ original: 'Yesterday I go to work.', corrected: 'Yesterday I went to work.', reason: 'Use the past tense.' }] } }
     const ws = app.sockets[0]
     ws.receive({ type: 'turn.started', turn_id: id })

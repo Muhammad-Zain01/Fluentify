@@ -25,7 +25,7 @@ from app.domain.ai_settings import (
     clean_api_key,
     key_hint,
 )
-from app.lib.audio import pcm16_to_wav
+from app.services.voice.synthesis import synthesize_wav
 
 _PROVIDER_FIELDS = ("llm_provider", "stt_provider", "tts_provider")
 
@@ -94,17 +94,10 @@ class AiSettingsService:
             raise InvalidAiSetting(str(error)) from None
         if not self.key(provider):
             raise InvalidAiSetting(f"Add your {PROVIDER_NAMES[provider]} API key first.")
-        adapter = self._runtime.create_cloud_tts(choice)
         try:
-            async with asyncio.timeout(90):
-                pcm, rate = await adapter.synthesize(text)
+            return await synthesize_wav(self._runtime.create_cloud_tts(choice), text)
         except (TtsConnectionError, TtsConfigError, TimeoutError) as error:
             raise AiSettingsError("The voice preview could not be created. Please try again.") from error
-        finally:
-            await adapter.close()
-        if not pcm or len(pcm) % 2:
-            raise AiSettingsError("The voice preview could not be created. Please try again.")
-        return pcm16_to_wav(pcm, rate)
 
     async def save_key(self, provider: str, value: str) -> KeyCheck:
         self._require_provider(provider)

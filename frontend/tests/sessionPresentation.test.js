@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { filterSessions, formatDuration, formatSessionDate, sessionDate, sessionTitle, summarizeSessions, weeklyActivity } from '../src/features/sessions/presentation.js'
+import { filterSessions, formatDuration, formatSessionDate, sessionDate, sessionTitle, summarizeSessions } from '../src/features/sessions/presentation.js'
 import { appTheme, chartDimensions, chatDimensions, shellDimensions } from '../src/theme/designSystem.js'
 
 const now = new Date(2026, 9, 14, 12)
@@ -14,13 +14,6 @@ const sessions = [
 test('summaries count real records and use local Monday boundaries, excluding future dates', () => {
   assert.deepEqual(summarizeSessions(sessions, now), { total: 4, messages: 9, thisWeek: 2 })
   assert.deepEqual(summarizeSessions([], now), { total: 0, messages: 0, thisWeek: 0 })
-})
-
-test('weekly activity uses local calendar days and excludes future records', () => {
-  const activity = weeklyActivity(sessions, now)
-  assert.equal(activity.length, 7)
-  assert.deepEqual(activity.map(day => day.count), [0, 0, 0, 1, 1, 0, 1])
-  assert.equal(new Set(activity.map(day => day.key)).size, 7)
 })
 
 test('search and date filters combine without mutating original records', () => {

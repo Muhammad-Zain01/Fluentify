@@ -15,9 +15,9 @@ from uuid import UUID
 from app import settings
 from app.contracts.llm import EmbeddingError, TextEmbedder
 from app.contracts.memory import MemoryStorageError, PersonalMemoryRecord
-from app.contracts.vocabulary import EMBEDDING_DIMENSIONS
 from app.lib.logger import app_logger
 from app.repositories.memory import MemoryRepository
+from app.services.meaning import MeaningIndex
 
 BATCH_SIZE = 128
 
@@ -26,7 +26,7 @@ def memory_text(memory: PersonalMemoryRecord) -> str:
     return f"{memory['label']}: {memory['value']}"
 
 
-class MemoryEmbeddings:
+class MemoryEmbeddings(MeaningIndex):
     def __init__(
         self,
         embedder: TextEmbedder,
@@ -35,17 +35,10 @@ class MemoryEmbeddings:
         model: str | None = None,
         timeout: float | None = None,
     ) -> None:
-        self._embedder = embedder
+        super().__init__(embedder, model=model, timeout=timeout)
         self._repository = repository
-        self.model = model or settings.EMBEDDING_MODEL
-        self._timeout = timeout or settings.EMBEDDING_TIMEOUT_SECONDS
         # One backfill at a time; a second request while one runs is already covered by it.
         self._lock = asyncio.Lock()
-
-    async def _embed(self, texts: list[str]) -> list[list[float]]:
-        return await self._embedder.embed(
-            texts, model=self.model, dimensions=EMBEDDING_DIMENSIONS, timeout=self._timeout
-        )
 
     async def recall(self, text: str, *, today: date) -> list[PersonalMemoryRecord]:
         """Memories related to `text`; raises EmbeddingError or MemoryStorageError."""

@@ -1,5 +1,4 @@
-const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+import { clockTime, fullDate } from '../../lib/dates.js'
 
 export function sessionDate(value) {
   if (!value) return null
@@ -9,7 +8,7 @@ export function sessionDate(value) {
 
 export function formatSessionDate(value) {
   const date = sessionDate(value)
-  return date ? { date: dateFormat.format(date), time: timeFormat.format(date) } : { date: 'Not available', time: '' }
+  return date ? { date: fullDate.format(date), time: clockTime.format(date) } : { date: 'Not available', time: '' }
 }
 
 export function formatDuration(seconds) {
@@ -49,22 +48,4 @@ export function summarizeSessions(sessions, now = new Date()) {
       return date && date >= weekStart && date <= now
     }).length,
   }
-}
-
-export function weeklyActivity(sessions, now = new Date()) {
-  return Array.from({ length: 7 }, (_, index) => {
-    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-    start.setDate(start.getDate() - 6 + index)
-    const end = new Date(start)
-    end.setDate(end.getDate() + 1)
-    return {
-      key: start.getTime(),
-      label: start.toLocaleDateString(undefined, { weekday: 'short' }),
-      date: dateFormat.format(start),
-      count: sessions.filter(session => {
-        const date = sessionDate(session.created_at)
-        return date && date >= start && date < end && date <= now
-      }).length,
-    }
-  })
 }

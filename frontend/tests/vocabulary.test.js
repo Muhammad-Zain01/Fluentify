@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { readFile } from 'node:fs/promises'
 import vm from 'node:vm'
 import {
-  CATEGORIES, categoryDistribution, categoryLabel, highlightParts, typeLabel, typeTag, vocabularyFilters, vocabularyQuery,
+  CATEGORIES, highlightParts, typeLabel, typeTag, vocabularyFilters, vocabularyQuery,
 } from '../src/features/vocabulary/presentation.js'
 
 test('vocabulary filters accept only known values from the URL', () => {
@@ -43,29 +43,14 @@ test('type tags use the part of speech for words and the type otherwise', () => 
   assert.deepEqual(typeTag({ item_type: 'word', part_of_speech: 'preposition' }), { label: 'Preposition', color: 'default' })
 })
 
-test('category distribution keeps the four largest and groups the rest', () => {
-  const rows = [
-    { category: 'phrasal_verbs', count: 50 }, { category: 'connectors', count: 20 }, { category: 'money', count: 10 },
-    { category: 'travel', count: 10 }, { category: 'health', count: 6 }, { category: null, count: 4 },
-  ]
-  assert.deepEqual(categoryDistribution(rows), [
-    { name: 'Phrasal verbs', count: 50, value: 50 }, { name: 'Connectors', count: 20, value: 20 },
-    { name: 'Money', count: 10, value: 10 }, { name: 'Travel', count: 10, value: 10 }, { name: 'Others', count: 10, value: 10 },
-  ])
-  assert.deepEqual(categoryDistribution([{ category: 'money', count: 3 }]), [{ name: 'Money', count: 3, value: 100 }])
-  assert.deepEqual(categoryDistribution([]), [])
-})
-
 test('type labels are readable and unknown types pass through', () => {
   assert.equal(typeLabel('phrasal_verb'), 'Phrasal verb')
   assert.equal(typeLabel('other'), 'other')
 })
 
-test('category labels cover every backend category and unknown ones pass through', () => {
+test('the category list covers every backend category once', () => {
   assert.equal(CATEGORIES.length, 18)
   assert.equal(new Set(CATEGORIES.map(category => category.value)).size, 18)
-  assert.equal(categoryLabel('alternatives'), 'Better word choices')
-  assert.equal(categoryLabel('other'), 'other')
 })
 
 test('live suggestions keep only well-formed items', async () => {

@@ -2,7 +2,7 @@ import { useLayoutEffect } from 'react'
 import { App as AntApp, ConfigProvider, theme } from 'antd'
 import { RouterProvider } from 'react-router/dom'
 import { router } from './app/router'
-import { appTheme, chartDimensions, chatDimensions, componentDefaults, pressable, shellDimensions } from './theme/designSystem'
+import { appTheme, chartDimensions, chatDimensions, componentDefaults, pressable } from './theme/designSystem'
 
 function ThemedApplication() {
   const { token } = theme.useToken()
@@ -20,11 +20,9 @@ function ThemedApplication() {
     for (const [name, value] of Object.entries(variables)) document.documentElement.style.setProperty(name, value)
   }, [token])
   return <AntApp style={{
-    '--page-padding': `${token.paddingXL}px`,
     '--space-sm': `${token.paddingSM}px`,
     '--space': `${token.padding}px`,
     '--space-lg': `${token.paddingLG}px`,
-    '--page-width': `${shellDimensions.content}px`,
     '--chart-height': `${chartDimensions.plotHeight}px`,
     '--chat-width': `${chatDimensions.width}px`,
     '--chat-height': `${chatDimensions.height}px`,

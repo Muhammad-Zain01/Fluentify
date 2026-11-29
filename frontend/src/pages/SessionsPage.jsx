@@ -65,7 +65,7 @@ export default function SessionsPage() {
     setDates(null)
   }
 
-  return <Flex vertical gap={token.margin} className="page-content overview-page sessions-page">
+  return <Flex vertical gap={token.margin} className="overview-page">
     <PageHeader title="Sessions" description="Your conversations, ready to pick up again." />
     <SessionMetrics summary={summarizeSessions(sessions, new Date(asOf))} />
     <SessionsTable sessions={visible} filtered={filtered} onDelete={confirmDelete} deleting={deleting} toolbar={<>

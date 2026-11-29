@@ -7,12 +7,10 @@ import MetricCard from '../components/overview/MetricCard'
 import DashboardCreditsCard from '../components/overview/DashboardCreditsCard'
 import DashboardPanels from '../components/overview/DashboardPanels'
 import { calendarDate, durationLabel, greeting, levelTrend, toMinutes, trend } from '../features/dashboard/presentation'
-import { chartDimensions } from '../theme/designSystem'
+import { chartDimensions, statColumn } from '../theme/designSystem'
 
 const PracticeCharts = lazy(() => import('../components/overview/PracticeCharts'))
 // Four stat cards: one per row on phones, two per row on tablets, all four in one row from laptops up.
-const statColumn = { xs: 24, sm: 12, lg: 6 }
-
 function LevelMetric({ level }) {
   if (!level) return <MetricCard title="Your level" icon={<TrophyOutlined />} value="—" caption="Generate a report to see your level" />
   const previous = level.previous ? `from ${level.previous.code} · ` : ''
@@ -40,7 +38,7 @@ export default function DashboardPage() {
   const { token } = theme.useToken()
   const revalidator = useRevalidator()
   const { credits } = dashboard
-  return <Flex vertical gap={token.margin} className="page-content overview-page dashboard-page">
+  return <Flex vertical gap={token.margin} className="overview-page">
     <PageHeader title="Dashboard" description={greeting(dashboard.learner.name)} action={<Flex gap="small" align="center" style={{ padding: token.paddingXS, border: `${token.lineWidth}px solid ${token.colorBorderSecondary}`, borderRadius: token.borderRadius, background: token.colorBgContainer }}><CalendarOutlined /><Typography.Text style={{ fontSize: token.fontSizeSM }}>{calendarDate(dashboard.today.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</Typography.Text></Flex>} />
     <Row gutter={[token.margin, token.margin]}>
       <Col {...statColumn}><LevelMetric level={dashboard.level} /></Col>

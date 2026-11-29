@@ -297,11 +297,6 @@ class VoiceSession:
                 return
         preferences = payload.get("preferences") if isinstance(payload.get("preferences"), dict) else {}
         self._turns.speech_speed = speech_speed(preferences.get("speech_speed"))
-        client_capabilities = (
-            payload.get("capabilities") if isinstance(payload.get("capabilities"), dict) else {}
-        )
-        # Visual cards are only prompted for clients that can render them.
-        self._turns.ui_cards = client_capabilities.get("ui_cards") is True
         if self._persistence is not None and not await self._registry.claim_timing(self):
             await self._send_session_error(
                 "session_in_use",
@@ -363,13 +358,12 @@ class VoiceSession:
                 capabilities={
                     "batch_stt": bool(self._deps.batch_stt_available()),
                     "active_time": self._persistence is not None,
-                    "ui_cards": self._turns.ui_cards,
                 },
                 restored=restored,
                 performance=performance,
                 vocabulary=vocabulary,
                 lesson=lesson,
-                history=([_client_message(m) for m in self.history] if restored else None),
+                history=([_client_message(m) for m in self.conversations.snapshot()] if restored else None),
             )
         )
         app_logger.event(
@@ -523,9 +517,9 @@ class VoiceSession:
         except PersistenceError:
             stored = None
         suggestions = self._suggestions.restore(database_id, stored)
-        if suggestions is None and self.history:
+        if suggestions is None and self.conversations.snapshot():
             # A resumed conversation without suggestions gets them without waiting for a reply.
-            self._suggestions.on_reply(self.history)
+            self._suggestions.on_reply(self.conversations.snapshot())
         return suggestions
 
     def _on_reply_saved(self) -> None:
@@ -597,11 +591,6 @@ class VoiceSession:
         await self._writer.send_control(
             protocol.event("lesson.state", session_id=self.session_id, lesson=state)
         )
-
-    @property
-    def history(self) -> list[dict[str, str]]:
-        """Compatibility view; conversation state is owned by ConversationBuffer."""
-        return self.conversations.snapshot()
 
     async def _handle_user_text(self, payload: dict) -> None:
         text = payload.get("text")
@@ -807,12 +796,14 @@ class VoiceSession:
         self.closed = True
         await self._registry.release_timing(self)
         # Reconnection can happen while provider cleanup is still awaiting I/O.
-        if self.history:
+        if self.conversations.snapshot():
             self._registry.conversations.store(
-                self.resume_token, self.history, database_session_id=self._database_session_id
+                self.resume_token,
+                self.conversations.snapshot(),
+                database_session_id=self._database_session_id,
             )
         await self._shutdown(reason="disconnect", keep_history=True)
-        self._registry.conversations.refresh(self.resume_token, self.history)
+        self._registry.conversations.refresh(self.resume_token, self.conversations.snapshot())
 
     async def _shutdown(self, *, reason: str, keep_history: bool) -> None:
         # Run every cleanup even if one provider or persistence operation fails.

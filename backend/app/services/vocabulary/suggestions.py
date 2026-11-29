@@ -32,15 +32,16 @@ from app.domain.vocabulary_suggestions import (
 )
 from app.lib.logger import app_logger
 from app.lib.prompts import PromptLoader
-from app.lib.tasks import TaskSupervisor
+from app.lib.tasks import SingleTaskOwner, TaskSupervisor
 from app.repositories.sessions import SessionRepository
 from app.repositories.vocabulary import VocabularyRepository
+from app.services.transcript import format_transcript
 from app.services.vocabulary.embeddings import VocabularyEmbeddings
 
 SendSuggestions = Callable[[dict], Awaitable[None]]
-SendRegeneration = Callable[[str, str | None], Awaitable[None]]
-_SPEAKERS = {"user": "learner", "assistant": "tutor"}
-# Caps include the model's reasoning, not just the short JSON answer.
+SendRegeneration = Callable[
+    [str, str | None], Awaitable[None]
+]  # Caps include the model's reasoning, not just the short JSON answer.
 SCENARIO_MAX_TOKENS = 1500
 PICKS_MAX_TOKENS = 2500
 
@@ -75,14 +76,6 @@ def picks_json_schema() -> dict:
     }
 
 
-def build_transcript(messages: list[HistoryMessage]) -> str:
-    return "\n".join(
-        f"{_SPEAKERS.get(message['role'], message['role'])}: {' '.join(message['content'].split())}"
-        for message in messages
-        if message["content"].strip()
-    )
-
-
 def candidate_lines(candidates: dict[str, VocabularyCandidate]) -> str:
     return "\n".join(
         f"{key} | {item['term']} | {item['part_of_speech'] or item['item_type'].replace('_', ' ')} | "
@@ -95,7 +88,7 @@ class SuggestionError(RuntimeError):
     """The model's answer could not be used."""
 
 
-class VocabularySuggester:
+class VocabularySuggester(SingleTaskOwner):
     def __init__(
         self,
         *,
@@ -132,14 +125,6 @@ class VocabularySuggester:
         self._task: asyncio.Task | None = None
         # Last step reached by the running update, for failure logs.
         self._stage = "scenario"
-
-    @property
-    def task(self) -> asyncio.Task | None:
-        return self._task
-
-    @property
-    def running(self) -> bool:
-        return self._task is not None and not self._task.done()
 
     def current(self) -> list[dict]:
         """Suggested words the learner has not used yet, for the tutor's context."""
@@ -178,9 +163,7 @@ class VocabularySuggester:
         self._tasks.start(self._publish(self._session_id, state))
 
     def cancel(self) -> None:
-        if self.running:
-            self._task.cancel()
-        self._task = None
+        super().cancel()
         self._regenerating = False
 
     async def _run(
@@ -243,7 +226,7 @@ class VocabularySuggester:
         """New suggestions, or None to keep the current ones."""
         if not any(message["role"] == "user" and message["content"].strip() for message in messages):
             return None
-        transcript = build_transcript(messages)
+        transcript = format_transcript(messages)
         previous = self.state
         raw = await self._llm.complete_json(
             self._scenario_prompt.load(),

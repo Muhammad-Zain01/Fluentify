@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 from collections.abc import AsyncIterator
 from typing import Any
@@ -20,6 +19,7 @@ from app.contracts.llm import (
     TextDelta,
     ToolCallDelta,
 )
+from app.lib.llm.answers import INCOMPLETE_REPLY, UNAVAILABLE, json_answer
 from app.lib.logger import app_logger
 
 # OpenAI's reasoning models reject sampling settings, and their hidden reasoning
@@ -51,16 +51,14 @@ class ChatCompletionsLlm:
             )
         except Exception as error:
             app_logger.error("llm.provider.failed", exception=error)
-            yield StreamError("The language model is unavailable. Please try again.", "connect")
+            yield StreamError(UNAVAILABLE, "connect")
             return
         finish_reason: str | None = None
         usage: dict[str, Any] | None = None
         try:
             async for chunk in stream:
                 if getattr(chunk, "error", None):
-                    yield StreamError(
-                        "The language model could not complete the reply. Please try again.", "stream"
-                    )
+                    yield StreamError(INCOMPLETE_REPLY, "stream")
                     return
                 for event in _chunk_events(chunk):
                     yield event
@@ -71,7 +69,7 @@ class ChatCompletionsLlm:
                     usage = _usage_to_dict(chunk.usage)
         except Exception as error:
             app_logger.error("llm.provider.failed", exception=error)
-            yield StreamError("The language model is unavailable. Please try again.", "stream")
+            yield StreamError(UNAVAILABLE, "stream")
             return
         finally:
             await stream.close()
@@ -118,22 +116,15 @@ class ChatCompletionsLlm:
             )
         except Exception as error:
             app_logger.error("llm.provider.failed", exception=error)
-            raise LlmJsonError("The language model is unavailable. Please try again.") from error
+            raise LlmJsonError(UNAVAILABLE) from error
         choices = getattr(response, "choices", None) or []
         message = getattr(choices[0], "message", None) if choices else None
         content = getattr(message, "content", None)
-        if choices and getattr(choices[0], "finish_reason", None) == "length":
-            # A cut-off answer may still parse; never treat it as complete.
-            raise LlmJsonError("The language model answer was cut off before it finished.")
-        if getattr(message, "refusal", None) or not content:
-            raise LlmJsonError("The language model returned no structured content.")
-        try:
-            parsed = json.loads(content)
-        except json.JSONDecodeError as error:
-            raise LlmJsonError(f"The language model returned invalid JSON: {error}") from error
-        if not isinstance(parsed, dict):
-            raise LlmJsonError("The language model returned JSON that is not an object.")
-        return parsed
+        return json_answer(
+            content,
+            cut_off=bool(choices) and getattr(choices[0], "finish_reason", None) == "length",
+            refused=bool(getattr(message, "refusal", None)),
+        )
 
     async def embed(
         self, texts: list[str], *, model: str, dimensions: int, timeout: float | None = None

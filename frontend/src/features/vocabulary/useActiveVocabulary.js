@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { listVocabulary } from './api'
 
 // The session panel's Practising tab lists up to this many; the rest are on the Vocabulary page.
-export const SESSION_VOCABULARY_LIMIT = 100
+const SESSION_VOCABULARY_LIMIT = 100
 
 // Active items for the session panel. Reloads when the tab regains focus, so
 // changes made on the Vocabulary page in another tab show up without a refresh.

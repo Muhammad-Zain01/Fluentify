@@ -1,9 +1,5 @@
+import { settle } from '../../lib/settle.js'
 import { getProgressStatus, listProgressReports } from '../progress/api'
-
-const settle = promise => promise.then(
-  data => ({ data, error: null }),
-  error => ({ data: null, error: error.message || 'Could not load this section.' }),
-)
 
 /** Each source loads on its own: one failing still shows the other with its error. */
 export async function personalLoader({ request }) {

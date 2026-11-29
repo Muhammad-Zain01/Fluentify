@@ -76,7 +76,6 @@ class VoiceTurnService:
         self._lesson_card = lesson_card
         self.active_turn: ResponseTurn | None = None
         # Set once the client declares it can render visual cards.
-        self.ui_cards = False
         # Learner's chosen speaking speed; None keeps the configured default.
         self.speech_speed: float | None = None
         self._reply_stream = ReplyStreamService()
@@ -118,8 +117,7 @@ class VoiceTurnService:
             context = await self._context() if self._context is not None else []
             if preferences is not None:
                 context = [learner_context(preferences), *context]
-            if self.ui_cards:
-                context = [*context, {"role": "system", "content": visual_card_instructions()}]
+            context = [*context, {"role": "system", "content": visual_card_instructions()}]
             turn.timings.mark("llm_start")
             history = self._conversations.snapshot()
             async with contextlib.aclosing(

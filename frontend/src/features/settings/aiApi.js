@@ -1,13 +1,6 @@
-import { API_URL, ApiError, request } from '../../lib/apiClient'
+import { explainOffline, request, requestAudio } from '../../lib/apiClient'
 
-const OFFLINE = 'The backend can’t be reached. Check that it is running.'
-
-function explain(error) {
-  if (error instanceof ApiError || error?.name === 'AbortError') throw error
-  throw new ApiError(OFFLINE, 0)
-}
-
-const send = (path, options) => request(`/api/settings/ai${path}`, options).catch(explain)
+const send = (path, options) => request(`/api/settings/ai${path}`, options).catch(explainOffline)
 
 export const getAiSettings = ({ signal } = {}) => send('', { signal })
 export const saveAiSettings = changes => send('', { method: 'PATCH', body: JSON.stringify(changes) })
@@ -22,13 +15,6 @@ export async function listProviderModels(provider, kind, { signal } = {}) {
   return payload.models
 }
 
-export async function fetchCloudVoicePreview({ provider, model, voice, text, signal }) {
-  const response = await fetch(`${API_URL}/api/settings/ai/voice-preview`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider, model, voice, text }), signal,
-  }).catch(explain)
-  if (!response.ok) {
-    const detail = await response.json().then(body => body.detail, () => null)
-    throw new ApiError(typeof detail === 'string' ? detail : 'The preview could not be created.', response.status)
-  }
-  return response.blob()
+export function fetchCloudVoicePreview({ provider, model, voice, text, signal }) {
+  return requestAudio('/api/settings/ai/voice-preview', { provider, model, voice, text }, { signal, failure: 'The preview could not be created.' })
 }

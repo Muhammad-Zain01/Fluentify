@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.domain.settings import DAILY_GOALS, PREVIEW_TEXT_MAX, VOICE_PATTERN, Difficulty
+from app.schemas.text import trim
 
 
 class SettingsResponse(BaseModel):
@@ -24,10 +25,7 @@ class SettingsUpdate(BaseModel):
     difficulty: Difficulty | None = None
     voice_id: str | None = Field(default=None, alias="voice", max_length=64, pattern=VOICE_PATTERN)
 
-    @field_validator("full_name", mode="before")
-    @classmethod
-    def trim_name(cls, value):
-        return value.strip() if isinstance(value, str) else value
+    trim_name = field_validator("full_name", mode="before")(trim)
 
     @field_validator("daily_goal_minutes")
     @classmethod
@@ -51,10 +49,7 @@ class VoicePreviewRequest(BaseModel):
     voice: str = Field(max_length=64, pattern=VOICE_PATTERN)
     text: str = Field(min_length=1, max_length=PREVIEW_TEXT_MAX)
 
-    @field_validator("text", mode="before")
-    @classmethod
-    def trim_text(cls, value):
-        return value.strip() if isinstance(value, str) else value
+    trim_text = field_validator("text", mode="before")(trim)
 
 
 class VoiceOption(BaseModel):

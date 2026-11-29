@@ -2,14 +2,13 @@
 
 from dataclasses import asdict, fields
 
-from asyncpg import PostgresError
 from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.contracts.ai_settings import AiSettingsError
 from app.domain.ai_settings import AiPreferences
+from app.lib.database_errors import DATABASE_ERRORS
 from app.lib.logger import app_logger
 from app.models import AiSettings
 
@@ -25,7 +24,7 @@ class AiSettingsRepository:
                 if row is None:
                     return AiPreferences()
                 return AiPreferences(**{f.name: getattr(row, f.name) for f in fields(AiPreferences)})
-        except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
+        except DATABASE_ERRORS as error:
             app_logger.error("database.ai_settings.failed", exception=error, operation="load")
             raise AiSettingsError(
                 "AI settings are unavailable. Check the database and run alembic upgrade head."
@@ -43,6 +42,6 @@ class AiSettingsRepository:
                     )
                 )
             return preferences
-        except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
+        except DATABASE_ERRORS as error:
             app_logger.error("database.ai_settings.failed", exception=error, operation="save")
             raise AiSettingsError("AI settings could not be saved. Please try again.") from None

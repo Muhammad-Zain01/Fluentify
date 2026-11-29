@@ -7,10 +7,9 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from uuid import UUID
 
-from asyncpg import PostgresError
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.contracts.progress import (
@@ -21,6 +20,7 @@ from app.contracts.progress import (
     ReportResult,
     SegmentKey,
 )
+from app.lib.database_errors import DATABASE_ERRORS
 from app.lib.logger import app_logger
 from app.models import Message, MistakePattern, ProgressReport, ProgressSegmentAnalysis
 
@@ -69,7 +69,7 @@ class ProgressRepository:
                 yield session
         except ProgressStorageError:
             raise
-        except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
+        except DATABASE_ERRORS as error:
             app_logger.error("database.progress.failed", exception=error, operation=operation)
             raise ProgressStorageError(
                 "Your progress report is unavailable right now. Please try again."
@@ -173,7 +173,7 @@ class ProgressRepository:
                 raise ProgressStorageError(
                     "Your progress report could not be started. Please try again."
                 ) from None
-        except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as error:
+        except DATABASE_ERRORS as error:
             app_logger.error("database.progress.failed", exception=error, operation="start")
             raise ProgressStorageError(
                 "Your progress report could not be started. Please try again."

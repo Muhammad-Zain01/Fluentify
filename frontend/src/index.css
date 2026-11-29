@@ -6,23 +6,10 @@ body {
   min-height: 100dvh;
 }
 
-.app-sider {
-  overflow: hidden;
-}
-
-.sider-inner {
-  padding: 24px 16px;
-}
-
 .brand-logo {
   display: block;
   max-width: 100%;
   flex-shrink: 0;
-}
-
-.app-content {
-  min-width: 0;
-  min-height: 100dvh;
 }
 
 .page-loading {
@@ -34,12 +21,6 @@ body {
   top: 16px;
   right: 16px;
   z-index: 1;
-}
-
-.page-content {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 32px;
 }
 
 .page-title.ant-typography {
@@ -72,8 +53,8 @@ body {
 }
 
 .overview-page {
-  max-width: var(--page-width);
-  padding: var(--page-padding);
+  width: 100%;
+  padding: var(--space);
 }
 
 .overview-heading,
@@ -129,18 +110,6 @@ body {
   min-width: 0;
 }
 
-.overview-page.dashboard-page,
-.overview-page.sessions-page,
-.overview-page.vocabulary-page,
-.overview-page.personal-page,
-.overview-page.memory-page,
-.overview-page.lessons-page,
-.overview-page.settings-page {
-  width: 100%;
-  max-width: none;
-  padding: var(--space);
-}
-
 .dashboard-panel-heading {
   margin-bottom: var(--space-sm);
 }
@@ -149,14 +118,6 @@ body {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.dashboard-row-schedule {
-  flex-shrink: 0;
-}
-
-.dashboard-list-row > .ant-btn {
-  flex-shrink: 0;
 }
 
 .vocabulary-term,
@@ -341,9 +302,6 @@ body {
   padding-inline: var(--space);
 }
 
-
-
-
 .sessions-date-filter {
   width: 280px;
   max-width: 100%;
@@ -396,16 +354,6 @@ body {
 /* Keeps actions aligned along the bottom of each row of lesson cards. */
 .lesson-card-footer {
   margin-top: auto;
-}
-
-.chat-column {
-  width: 100%;
-  min-width: 0;
-}
-
-.practice-toolbar {
-  flex-shrink: 0;
-  padding: var(--space-xs) var(--space-sm);
 }
 
 .chat-session {
@@ -528,10 +476,8 @@ body {
   overflow: hidden;
 }
 
-.lesson-main,
 .lesson-content,
-.lesson-conversation-column,
-.lesson-heading-text {
+.lesson-conversation-column {
   min-width: 0;
   min-height: 0;
 }
@@ -546,20 +492,6 @@ body {
   grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
   gap: var(--space);
   padding: var(--space);
-}
-
-.lesson-header {
-  min-height: 0;
-  flex-shrink: 0;
-}
-
-.lesson-heading-text {
-  flex: 1;
-}
-
-.lesson-navigation {
-  align-self: center;
-  flex-shrink: 0;
 }
 
 .lesson-chat-card {
@@ -591,24 +523,6 @@ body {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
-}
-
-.lesson-progress {
-  min-height: 0;
-  flex-shrink: 0;
-}
-
-.target-phrase-row {
-  min-height: 24px;
-}
-
-.target-phrase-name {
-  flex: 0 0 105px;
-}
-
-.target-phrase-example {
-  flex: 1;
-  min-width: 0;
 }
 
 .vocabulary-row {
@@ -676,12 +590,6 @@ body {
   .lesson-workspace {
     grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr);
   }
-
-  .lesson-navigation,
-  .target-phrase-example,
-  .target-phrase-name {
-    flex: 1;
-  }
 }
 
 @media (max-width: 991px) {
@@ -706,29 +614,13 @@ body {
     min-height: 380px;
   }
 
-  .lesson-header {
-    min-height: 0;
-  }
-
   .lesson-panels {
     overflow: visible;
   }
 }
 
 @media (max-width: 640px) {
-  .page-content {
-    padding: 16px;
-  }
-
   .overview-page {
-    padding: var(--space);
-  }
-
-  .overview-page.dashboard-page,
-  .overview-page.sessions-page,
-  .overview-page.vocabulary-page,
-  .overview-page.lessons-page,
-  .overview-page.settings-page {
     padding: var(--space-sm);
   }
 
@@ -758,10 +650,6 @@ body {
     flex: 1;
   }
 
-  .practice-toolbar {
-    padding: var(--space-xs);
-  }
-
   .lesson-workspace {
     padding: var(--space-sm);
     gap: var(--space-sm);
@@ -770,7 +658,6 @@ body {
   .lesson-voice-composer {
     gap: var(--space-xs);
   }
-
 }
 
 .performance-metric {

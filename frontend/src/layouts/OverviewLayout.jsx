@@ -2,8 +2,8 @@ import { AudioOutlined, BookOutlined, DatabaseOutlined, HomeOutlined, PlusOutlin
 import { App, Button, Flex, Grid, Layout, Menu, Tooltip, theme } from 'antd'
 import { useEffect } from 'react'
 import { Link } from 'react-router'
+import { siteName } from '../app/pageMeta'
 import { paths } from '../app/paths'
-import BrandLogo from './BrandLogo'
 import { useCreateSession } from '../features/sessions/useCreateSession'
 import { shellDimensions } from '../theme/designSystem'
 
@@ -34,7 +34,9 @@ export function AppSidebar({ selected, collapsed }) {
   return <Layout.Sider theme="light" width={shellDimensions.sidebar} collapsed={collapsed} collapsedWidth={shellDimensions.collapsedSidebar} trigger={null} className="overview-sider" style={{ borderInlineEnd: `${token.lineWidth}px solid ${token.colorBorderSecondary}` }}>
     <Flex vertical className="overview-sider-content" style={{ paddingBlock: token.paddingSM }}>
       <Flex align="center" justify={collapsed ? 'center' : 'flex-start'} gap="small" className="overview-brand" style={{ minHeight: token.controlHeightLG, paddingInline: collapsed ? 0 : token.paddingSM }}>
-        <BrandLogo collapsed={collapsed} height={collapsed ? token.controlHeight + token.marginXXS : token.controlHeightLG} />
+        {/* The full logo when there is room, the mascot alone in a collapsed sidebar. */}
+        <img className="brand-logo" src={collapsed ? '/favicon.svg' : '/logo.svg'} alt={siteName}
+          height={collapsed ? token.controlHeight + token.marginXXS : token.controlHeightLG} />
       </Flex>
       <Flex justify="center" style={{ padding: `${token.paddingSM}px ${collapsed ? 0 : token.paddingSM}px` }}>
         <NewSessionButton collapsed={collapsed} block={!collapsed} />

@@ -19,15 +19,16 @@ Start the frontend, backend, and local speech service from the project root:
 ./start.sh
 ```
 
-The launcher runs `backend/start_backend.sh` and `yarn dev` from `frontend/`.
+The launcher runs `backend/start_backend.sh`, and `npm run dev` in `frontend/`.
 Frontend and backend logs share the terminal. Press **Ctrl+C** to stop both;
 if either exits, the launcher stops the other. An existing speech service reused
 by the backend stays running.
 
-Before the first run, install Yarn, install frontend dependencies with
+Before the first run, install Node.js, install frontend dependencies with
 `npm ci` from `frontend/`, and complete the
-[backend setup](backend/README.md), including PostgreSQL, migrations, and local
-speech setup. The launcher does not install dependencies or apply migrations.
+[backend setup](backend/README.md), including PostgreSQL, the database
+migration and, if you want local speech, its models. The launcher does not
+install dependencies or apply migrations.
 
 The frontend normally runs at <http://localhost:5173> and the backend at
 <http://localhost:8000>. Backend launcher arguments are forwarded, for example

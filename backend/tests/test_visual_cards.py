@@ -510,14 +510,9 @@ class TurnCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(context), {"role", "content"})
         self.assertIn("[Shown correction card", context["content"])
 
-    async def test_cards_are_prompted_only_for_capable_clients(self):
+    async def test_every_reply_prompts_for_cards(self):
         llm = ScriptedLlm(["Plain reply."])
         service, _, _, _ = self.make_service(llm)
-        await self.run_turn(service)
-        self.assertFalse(
-            any("{{" in m["content"] or "visual teaching cards" in m["content"] for m in llm.messages)
-        )
-        service.ui_cards = True
         await self.run_turn(service)
         system = [m["content"] for m in llm.messages if m["role"] == "system"]
         self.assertTrue(any("visual teaching cards" in content for content in system))
@@ -615,7 +610,7 @@ class SessionCardTests(unittest.IsolatedAsyncioTestCase):
         writer = Mock()
         writer.send_control = AsyncMock()
 
-        async def ready_for(capabilities):
+        async def ready_for(extra):
             writer.send_control.reset_mock()
             session = VoiceSession(
                 session_id=str(uuid4()),
@@ -629,7 +624,7 @@ class SessionCardTests(unittest.IsolatedAsyncioTestCase):
             )
             session._turns.ensure_tts = AsyncMock(return_value=Mock(sample_rate=24000))
             self.addAsyncCleanup(session.on_disconnect)
-            await session.handle_event({"type": "session.start", "protocol_version": 1, **capabilities})
+            await session.handle_event({"type": "session.start", "protocol_version": 1, **extra})
             event = next(
                 call.args[0]
                 for call in writer.send_control.await_args_list
@@ -637,16 +632,11 @@ class SessionCardTests(unittest.IsolatedAsyncioTestCase):
             )
             return session, event
 
-        session, ready = await ready_for({"capabilities": {"ui_cards": True}})
-        self.assertTrue(session._turns.ui_cards)
-        self.assertTrue(ready["capabilities"]["ui_cards"])
+        _, ready = await ready_for({})
         self.assertEqual(
             ready["history"][1], {"role": "assistant", "text": "Use the past tense.", "parts": parts}
         )
         self.assertEqual(ready["history"][0], {"role": "user", "text": "Yesterday I go."})
-        session, ready = await ready_for({})
-        self.assertFalse(session._turns.ui_cards)
-        self.assertFalse(ready["capabilities"]["ui_cards"])
 
 
 @unittest.skipUnless(os.getenv("RUN_POSTGRES_TESTS") == "1", "Opt-in local PostgreSQL checks")

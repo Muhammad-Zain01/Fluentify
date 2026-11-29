@@ -7,6 +7,25 @@ from typing import Any
 from app.lib.logger import app_logger
 
 
+class SingleTaskOwner:
+    """For a service that runs at most one background task at a time, held in `_task`."""
+
+    _task: asyncio.Task | None = None
+
+    @property
+    def task(self) -> asyncio.Task | None:
+        return self._task
+
+    @property
+    def running(self) -> bool:
+        return self._task is not None and not self._task.done()
+
+    def cancel(self) -> None:
+        if self.running:
+            self._task.cancel()
+        self._task = None
+
+
 class TaskSupervisor:
     def __init__(self) -> None:
         self._tasks: set[asyncio.Task[None]] = set()

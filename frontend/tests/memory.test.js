@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import vm from 'node:vm'
+import { loadModule } from './support/loadModule.js'
 import {
   arrangeMistakes, categoryInfo, filterMemories, formatMemoryDate, groupMemories, isPast, localDay, memoryChanges, memoryStats, timesLabel,
 } from '../src/features/memory/presentation.js'
@@ -119,10 +119,7 @@ test('the Memory loader keeps one list when the other fails; switching tabs does
     this.setExport('listPersonalMemories', async options => { signals.push(options.signal); return { items: [], total: 0 } })
     this.setExport('listMistakeGroups', async options => { signals.push(options.signal); throw new Error('Learning memory is unavailable.') })
   }, { context })
-  const module = new vm.SourceTextModule(await readFile(new URL('../src/features/memory/loaders.js', import.meta.url), 'utf8'), { context })
-  await module.link(() => api)
-  await module.evaluate()
-  const loaders = module.namespace
+  const loaders = await loadModule('../src/features/memory/loaders.js', { './api': api }, context)
   const request = new Request('http://localhost/memory')
   const data = await loaders.memoryLoader({ request })
   // Objects from the sandbox have its prototypes; compare their JSON.

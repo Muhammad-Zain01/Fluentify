@@ -463,7 +463,8 @@ class TutorContextTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(service.active_turn.task, 2)
         self.assertIn("Mira", seen[0][0]["content"])
         self.assertEqual(seen[0][1], context[0])
-        self.assertEqual(seen[0][2], {"role": "user", "content": "Hello"})
+        self.assertIn("visual teaching cards", seen[0][2]["content"])
+        self.assertEqual(seen[0][3], {"role": "user", "content": "Hello"})
 
 
 class VocabularySeedTests(unittest.TestCase):

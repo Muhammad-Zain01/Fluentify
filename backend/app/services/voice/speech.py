@@ -8,9 +8,9 @@ from app.contracts.speech import (
     SpeechUnavailable,
 )
 from app.contracts.stt import SttConfigError, SttProviderError, Transcription
-from app.contracts.tts import TtsConfigError, TtsConnectionError
-from app.lib.audio import pcm16_to_wav
+from app.contracts.tts import TtsConfigError, TtsConnectionError, TtsInvalidAudio
 from app.services.voice.input import VoiceInputService
+from app.services.voice.synthesis import synthesize_wav
 
 
 class SpeechService:
@@ -32,17 +32,12 @@ class SpeechService:
 
     async def speak(self, text: str) -> bytes:
         try:
-            adapter = self._providers.create_streaming_tts()
-            try:
-                pcm, rate = await adapter.synthesize(text)
-            finally:
-                await adapter.close()
+            return await synthesize_wav(self._providers.create_streaming_tts(), text)
         except TimeoutError as error:
             raise SpeechTimeout("Speech generation timed out. Please try again.") from error
+        except TtsInvalidAudio as error:
+            raise InvalidSpeechOutput(str(error)) from error
         except (TtsConnectionError, TtsConfigError, ProviderConfigError, OSError) as error:
             raise SpeechUnavailable(
                 "Speech is unavailable. Check that the speech service is running."
             ) from error
-        if not pcm or len(pcm) % 2 or rate <= 0:
-            raise InvalidSpeechOutput("The speech provider returned invalid audio.")
-        return pcm16_to_wav(pcm, rate)

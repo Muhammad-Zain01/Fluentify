@@ -20,12 +20,11 @@ from app.contracts.persistence import PersistenceError
 from app.domain.sessions import SessionTitle, clean_summary, clean_title
 from app.lib.logger import app_logger
 from app.lib.prompts import PromptLoader
-from app.lib.tasks import TaskSupervisor
+from app.lib.tasks import SingleTaskOwner, TaskSupervisor
 from app.repositories.sessions import SessionRepository
+from app.services.transcript import format_transcript
 
 SCHEMA_NAME = "session_title"
-_SPEAKERS = {"user": "learner", "assistant": "tutor"}
-
 SendTitle = Callable[[SessionRecord], Awaitable[None]]
 
 
@@ -47,14 +46,6 @@ def title_json_schema() -> dict:
     }
 
 
-def build_transcript(messages: list[HistoryMessage]) -> str:
-    return "\n".join(
-        f"{_SPEAKERS.get(message['role'], message['role'])}: {' '.join(message['content'].split())}"
-        for message in messages
-        if message["content"].strip()
-    )
-
-
 class SessionTitleWriter:
     def __init__(
         self,
@@ -73,7 +64,7 @@ class SessionTitleWriter:
         try:
             raw = await self._llm.complete_json(
                 self._prompt.load(),
-                [{"role": "user", "content": build_transcript(messages)}],
+                [{"role": "user", "content": format_transcript(messages)}],
                 title_json_schema(),
                 schema_name=SCHEMA_NAME,
                 timeout=self._timeout,
@@ -108,7 +99,7 @@ class SessionTitleService:
         return record
 
 
-class AutoTitler:
+class AutoTitler(SingleTaskOwner):
     def __init__(
         self,
         *,
@@ -130,14 +121,6 @@ class AutoTitler:
         self._learner_messages = 0
         self._task: asyncio.Task | None = None
 
-    @property
-    def task(self) -> asyncio.Task | None:
-        return self._task
-
-    @property
-    def running(self) -> bool:
-        return self._task is not None and not self._task.done()
-
     def restore(self, session_id: UUID, *, titled: bool, learner_messages: int) -> None:
         """Bind to the database session; a resumed untitled session is named right away."""
         self._session_id = session_id
@@ -150,11 +133,6 @@ class AutoTitler:
             return
         self._learner_messages += 1
         self._maybe_start()
-
-    def cancel(self) -> None:
-        if self.running:
-            self._task.cancel()
-        self._task = None
 
     def _maybe_start(self) -> None:
         if self._titled or self.running or self._learner_messages < self._after:

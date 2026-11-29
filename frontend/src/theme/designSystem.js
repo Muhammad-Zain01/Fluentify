@@ -19,21 +19,19 @@ const colors = {
 export const shellDimensions = {
   sidebar: 216,
   collapsedSidebar: 64,
-  header: 64,
-  content: 1280,
 }
 
 // Pressable controls stand on a solid bottom edge and sink into it when pressed.
 // Only things that can be clicked get the full depth, so the edge itself means "click me".
 export const pressable = { depth: 3, depthSmall: 2, neutralEdge: '#d3deed' }
 
+// A row of metric cards: one per row on phones, two from sm and four from lg.
+export const statColumn = { xs: 24, sm: 12, lg: 6 }
+
 // Conversation text reads larger than UI text: messages are the content of a session.
 export const chatText = { fontSize: 15, lineHeight: 1.6 }
 
 export const chartDimensions = { plotHeight: 180, loadingHeight: 250, categoryDonut: 180, vocabularyDonut: 138 }
-
-// Geometry and semantic styles shared by dashboard cards and preview details.
-export const dashboardDimensions = { listAvatar: 36, listRow: 62 }
 
 // Segmented controls placed straight on the page canvas, where the default
 // subtle track would blend in: a white track and a tinted selected item.
@@ -140,7 +138,7 @@ export const appTheme = {
   components: {
     Layout: {
       bodyBg: colors.canvas, siderBg: colors.surface, lightSiderBg: colors.surface,
-      headerBg: colors.surface, headerHeight: shellDimensions.header, headerPadding: '0 24px',
+      headerBg: colors.surface,
     },
     Menu: {
       itemHeight: 40, itemMarginBlock: 4, itemMarginInline: 4, itemPaddingInline: 10,

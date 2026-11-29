@@ -1,3 +1,5 @@
+import { shortDate } from '../../lib/dates.js'
+
 // How lessons are labelled and grouped in the UI. Lessons, their progress and
 // the study plan come from the backend (`/api/lessons`, `/api/study-plans`).
 
@@ -92,7 +94,7 @@ export function reviewLabel(review) {
 export function formatShortDate(isoDate) {
   if (!isoDate) return ''
   const [year, month, day] = isoDate.split('-').map(Number)
-  return new Date(year, month - 1, day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return shortDate.format(new Date(year, month - 1, day))
 }
 
 /** The plan's day for today, or the first day when the plan starts later. */

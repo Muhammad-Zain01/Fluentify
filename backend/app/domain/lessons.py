@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from app.domain.evidence import normalize_quote, quoted_from
 from app.domain.learning_ui import MAX_CLUE_LEVEL
 from app.domain.mistakes import PatternKey
+from app.domain.text import FrozenModel, bounded_text
 from app.domain.vocabulary import VocabularyEntry, normalize_term
 from app.domain.vocabulary_suggestions import uses_term
 
@@ -51,46 +52,38 @@ MASTERY_ACCURACY = 0.9
 TRIGGER_WINDOW = 3
 
 
-def _text(max_length: int) -> Any:
-    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)]
-
-
-Line = _text(300)
-Title = _text(80)
-Phrase = _text(60)
+Line = bounded_text(300)
+Title = bounded_text(80)
+Phrase = bounded_text(60)
 Marker = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[a-z']{1,20}$")]
 
 
-class _Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-class LessonExample(_Strict):
+class LessonExample(FrozenModel):
     said: Line
     better: Line
     why: Line | None = None
 
 
-class TriggerLevel(_Strict):
+class TriggerLevel(FrozenModel):
     """Questions at one difficulty level that make the target necessary, not just possible."""
 
     label: Line
     prompts: list[Line] = Field(min_length=1, max_length=6)
 
 
-class Scenario(_Strict):
+class Scenario(FrozenModel):
     setting: Line
     mira_role: Line
     learner_role: Line
     goals: list[Line] = Field(min_length=1, max_length=5)
 
 
-class StylePair(_Strict):
+class StylePair(FrozenModel):
     source: Title
     target: Title
 
 
-class Success(_Strict):
+class Success(FrozenModel):
     """Base finish line for a 15-minute lesson; shorter or harder lessons scale it."""
 
     # Fix: required uses in the check; grow: correct expression uses; style: replies in the right style.
@@ -102,7 +95,7 @@ class Success(_Strict):
     accuracy: float = Field(default=MASTERY_ACCURACY, ge=0.5, le=1)
 
 
-class LessonSpec(_Strict):
+class LessonSpec(FrozenModel):
     id: str = Field(pattern=LESSON_ID.pattern, max_length=80)
     family: Family
     category: LessonCategory
@@ -268,7 +261,7 @@ def distinct_target(spec: LessonSpec) -> int:
 # ---------------------------------------------------------------------------
 
 
-class AssessedError(_Strict):
+class AssessedError(FrozenModel):
     said: Line
     better: Line
 

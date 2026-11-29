@@ -10,6 +10,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 
+from app.domain.text import words
 from app.domain.vocabulary import ItemType
 
 MAX_EXAMPLE_CHARS = 200
@@ -63,7 +64,6 @@ _IRREGULAR = {
 _PLACEHOLDERS = {"someone", "something", "somebody", "sb", "sth", "one's", "someone's", "somebody's"}
 # A phrasal verb may be split by a short object ("pick it up", "turn the music down").
 _PHRASAL_GAP = 2
-_WORD = re.compile(r"[a-z]+(?:'[a-z]+)*")
 _VOWELS = "aeiou"
 
 
@@ -79,10 +79,6 @@ def embedding_text(item: Mapping[str, Any]) -> str:
     if item.get("category"):
         lines.append(f"Topic: {str(item['category']).replace('_', ' ')}")
     return "\n".join(lines)
-
-
-def _words(text: str) -> list[str]:
-    return _WORD.findall(text.lower().replace("’", "'"))
 
 
 def word_forms(word: str) -> set[str]:
@@ -107,10 +103,10 @@ def uses_term(text: str, term: str, item_type: str) -> bool:
         # Correlative constructions such as "not only ... but also" have a
         # variable clause between their two fixed pieces.
         pieces = re.split(r"\.{3}|…", term)
-        normalized = " ".join(_words(text))
-        pattern = r"\b" + r"\b.*?\b".join(re.escape(" ".join(_words(piece))) for piece in pieces) + r"\b"
+        normalized = " ".join(words(text))
+        pattern = r"\b" + r"\b.*?\b".join(re.escape(" ".join(words(piece))) for piece in pieces) + r"\b"
         return re.search(pattern, normalized) is not None
-    said, wanted = _words(text), _words(term)
+    said, wanted = words(text), words(term)
     if not wanted:
         return False
     first, rest = word_forms(wanted[0]), wanted[1:]
