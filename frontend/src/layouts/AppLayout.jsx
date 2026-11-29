@@ -1,8 +1,9 @@
 import { AppstoreOutlined, MessageOutlined } from '@ant-design/icons'
-import { Flex, Grid, Layout, Menu, Spin, Typography, theme } from 'antd'
+import { Flex, Grid, Layout, Menu, Spin, theme } from 'antd'
 import { Link, Outlet, useLocation, useMatch, useNavigation } from 'react-router'
 import { paths } from '../app/paths'
 import { useRouteMeta } from '../app/useRouteMeta'
+import BrandLogo from './BrandLogo'
 import OverviewLayout from './OverviewLayout'
 import PracticeLayout from './PracticeLayout'
 
@@ -35,7 +36,7 @@ export default function AppLayout() {
   return <Layout className="app-shell">
     {!(chatRoute && screens.sm === false) && <Layout.Sider width={240} collapsed={collapsed} collapsedWidth={64} trigger={null} className="app-sider">
       <Flex vertical gap="large" className="sider-inner" style={collapsed ? { paddingInline: 0 } : undefined}>
-        {!collapsed && <Typography.Title level={4} className="sider-brand">English Learning</Typography.Title>}
+        <Flex justify="center"><BrandLogo collapsed={collapsed} height={collapsed ? token.controlHeight : token.controlHeightLG} /></Flex>
         <Menu mode="inline" selectedKeys={[selected]} items={navigationItems} />
       </Flex>
     </Layout.Sider>}

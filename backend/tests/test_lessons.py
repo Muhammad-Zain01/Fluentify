@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from support.database import RolledBackDatabaseTest
 
 from app.contracts.lessons import LessonNotFound
 from app.contracts.llm import LlmJsonError
@@ -40,7 +40,6 @@ from app.domain.study_plan import (
     next_review,
     plan_days,
 )
-from app.lib.database import engine
 from app.lib.seed_files import load_lesson_seed
 from app.main import create_app
 from app.models import LessonAttempt, MistakePattern, StudyPlanItem
@@ -805,21 +804,10 @@ class LessonApiTests(unittest.TestCase):
 
 
 @unittest.skipUnless(os.getenv("RUN_POSTGRES_TESTS") == "1", "Opt-in local PostgreSQL checks")
-class PostgresLessonTests(unittest.IsolatedAsyncioTestCase):
+class PostgresLessonTests(RolledBackDatabaseTest):
     async def asyncSetUp(self):
-        self.connection = await engine.connect()
-        self.transaction = await self.connection.begin()
-        self.factory = async_sessionmaker(
-            bind=self.connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
-        )
+        await super().asyncSetUp()
         self.store = LessonRepository(self.factory)
-
-    async def asyncTearDown(self):
-        try:
-            await self.transaction.rollback()
-        finally:
-            await self.connection.close()
-            await engine.dispose()
 
     async def start(self, spec, **extra):
         progress = start_progress(spec)

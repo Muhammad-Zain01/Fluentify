@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
 import httpx
 
-from app import settings
+from app.lib.provider_urls import OPENROUTER_URL
 
 
 class OpenRouterUsageError(RuntimeError):
@@ -28,15 +29,19 @@ class OpenRouterUsageClient:
         self,
         client: httpx.AsyncClient | None = None,
         *,
-        api_key: str | None = None,
-        base_url: str | None = None,
+        api_key: Callable[[], str | None],
+        base_url: str = OPENROUTER_URL,
     ) -> None:
         self._client = client
-        self._api_key = settings.LLM_API_KEY if api_key is None else api_key
-        self._base_url = (base_url or settings.LLM_BASE_URL).rstrip("/")
+        self._api_key = api_key
+        self._base_url = base_url.rstrip("/")
 
     async def get_credits(self) -> OpenRouterCredits:
-        if not self._api_key:
+        try:
+            api_key = self._api_key()
+        except RuntimeError as error:
+            raise OpenRouterUsageError("OpenRouter credits are unavailable.") from error
+        if not api_key:
             raise OpenRouterUsageError("OpenRouter credits are unavailable.")
 
         client = self._client
@@ -46,7 +51,7 @@ class OpenRouterUsageClient:
         try:
             response = await client.get(
                 f"{self._base_url}/key",
-                headers={"Authorization": f"Bearer {self._api_key}"},
+                headers={"Authorization": f"Bearer {api_key}"},
             )
             response.raise_for_status()
             return self._parse(response.json())

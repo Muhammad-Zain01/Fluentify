@@ -4,8 +4,8 @@ set -Eeuo pipefail
 
 PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
-if ! command -v yarn >/dev/null 2>&1; then
-  echo "Yarn is required to start the frontend. Install Yarn and try again." >&2
+if ! command -v npm >/dev/null 2>&1; then
+  echo "npm (installed with Node.js) is required to start the frontend." >&2
   exit 1
 fi
 if [[ ! -x "${PROJECT_DIR}/backend/.venv/bin/python" ]]; then
@@ -17,7 +17,7 @@ if [[ ! -d "${PROJECT_DIR}/frontend/node_modules" ]]; then
   exit 1
 fi
 
-# Separate process groups let shutdown reach Yarn/Vite and backend reload workers
+# Separate process groups let shutdown reach npm/Vite and backend reload workers
 # without signaling unrelated servers. Job control also works in macOS Bash 3.2.
 set -m
 service_pids=()
@@ -65,7 +65,7 @@ service_pids+=("$!")
 service_names+=("Backend")
 (
   cd -- "${PROJECT_DIR}/frontend"
-  exec yarn dev
+  exec npm run dev
 ) &
 service_pids+=("$!")
 service_names+=("Frontend")

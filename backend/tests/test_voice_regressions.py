@@ -24,6 +24,7 @@ from app.contracts.voice import (
     TurnCompleted,
     TurnFailed,
 )
+from app.domain.ai_settings import AiPreferences
 from app.lib.logger import AppLogger
 from app.lib.tts.kokoro_fastapi import KokoroFastApiTts
 from app.main import create_app
@@ -333,7 +334,7 @@ class ResumeStoreTests(unittest.TestCase):
 
 
 class ProviderLifecycleTests(unittest.IsolatedAsyncioTestCase):
-    async def test_startup_readiness_failure_closes_shared_client(self):
+    async def test_unready_local_speech_does_not_stop_startup(self):
         client = httpx.AsyncClient(
             transport=httpx.MockTransport(lambda request: httpx.Response(200, json={"voices": []}))
         )
@@ -343,8 +344,10 @@ class ProviderLifecycleTests(unittest.IsolatedAsyncioTestCase):
             patch("app.bootstrap.stt_adapters.ParakeetMlxStt", return_value=object()),
             patch("app.bootstrap.httpx.AsyncClient", return_value=client),
         ):
+            await runtime.start()
             with self.assertRaises(TtsConfigError):
-                await runtime.start()
+                await runtime.create_streaming_tts().connect()
+        await runtime.close()
         self.assertTrue(client.is_closed)
         self.assertIsNone(runtime._tts_http)
 
@@ -354,6 +357,11 @@ class ProviderLifecycleTests(unittest.IsolatedAsyncioTestCase):
         runtime.close = AsyncMock()
         with (
             patch("app.bootstrap.VoiceProviderRuntime", return_value=runtime),
+            patch(
+                "app.bootstrap.AiSettingsRepository.load",
+                new_callable=AsyncMock,
+                return_value=AiPreferences(),
+            ),
             patch("app.bootstrap.SettingsService.load", new_callable=AsyncMock),
             patch("app.bootstrap.ProgressReportService.recover", new_callable=AsyncMock),
             patch("app.bootstrap.app_logger.configure"),

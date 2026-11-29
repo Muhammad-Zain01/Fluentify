@@ -1,4 +1,17 @@
-# English learning app
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/fluentify-logo-dark.svg">
+    <img src="brand/fluentify-logo.svg" alt="Fluentify" width="360">
+  </picture>
+</p>
+
+# Fluentify
+
+Practise speaking English through voice conversations with Mira, an AI tutor.
+
+After starting the app, open **Settings → API keys** and add an OpenRouter,
+OpenAI or Anthropic key. Models and speech providers are chosen in Settings too;
+see [AI providers and API keys](backend/README.md#ai-providers-and-api-keys).
 
 Start the frontend, backend, and local speech service from the project root:
 

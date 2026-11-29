@@ -7,7 +7,7 @@ from app.contracts.speech import (
     SpeechTimeout,
     SpeechUnavailable,
 )
-from app.contracts.stt import SttConfigError, Transcription
+from app.contracts.stt import SttConfigError, SttProviderError, Transcription
 from app.contracts.tts import TtsConfigError, TtsConnectionError
 from app.lib.audio import pcm16_to_wav
 from app.services.voice.input import VoiceInputService
@@ -25,7 +25,7 @@ class SpeechService:
             )
         except TimeoutError as error:
             raise SpeechTimeout("Transcription timed out. Please try again.") from error
-        except (SttConfigError, ProviderConfigError, OSError) as error:
+        except (SttConfigError, SttProviderError, ProviderConfigError, OSError) as error:
             raise SpeechUnavailable("Transcription is unavailable. Please try again.") from error
         except ValueError as error:
             raise InvalidRecording("The recording could not be read. Try recording again.") from error

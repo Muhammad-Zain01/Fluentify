@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from support.database import RolledBackDatabaseTest
 
 from app.contracts.llm import LlmJsonError
 from app.contracts.progress import (
@@ -46,8 +46,7 @@ from app.domain.progress_coaching import (
     report_json_schema,
     strength_evidence,
 )
-from app.lib.database import engine
-from app.lib.llm.openrouter import OpenRouterLlm
+from app.lib.llm.chat_completions import ChatCompletionsLlm
 from app.lib.prompts import PromptLoader
 from app.lib.tasks import TaskSupervisor
 from app.main import create_app
@@ -344,7 +343,9 @@ class AnalyserTests(unittest.IsolatedAsyncioTestCase):
         store = Mock(spec=ProgressRepository)
         store.cached_segments = AsyncMock(return_value=cached or {})
         store.save_segment = AsyncMock()
-        analyser = SegmentAnalyser(llm, store, model="m", prompt_version="v", concurrency=2, timeout=5)
+        analyser = SegmentAnalyser(
+            llm, store, model=lambda: "m", prompt_version="v", concurrency=2, timeout=5
+        )
         return analyser, store
 
     def segments(self):
@@ -421,7 +422,7 @@ class WriterTests(unittest.IsolatedAsyncioTestCase):
     async def test_writes_from_numbers_not_the_transcript(self):
         scores, segments = self.scored()
         llm = FakeLlm(report_text())
-        text = await ReportWriter(llm, model="m", timeout=5).write(
+        text = await ReportWriter(llm, model=lambda: "m", timeout=5).write(
             scores, {"grammar": 3}, {"learner_words": 200}, segments, None, display_cefr=4.2
         )
         self.assertEqual(text.summary, "Solid B2 week.")
@@ -451,7 +452,7 @@ class WriterTests(unittest.IsolatedAsyncioTestCase):
         scores, segments = self.scored()
         llm = FakeLlm({"summary": "missing fields"})
         with self.assertRaises(ReportWritingError):
-            await ReportWriter(llm, model="m", timeout=5).write(
+            await ReportWriter(llm, model=lambda: "m", timeout=5).write(
                 scores, {}, {}, segments, None, display_cefr=4.2
             )
         self.assertEqual(len(llm.calls), 2)
@@ -466,7 +467,7 @@ class WriterTests(unittest.IsolatedAsyncioTestCase):
         invalid = report_text()
         invalid["focus_areas"][0]["evidence_keys"] = ["invented"]
         llm = FakeLlm(invalid, report_text())
-        text = await ReportWriter(llm, model="m", timeout=5).write(
+        text = await ReportWriter(llm, model=lambda: "m", timeout=5).write(
             scores, {}, {}, segments, None, display_cefr=4.2
         )
         self.assertEqual(len(llm.calls), 2)
@@ -476,7 +477,7 @@ class WriterTests(unittest.IsolatedAsyncioTestCase):
         scores, segments = self.scored()
         llm = FakeLlm(report_text())
         previous = stored_report(top_patterns=[{"pattern": "articles", "count": 4}])
-        text = await ReportWriter(llm, model="m", timeout=5).write(
+        text = await ReportWriter(llm, model=lambda: "m", timeout=5).write(
             scores, {}, {}, segments, previous, display_cefr=3.99
         )
         payload = json.loads(llm.calls[0]["messages"][0]["content"].split("\n", 1)[1])
@@ -515,7 +516,14 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
         writer.write = AsyncMock(return_value=resolved_plan(segments))
         tasks = TaskSupervisor()
         service = ProgressReportService(
-            store, vocabulary, analyser, writer, tasks, model="m", segment_tokens=6000, clock=lambda: NOW
+            store,
+            vocabulary,
+            analyser,
+            writer,
+            tasks,
+            model=lambda: "m",
+            segment_tokens=6000,
+            clock=lambda: NOW,
         )
         return service, store, tasks
 
@@ -639,7 +647,7 @@ class OpenRouterJsonTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_model_and_max_tokens_are_passed_and_cut_off_answers_rejected(self):
         client, create = self.client()
-        llm = OpenRouterLlm(client)
+        llm = ChatCompletionsLlm(client, model="openai/gpt-6-luna")
         self.assertEqual(
             await llm.complete_json("s", [], {}, schema_name="x", model="openai/gpt-6-luna", max_tokens=99),
             {"ok": True},
@@ -652,7 +660,9 @@ class OpenRouterJsonTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("max_tokens", create.await_args.kwargs)
         client, _ = self.client(finish_reason="length")
         with self.assertRaisesRegex(LlmJsonError, "cut off"):
-            await OpenRouterLlm(client).complete_json("s", [], {}, schema_name="x")
+            await ChatCompletionsLlm(client, model="openai/gpt-6-luna").complete_json(
+                "s", [], {}, schema_name="x"
+            )
 
 
 def stored_report(**overrides):
@@ -776,22 +786,11 @@ class ProgressApiTests(unittest.TestCase):
 
 
 @unittest.skipUnless(os.getenv("RUN_POSTGRES_TESTS") == "1", "Opt-in local PostgreSQL checks")
-class PostgresProgressTests(unittest.IsolatedAsyncioTestCase):
+class PostgresProgressTests(RolledBackDatabaseTest):
     async def asyncSetUp(self):
-        self.connection = await engine.connect()
-        self.transaction = await self.connection.begin()
-        self.factory = async_sessionmaker(
-            bind=self.connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
-        )
+        await super().asyncSetUp()
         self.store = ProgressRepository(self.factory)
         self.sessions = SessionRepository(self.factory)
-
-    async def asyncTearDown(self):
-        try:
-            await self.transaction.rollback()
-        finally:
-            await self.connection.close()
-            await engine.dispose()
 
     async def test_reports_start_once_finish_and_list(self):
         # Clear any real running report inside the rolled-back transaction.

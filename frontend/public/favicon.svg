@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#7560d7"/><g stroke="#fff" stroke-width="2.5" stroke-linecap="round"><path d="M9 16v8M14 12v16M19 17v6M24 9v22M29 14v12"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="31 42 450 450" width="512" height="512" role="img" aria-label="Fluentify"><title>Fluentify</title><path d="M256 52C380 52 460 130 460 244S380 436 256 436c-30 0-58-4-83-13-27 22-62 37-98 39-13 1-20-13-11-23 17-19 28-39 31-60-28-35-43-82-43-135C52 130 132 52 256 52Z" transform="translate(0 20)" fill="#004bbd"/><path d="M256 52C380 52 460 130 460 244S380 436 256 436c-30 0-58-4-83-13-27 22-62 37-98 39-13 1-20-13-11-23 17-19 28-39 31-60-28-35-43-82-43-135C52 130 132 52 256 52Z" fill="#0066ff"/>
+<ellipse cx="192" cy="205" rx="51" ry="60" fill="#fff"/><ellipse cx="320" cy="205" rx="51" ry="60" fill="#fff"/>
+<circle cx="199" cy="215" r="28" fill="#10132d"/><circle cx="313" cy="215" r="28" fill="#10132d"/>
+<circle cx="209" cy="204" r="10" fill="#fff"/><circle cx="323" cy="204" r="10" fill="#fff"/>
+<path d="M196 298h120c10 0 17 9 14 19-9 35-39 57-74 57s-65-22-74-57c-3-10 4-19 14-19Z" fill="#10132d"/>
+<path d="M218 358c9-17 23-25 38-25s29 8 38 25c-11 10-24 16-38 16s-27-6-38-16Z" fill="#ff6b8b"/></svg>

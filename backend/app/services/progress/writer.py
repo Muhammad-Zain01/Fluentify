@@ -8,7 +8,7 @@ numbers. Examples it quotes are checked against the learner's words again.
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from app.contracts.llm import LlmClient, LlmJsonError
@@ -122,7 +122,7 @@ class ReportWriter:
         self,
         llm: LlmClient,
         *,
-        model: str,
+        model: Callable[[], str],
         timeout: float,
         prompt: PromptLoader | None = None,
         retries: int = 1,
@@ -163,7 +163,7 @@ class ReportWriter:
                     report_json_schema(),
                     schema_name=SCHEMA_NAME,
                     timeout=self._timeout,
-                    model=self._model,
+                    model=self._model(),
                     max_tokens=REPORT_MAX_TOKENS,
                 )
                 return StudyPlanDraft.model_validate(raw).resolve(scores.skills, evidence, strengths)

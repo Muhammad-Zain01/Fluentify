@@ -8,10 +8,50 @@ for contributor rules.
 To start the frontend and backend together, run `./start.sh` from the project
 root after completing setup below. See the [project guide](../README.md).
 
-The backend uses OpenRouter for streamed LLM replies and a separate local
-Kokoro-FastAPI service for speech. The backend does not download Kokoro weights
-or fall back to a paid TTS provider. Kokoro-FastAPI owns its PyTorch model assets
-under `backend/.runtime/`.
+## AI providers and API keys
+
+Providers, models and API keys are chosen in the app under **Settings**, not in
+`.env`. Nothing needs to be restarted after a change.
+
+| Job | Providers |
+| --- | --- |
+| Language model (tutor and background checks) | OpenRouter (default), OpenAI, Anthropic |
+| Speech to text | This computer (Parakeet, default), OpenAI, OpenRouter |
+| Text to speech | This computer (Kokoro, default), OpenAI, OpenRouter |
+
+- **Keys** are saved in `backend/.secrets/provider-keys.json`, readable only by
+  your user account and ignored by Git. They are not stored in the database.
+  The API returns only each key's last four characters, and a key is sent only
+  to its own provider's fixed address. The backend has no sign-in: anyone who
+  can reach it can use or replace the keys, so keep it on `127.0.0.1`.
+- **Model choices** are stored in the `ai_settings` table
+  (`alembic upgrade head` creates it). Each provider has default models, and
+  you can pick another from its list or type a model ID.
+- **Search by meaning** (word suggestions and memory recall) uses
+  `openai/text-embedding-3-small` through an OpenAI or OpenRouter key.
+  Anthropic has no embeddings, so with only an Anthropic key those two features
+  are off. Both providers produce the same vectors, so switching keeps them.
+- **OpenRouter voices:** replies play as raw PCM and OpenRouter does not report
+  its sample rate, so only model families with a known rate are offered
+  (`domain/ai_settings.py`).
+- **OpenAI speech** models shut down on January 6, 2027, and OpenAI has named no
+  replacement for the same endpoint. Settings warns about this.
+- The dashboard's Credits card needs an OpenRouter key.
+
+The cloud connections are tested against faked provider responses. Custom
+OpenAI-compatible servers (for example Ollama) are not supported.
+
+**Settings → Voice & speech** shows what each speech option needs, with copyable
+setup commands and a **Check again** button. Listening and the tutor's voice are
+chosen separately, so local and cloud speech can be mixed. The app does not
+download local models itself; run the commands below.
+`GET /api/settings/ai/local-setup` reports what is installed and whether a
+Kokoro service (installed by the script, Docker or another way) is running.
+
+The local speech models are optional. Without them the backend still starts,
+and Settings can use cloud speech instead. Kokoro-FastAPI owns its PyTorch
+model assets under `backend/.runtime/`; the backend does not download Kokoro
+weights, and never switches to a paid provider by itself.
 
 ## Start Kokoro-FastAPI
 
@@ -85,9 +125,9 @@ to loopback for this single-user development setup.
 
 Verify `http://127.0.0.1:8880/v1/audio/voices` includes `af_heart`, then set
 `KOKORO_BASE_URL=http://127.0.0.1:8880/v1` in `backend/.env` (see
-`.env.example`). Backend startup checks service availability and voice
-availability. If either check fails, startup reports the local service error;
-it never switches to cloud TTS.
+`.env.example`). When the local voice is selected, backend startup checks the
+service and voice. A failed check is logged and reported when speech is needed;
+the app never switches to cloud speech by itself.
 
 Kokoro-FastAPI returns mono signed 16-bit PCM at 24 kHz. The backend streams
 phrase-sized requests in order and forwards PCM chunks while later LLM text is
@@ -98,13 +138,13 @@ not in each websocket or phrase request.
 
 Recordings are transcribed locally by Parakeet TDT 0.6B v2 on Apple's MLX. It
 runs on the Apple GPU at about 0.1 s per short clip, down from about 5.7 s with
-the Whisper model it replaced. It is the only speech-to-text engine: there is
-no provider setting, no paid API and no live streaming transcription. The
+the Whisper model it replaced. It is the default; Settings can choose OpenAI or
+OpenRouter transcription instead. There is no live streaming transcription: the
 browser records each utterance and sends it as one WAV recording.
 
 MLX runs only on Apple Silicon Macs. `requirements.txt` installs `parakeet-mlx`
-only there (an environment marker skips it on Linux and Intel Macs), so the
-backend cannot transcribe on other machines.
+only there (an environment marker skips it on Linux and Intel Macs), so other
+machines need a cloud transcription provider.
 
 ```sh
 # From backend/, using the existing virtual environment:
@@ -115,11 +155,11 @@ backend cannot transcribe on other machines.
 .venv/bin/python scripts/download_parakeet.py
 ```
 
-The backend loads the model once at startup and transcribes one short silent
-clip so the first real turn is not slow. `PARAKEET_MODEL` can point at a
-different local model directory. If `parakeet-mlx` or the weights are missing,
-startup fails with a message naming the fix, and the app reports transcription
-as unavailable. Recordings must be 16-bit PCM WAV, which is what the browser
+When local transcription is selected, the backend loads the model at startup and
+transcribes one short silent clip so the first real turn is not slow (otherwise
+it loads on first use). `PARAKEET_MODEL` can point at a different local model
+directory. If `parakeet-mlx` or the weights are missing, the app still starts;
+the log names the fix and transcription fails until it is applied. Recordings must be 16-bit PCM WAV, which is what the browser
 sends; Parakeet is an English-only model with no prompt option.
 
 ## PostgreSQL and migrations
@@ -258,9 +298,11 @@ they do not change the application's saved preferences.
 
 ## Events and transport ownership
 
-- `OpenRouterLlm.stream_chat()` yields typed text/tool/completion events for the
-  tutor; `OpenRouterLlm.complete_json()` returns one strict structured-output
-  object for the evaluator. Both use the configured `LLM_MODEL`.
+- `LlmRouter` (`lib/llm/router.py`) sends each request to the provider chosen in
+  Settings. `stream_chat()` yields typed text/completion events for the tutor;
+  `complete_json()` returns one strict structured-output object. Background
+  checks pass `HELPER_MODEL` to use the background model. `ChatCompletionsLlm`
+  serves OpenRouter and OpenAI; `AnthropicLlm` uses the Messages API.
 - Prompts live in `backend/prompts/` and are read per request by name:
   `tutor.md` (Mira's conversation) and `evaluator.md` (strict performance
   examiner). The two prompts are never combined.
@@ -411,7 +453,7 @@ The Personal page's **Refresh report** button calls `POST /api/progress/reports`
    words gives an `insufficient` report without LLM calls.
 2. Split sessions into segments of about `PROGRESS_REPORT_SEGMENT_TOKENS`.
 3. Analyse each segment with one structured call (`prompts/progress_segment.md`,
-   `PROGRESS_REPORT_MODEL`, `PROGRESS_REPORT_CONCURRENCY` at a time, one retry).
+   the background model, `PROGRESS_REPORT_CONCURRENCY` at a time, one retry).
    Quotes the learner did not say and unknown mistake patterns are dropped.
    Verified analyses are cached in `progress_segment_analyses` by segment,
    prompt version and model, so later refreshes only analyse new messages.
@@ -501,11 +543,11 @@ what the learner is likely to say next, each with a sentence they could say.
 
 - Every live item has a meaning vector (`vocabulary_items.embedding`,
   pgvector `vector(1536)`) from `EMBEDDING_MODEL`
-  (`openai/text-embedding-3-small` through the `LLM_BASE_URL` endpoint). It is
+  (`openai/text-embedding-3-small` through OpenRouter or OpenAI). It is
   written when an item is created or its meaning changes, after seeding, and at
   startup for any item still missing one. A failed embedding never fails a save.
 - After each tutor reply, `VocabularySuggester` runs in the background:
-  `VOCABULARY_SUGGEST_MODEL` describes the situation and the learner's likely
+  the background model describes the situation and the learner's likely
   reply (`prompts/vocabulary_scenario.md`). When the topic has not changed it
   stops there; otherwise the description is embedded, the
   `VOCABULARY_SHORTLIST` closest items are found with pgvector (items being
@@ -545,8 +587,7 @@ retired before another turn can use it.
 `VoiceProviderRuntime` (`app/bootstrap.py`) owns the warmed local transcription model and shared LLM/HTTP clients for one
 application lifespan and injects bound factories into sessions. Startup failures and shutdown
 close those clients; separate application instances do not share module-global
-provider clients. Explicit `LLM_MODEL` settings remain in effect; the fallback
-default is `openai/gpt-6-luna`.
+provider clients.
 
 Install test/lint tools with `.venv/bin/python -m pip install -r requirements-dev.txt`.
 Run backend checks from this directory with:

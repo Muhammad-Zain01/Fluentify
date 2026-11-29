@@ -39,6 +39,10 @@ class ToolArgumentsError(ValueError):
     pass
 
 
+# Passed as `model` for cheap background checks; the adapter uses the model chosen in Settings.
+HELPER_MODEL = "@helper"
+
+
 class LlmJsonError(RuntimeError):
     """A structured completion failed: transport, timeout, refusal, or unparsable JSON."""
 

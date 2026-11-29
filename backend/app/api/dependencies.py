@@ -10,6 +10,7 @@ from app.repositories.lessons import LessonRepository
 from app.repositories.memory import MemoryRepository
 from app.repositories.sessions import SessionRepository
 from app.repositories.vocabulary import VocabularyRepository
+from app.services.ai_settings import AiSettingsService
 from app.services.dashboard import DashboardService
 from app.services.lessons.catalog import LessonCatalog
 from app.services.lessons.service import LessonService
@@ -33,6 +34,12 @@ def _require(connection: HTTPConnection, name: str, message: str) -> Any:
 
 def get_settings_service(connection: HTTPConnection) -> SettingsService:
     return cast(SettingsService, _require(connection, "settings_service", "Settings are unavailable."))
+
+
+def get_ai_settings_service(connection: HTTPConnection) -> AiSettingsService:
+    return cast(
+        AiSettingsService, _require(connection, "ai_settings_service", "AI settings are unavailable.")
+    )
 
 
 def get_session_repository(connection: HTTPConnection) -> SessionRepository:

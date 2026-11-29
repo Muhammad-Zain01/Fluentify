@@ -40,7 +40,7 @@ test('index.html defaults match the app defaults', async () => {
 test('route metadata updates title, description, social tags, canonical and robots', () => {
   const { doc, read } = fakeDocument()
   applyPageMeta(pageMeta.practice, { doc, url: 'http://localhost:5173/sessions/abc?q=hi' })
-  assert.equal(doc.title, 'Practice Session | English Learning')
+  assert.equal(doc.title, 'Practice Session | Fluentify')
   assert.equal(read('meta[property="og:title"]').content, doc.title)
   assert.equal(read('meta[name="twitter:title"]').content, doc.title)
   assert.equal(read('meta[name="description"]').content, pageMeta.practice.description)
@@ -50,11 +50,11 @@ test('route metadata updates title, description, social tags, canonical and robo
   assert.equal(read('meta[name="robots"]').content, 'noindex')
 
   applyPageMeta({ title: 'Ordering coffee' }, { doc, titleOnly: true })
-  assert.equal(doc.title, 'Ordering coffee | English Learning')
+  assert.equal(doc.title, 'Ordering coffee | Fluentify')
   assert.equal(read('meta[name="description"]').content, pageMeta.practice.description)
 
   applyPageMeta(pageMeta.vocabulary, { doc, url: 'http://localhost:5173/vocabulary' })
-  assert.equal(doc.title, 'Vocabulary | English Learning')
+  assert.equal(doc.title, 'Vocabulary | Fluentify')
   assert.equal(read('link[rel="canonical"]').href, 'http://localhost:5173/vocabulary')
   assert.equal(read('meta[name="robots"]'), undefined)
 

@@ -8,6 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import settings
+from app.api.ai_settings import router as ai_settings_router
 from app.api.dashboard import router as dashboard_router
 from app.api.lessons import router as lessons_router
 from app.api.memory import router as memory_router
@@ -25,7 +26,7 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.FRONTEND_ORIGINS,
         allow_credentials=True,
-        allow_methods=["POST", "GET", "PATCH", "DELETE"],
+        allow_methods=["POST", "GET", "PUT", "PATCH", "DELETE"],
         allow_headers=["Content-Type"],
     )
     app.include_router(voice_router)
@@ -33,6 +34,7 @@ def create_app() -> FastAPI:
     app.include_router(memory_router)
     app.include_router(progress_router)
     app.include_router(settings_router)
+    app.include_router(ai_settings_router)
     app.include_router(dashboard_router)
     app.include_router(lessons_router)
 

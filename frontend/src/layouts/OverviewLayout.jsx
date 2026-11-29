@@ -1,10 +1,11 @@
 import { AudioOutlined, BookOutlined, DatabaseOutlined, HomeOutlined, PlusOutlined, SettingOutlined, SnippetsOutlined, UserOutlined } from '@ant-design/icons'
-import { App, Avatar, Button, Flex, Grid, Layout, Menu, Tooltip, Typography, theme } from 'antd'
+import { App, Button, Flex, Grid, Layout, Menu, Tooltip, theme } from 'antd'
 import { useEffect } from 'react'
 import { Link } from 'react-router'
 import { paths } from '../app/paths'
+import BrandLogo from './BrandLogo'
 import { useCreateSession } from '../features/sessions/useCreateSession'
-import { semanticTone, shellDimensions } from '../theme/designSystem'
+import { shellDimensions } from '../theme/designSystem'
 
 const primaryItems = [
   { key: paths.dashboard, icon: <HomeOutlined />, label: <Link to={paths.dashboard}>Dashboard</Link> },
@@ -29,13 +30,11 @@ function NewSessionButton({ collapsed, block }) {
 // Shared by overview pages and the practice chat, which always shows it collapsed.
 export function AppSidebar({ selected, collapsed }) {
   const { token } = theme.useToken()
-  const brandTone = semanticTone(token)
 
   return <Layout.Sider theme="light" width={shellDimensions.sidebar} collapsed={collapsed} collapsedWidth={shellDimensions.collapsedSidebar} trigger={null} className="overview-sider" style={{ borderInlineEnd: `${token.lineWidth}px solid ${token.colorBorderSecondary}` }}>
     <Flex vertical className="overview-sider-content" style={{ paddingBlock: token.paddingSM }}>
       <Flex align="center" justify={collapsed ? 'center' : 'flex-start'} gap="small" className="overview-brand" style={{ minHeight: token.controlHeightLG, paddingInline: collapsed ? 0 : token.paddingSM }}>
-        <Avatar shape="square" size={token.controlHeight} icon={<BookOutlined />} style={{ ...brandTone, flexShrink: 0 }} aria-hidden="true" />
-        {!collapsed && <Typography.Text strong style={{ fontSize: token.fontSizeLG }}>English Learning</Typography.Text>}
+        <BrandLogo collapsed={collapsed} height={collapsed ? token.controlHeight + token.marginXXS : token.controlHeightLG} />
       </Flex>
       <Flex justify="center" style={{ padding: `${token.paddingSM}px ${collapsed ? 0 : token.paddingSM}px` }}>
         <NewSessionButton collapsed={collapsed} block={!collapsed} />

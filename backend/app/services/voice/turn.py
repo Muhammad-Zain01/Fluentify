@@ -81,7 +81,7 @@ class VoiceTurnService:
         self.speech_speed: float | None = None
         self._reply_stream = ReplyStreamService()
         self._tts: tts_service.StreamingTts | None = None
-        self._tts_voice: str | None = None
+        self._tts_key: tuple[str | None, str | None] | None = None
         self._tts_events_task: asyncio.Task | None = None
         self._tts_closed_reason: str | None = None
         self._flush_acks: set[int] = set()
@@ -376,7 +376,9 @@ class VoiceTurnService:
             snapshot = self._deps.settings_snapshot
             if snapshot is not None:
                 voice = snapshot().voice_id
-        if self._tts is not None and self._tts_closed_reason is None and voice == self._tts_voice:
+        identity = self._deps.speech_identity
+        key = (identity() if identity is not None else None, voice)
+        if self._tts is not None and self._tts_closed_reason is None and key == self._tts_key:
             return self._tts
         await self.drop_tts()
         factory = self._deps.create_tts_for_voice
@@ -391,7 +393,7 @@ class VoiceTurnService:
             await tts.close()
             raise
         self._tts = tts
-        self._tts_voice = voice
+        self._tts_key = key
         self._tts_closed_reason = None
         self._flush_acks.clear()
         self._ack_event.clear()
@@ -406,7 +408,7 @@ class VoiceTurnService:
 
     async def drop_tts(self) -> None:
         tts, self._tts = self._tts, None
-        self._tts_voice = None
+        self._tts_key = None
         task, self._tts_events_task = self._tts_events_task, None
         if task is not None and task is not asyncio.current_task():
             task.cancel()

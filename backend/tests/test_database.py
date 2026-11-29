@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.domain.ai_settings import AiPreferences
 from app.lib.database import get_db
 from app.main import create_app
 
@@ -30,6 +31,11 @@ class DatabaseSessionTests(unittest.IsolatedAsyncioTestCase):
         engine.dispose = AsyncMock()
         with (
             patch("app.bootstrap.VoiceProviderRuntime", return_value=runtime),
+            patch(
+                "app.bootstrap.AiSettingsRepository.load",
+                new_callable=AsyncMock,
+                return_value=AiPreferences(),
+            ),
             patch("app.bootstrap.app_logger.configure"),
             patch("app.bootstrap.engine", engine),
         ):

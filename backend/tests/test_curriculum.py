@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
 import test_lessons as lesson_tests
+from support.database import RolledBackDatabaseTest
 
 from app.contracts.lessons import LessonStorageError
 from app.domain.learning_ui import validate_card
@@ -25,6 +26,7 @@ from app.domain.lessons import (
 from app.domain.study_plan import CatalogEntry, Need, build_plan
 from app.domain.vocabulary_suggestions import uses_term
 from app.lib.seed_files import SeedError, load_lesson_seed, load_vocabulary_seed
+from app.repositories.lessons import LessonRepository
 from app.services.lessons.assessor import LessonAssessor
 from app.services.lessons.catalog import LessonCatalog
 from app.services.lessons.generator import GenerateRequest, LessonGenerator
@@ -342,9 +344,10 @@ class CurriculumProviderAndRunnerTests(unittest.IsolatedAsyncioTestCase):
 
 
 @unittest.skipUnless(os.getenv("RUN_POSTGRES_TESTS") == "1", "Opt-in rolled-back PostgreSQL checks")
-class CurriculumPostgresTests(unittest.IsolatedAsyncioTestCase):
-    asyncSetUp = lesson_tests.PostgresLessonTests.asyncSetUp
-    asyncTearDown = lesson_tests.PostgresLessonTests.asyncTearDown
+class CurriculumPostgresTests(RolledBackDatabaseTest):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.store = LessonRepository(self.factory)
 
     async def test_http_start_runner_completion_resume_review_and_plan(self):
         from datetime import date, timedelta

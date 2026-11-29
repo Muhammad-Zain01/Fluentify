@@ -55,7 +55,12 @@ def main() -> int:
     args = parser.parse_args()
     speech, backend = None, None
     try:
-        if not speech_ready(settings.KOKORO_BASE_URL):
+        if not speech_ready(settings.KOKORO_BASE_URL) and not SERVICE_DIR.is_dir():
+            print(
+                "Voice startup: local Kokoro speech is not installed, so only the backend starts. "
+                "Choose a cloud voice in Settings, or run `python scripts/kokoro_service.py setup`."
+            )
+        elif not speech_ready(settings.KOKORO_BASE_URL):
             url = urlsplit(settings.KOKORO_BASE_URL)
             if url.scheme != "http" or url.hostname not in ("localhost", "127.0.0.1"):
                 raise RuntimeError(

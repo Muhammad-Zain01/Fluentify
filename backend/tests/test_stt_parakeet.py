@@ -150,15 +150,17 @@ class ParakeetSelectionTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await runtime.close()
 
-    async def test_startup_reports_missing_weights_with_the_download_command(self):
+    async def test_missing_weights_report_the_download_command_without_stopping_startup(self):
         runtime = VoiceProviderRuntime()
+        self.addAsyncCleanup(runtime.close)
         with ParakeetModelDir(weights=False) as directory:
             with (
                 patch("app.bootstrap.settings.validate_voice_config"),
                 patch.object(settings, "PARAKEET_MODEL", directory),
             ):
+                await runtime.start()
                 with self.assertRaisesRegex(SttConfigError, "download_parakeet.py"):
-                    await runtime.start()
+                    runtime.create_batch_stt().transcribe(b"")
 
 
 class ParakeetAdapterTests(unittest.TestCase):

@@ -35,15 +35,17 @@ PARAKEET_DIR = MODELS_DIR / "parakeet"
 # PARAKEET_MODEL is a local model directory; scripts/download_parakeet.py fills the default.
 PARAKEET_MODEL = os.getenv("PARAKEET_MODEL", "").strip() or str(PARAKEET_DIR)
 
+# Created by `scripts/kokoro_service.py setup`.
+KOKORO_PYTHON = BACKEND_DIR / ".runtime" / "kokoro-fastapi" / ".venv" / "bin" / "python"
 KOKORO_VOICE = os.getenv("KOKORO_VOICE", "af_heart")
 KOKORO_SPEED = float(os.getenv("KOKORO_SPEED", "1.0"))
 # Range a learner may choose for the tutor's speaking speed.
 KOKORO_MODEL = os.getenv("KOKORO_MODEL", "kokoro")
 KOKORO_BASE_URL = os.getenv("KOKORO_BASE_URL", "http://127.0.0.1:8880/v1").rstrip("/")
 
-LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1")
-LLM_API_KEY = os.getenv("LLM_API_KEY", "")
-LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-6-luna")
+# Providers, models and API keys are chosen in the app's Settings page. Keys are
+# saved in this file (readable only by you, ignored by Git), never in .env.
+SECRETS_FILE = BACKEND_DIR / ".secrets" / "provider-keys.json"
 LLM_MAX_HISTORY = int(os.getenv("LLM_MAX_HISTORY", "20"))
 LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
 
@@ -61,7 +63,6 @@ SESSION_TITLE_MESSAGES = _env_int("SESSION_TITLE_MESSAGES", 30)
 SESSION_TITLE_TIMEOUT_SECONDS = float(os.getenv("SESSION_TITLE_TIMEOUT_SECONDS", "20"))
 
 # Weekly progress report: one call per conversation segment, then one call for the text.
-PROGRESS_REPORT_MODEL = os.getenv("PROGRESS_REPORT_MODEL", "openai/gpt-6-luna").strip()
 PROGRESS_REPORT_CONCURRENCY = _env_int("PROGRESS_REPORT_CONCURRENCY", 3)
 # Approximate tokens of transcript per segment call (estimated as characters / 4).
 PROGRESS_REPORT_SEGMENT_TOKENS = _env_int("PROGRESS_REPORT_SEGMENT_TOKENS", 6000)
@@ -70,14 +71,14 @@ PROGRESS_REPORT_TIMEOUT_SECONDS = float(os.getenv("PROGRESS_REPORT_TIMEOUT_SECON
 # until the session has its own suggestions.
 VOCABULARY_TUTOR_LIMIT = _env_int("VOCABULARY_TUTOR_LIMIT", 12)
 
-# Vocabulary meanings are embedded through the same OpenAI-compatible endpoint as the LLM.
+# Vocabulary meanings are embedded with a saved OpenAI or OpenRouter key. Stored
+# vectors depend on this model, so it is not a Settings choice.
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "openai/text-embedding-3-small").strip()
 EMBEDDING_TIMEOUT_SECONDS = float(os.getenv("EMBEDDING_TIMEOUT_SECONDS", "20"))
 
 # Live vocabulary suggestions: after each tutor reply a cheap model describes the
 # conversation, the closest VOCABULARY_SHORTLIST words are found by embedding, and
 # the model picks at most VOCABULARY_SUGGESTIONS_MAX of them for the session panel.
-VOCABULARY_SUGGEST_MODEL = os.getenv("VOCABULARY_SUGGEST_MODEL", "openai/gpt-6-luna").strip()
 VOCABULARY_SUGGEST_MESSAGES = _env_int("VOCABULARY_SUGGEST_MESSAGES", 6)
 VOCABULARY_SHORTLIST = _env_int("VOCABULARY_SHORTLIST", 40)
 VOCABULARY_SUGGESTIONS_MAX = _env_int("VOCABULARY_SUGGESTIONS_MAX", 8)
@@ -85,20 +86,15 @@ VOCABULARY_SUGGEST_TIMEOUT_SECONDS = float(os.getenv("VOCABULARY_SUGGEST_TIMEOUT
 
 # Lessons: a cheap model checks every learner message against the lesson; the
 # tutor model writes personal lessons. Memory is recalled by meaning for each reply.
-LESSON_ASSESS_MODEL = os.getenv("LESSON_ASSESS_MODEL", "openai/gpt-6-luna").strip()
 LESSON_ASSESS_TIMEOUT_SECONDS = float(os.getenv("LESSON_ASSESS_TIMEOUT_SECONDS", "20"))
 # How long a lesson reply waits for the check of the message it answers before going on without it.
 LESSON_ASSESS_WAIT_SECONDS = float(os.getenv("LESSON_ASSESS_WAIT_SECONDS", "2"))
-LESSON_GENERATE_MODEL = os.getenv("LESSON_GENERATE_MODEL", "").strip() or LLM_MODEL
 LESSON_GENERATE_TIMEOUT_SECONDS = float(os.getenv("LESSON_GENERATE_TIMEOUT_SECONDS", "60"))
 MEMORY_RECALL_LIMIT = _env_int("MEMORY_RECALL_LIMIT", 5)
 # Cosine distance (0 = same meaning, 2 = opposite) above which a memory is not related.
 MEMORY_RECALL_MAX_DISTANCE = float(os.getenv("MEMORY_RECALL_MAX_DISTANCE", "0.75"))
 # How long a reply waits for this turn's memory search before using the previous results.
 MEMORY_RECALL_WAIT_SECONDS = float(os.getenv("MEMORY_RECALL_WAIT_SECONDS", "0.3"))
-
-# Recordings are transcribed locally by Parakeet (MLX); spoken output uses local Kokoro-FastAPI.
-TTS_PROVIDER = os.getenv("TTS_PROVIDER", "kokoro_fastapi").strip().lower()
 
 VOICE_TTS_FIRST_FLUSH_WAIT_MS = _env_int("VOICE_TTS_FIRST_FLUSH_WAIT_MS", 700)
 VOICE_SESSION_IDLE_TIMEOUT_SECONDS = _env_int("VOICE_SESSION_IDLE_TIMEOUT_SECONDS", 60)
@@ -112,15 +108,9 @@ VOICE_TTS_READY_TIMEOUT_SECONDS = float(os.getenv("VOICE_TTS_READY_TIMEOUT_SECON
 VOICE_TTS_FLUSH_TIMEOUT_SECONDS = float(os.getenv("VOICE_TTS_FLUSH_TIMEOUT_SECONDS", "60"))
 VOICE_TTS_CLEAR_TIMEOUT_SECONDS = float(os.getenv("VOICE_TTS_CLEAR_TIMEOUT_SECONDS", "2"))
 
-VALID_TTS_PROVIDERS = ("kokoro_fastapi",)
-
 
 def config_problems() -> list[str]:
     problems: list[str] = []
-    if TTS_PROVIDER not in VALID_TTS_PROVIDERS:
-        problems.append(
-            f"TTS_PROVIDER must be one of {', '.join(VALID_TTS_PROVIDERS)} (got {TTS_PROVIDER!r})."
-        )
     if not KOKORO_BASE_URL.startswith(("http://", "https://")):
         problems.append("KOKORO_BASE_URL must be an HTTP(S) URL for local Kokoro-FastAPI.")
     if LLM_MAX_HISTORY < 2:
@@ -137,16 +127,12 @@ def config_problems() -> list[str]:
         problems.append("SESSION_TITLE_MESSAGES must be at least 2.")
     if SESSION_TITLE_TIMEOUT_SECONDS <= 0:
         problems.append("SESSION_TITLE_TIMEOUT_SECONDS must be greater than 0.")
-    if not PROGRESS_REPORT_MODEL:
-        problems.append("PROGRESS_REPORT_MODEL must name an OpenRouter model.")
     if not 1 <= PROGRESS_REPORT_CONCURRENCY <= 10:
         problems.append("PROGRESS_REPORT_CONCURRENCY must be between 1 and 10.")
     if PROGRESS_REPORT_SEGMENT_TOKENS < 1000:
         problems.append("PROGRESS_REPORT_SEGMENT_TOKENS must be at least 1000.")
     if PROGRESS_REPORT_TIMEOUT_SECONDS <= 0:
         problems.append("PROGRESS_REPORT_TIMEOUT_SECONDS must be greater than 0.")
-    if not LESSON_ASSESS_MODEL:
-        problems.append("LESSON_ASSESS_MODEL must name an OpenRouter model.")
     if LESSON_ASSESS_TIMEOUT_SECONDS <= 0 or LESSON_GENERATE_TIMEOUT_SECONDS <= 0:
         problems.append("Lesson timeouts must be greater than 0.")
     if not 0 <= LESSON_ASSESS_WAIT_SECONDS <= 5:
@@ -161,8 +147,6 @@ def config_problems() -> list[str]:
         problems.append("EMBEDDING_MODEL must name an embedding model.")
     if EMBEDDING_TIMEOUT_SECONDS <= 0:
         problems.append("EMBEDDING_TIMEOUT_SECONDS must be greater than 0.")
-    if not VOCABULARY_SUGGEST_MODEL:
-        problems.append("VOCABULARY_SUGGEST_MODEL must name an OpenRouter model.")
     if VOCABULARY_SUGGEST_MESSAGES < 2:
         problems.append("VOCABULARY_SUGGEST_MESSAGES must be at least 2.")
     if not 5 <= VOCABULARY_SHORTLIST <= 100:

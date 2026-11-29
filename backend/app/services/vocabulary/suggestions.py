@@ -21,7 +21,7 @@ from uuid import UUID
 
 from app import settings
 from app.contracts.conversation import HistoryMessage
-from app.contracts.llm import EmbeddingError, LlmClient, LlmJsonError
+from app.contracts.llm import HELPER_MODEL, EmbeddingError, LlmClient, LlmJsonError
 from app.contracts.persistence import PersistenceError
 from app.contracts.vocabulary import VocabularyCandidate, VocabularyError
 from app.domain.vocabulary_suggestions import (
@@ -120,7 +120,7 @@ class VocabularySuggester:
         self._send = send
         self._send_regeneration = send_regeneration
         self._regenerating = False
-        self._model = model or settings.VOCABULARY_SUGGEST_MODEL
+        self._model = model or HELPER_MODEL
         self._messages = messages or settings.VOCABULARY_SUGGEST_MESSAGES
         self._shortlist = shortlist or settings.VOCABULARY_SHORTLIST
         self._max_picks = max_picks or settings.VOCABULARY_SUGGESTIONS_MAX

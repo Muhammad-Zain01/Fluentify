@@ -8,18 +8,13 @@ import unittest
 import wave
 from dataclasses import replace
 from unittest.mock import AsyncMock, Mock, patch
-from uuid import uuid4
 
 import httpx
-from alembic.config import Config
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
-from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from support.database import EmptySchemaTest
 from support.providers import voice_providers
 from support.speech import FakeSpeech, RecordingSink
 
@@ -27,8 +22,8 @@ from app.bootstrap import VoiceProviderRuntime
 from app.contracts.llm import Completed, TextDelta
 from app.contracts.settings import InvalidVoice, SettingsError
 from app.contracts.tts import TtsConnectionError
+from app.domain.ai_settings import AiPreferences
 from app.domain.settings import LearnerPreferences
-from app.lib.database import engine
 from app.main import create_app
 from app.repositories.settings import SettingsRepository
 from app.schemas.settings import SettingsUpdate, VoicePreviewRequest
@@ -68,6 +63,7 @@ def fake_provider():
         synthesize=AsyncMock(return_value=(b"\x00\x00" * 100, 24000)),
         close=AsyncMock(),
     )
+    provider.create_local_tts.return_value = provider.create_tts_for_voice.return_value
     return provider
 
 
@@ -194,8 +190,8 @@ class SettingsServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_preview_wav_uses_selected_voice_and_never_saves(self):
         before = self.service.snapshot()
         audio = await self.service.preview(voice="bf_emma", text="Custom sentence.")
-        self.provider.create_tts_for_voice.assert_called_once_with("bf_emma")
-        adapter = self.provider.create_tts_for_voice.return_value
+        self.provider.create_local_tts.assert_called_once_with("bf_emma")
+        adapter = self.provider.create_local_tts.return_value
         adapter.synthesize.assert_awaited_once_with("Custom sentence.")
         adapter.close.assert_awaited_once()
         with wave.open(io.BytesIO(audio)) as wav:
@@ -207,7 +203,7 @@ class SettingsServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.store.writes, [])
 
     async def test_preview_failures_close_adapter_and_do_not_change_preference(self):
-        adapter = self.provider.create_tts_for_voice.return_value
+        adapter = self.provider.create_local_tts.return_value
         for failure in [TtsConnectionError("private provider details"), TimeoutError()]:
             adapter.synthesize.side_effect = failure
             with self.assertRaisesRegex(SettingsError, "could not be created"):
@@ -217,7 +213,7 @@ class SettingsServiceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cancelled_preview_closes_only_its_adapter(self):
         entered = asyncio.Event()
-        adapter = self.provider.create_tts_for_voice.return_value
+        adapter = self.provider.create_local_tts.return_value
 
         async def synthesize(text):
             entered.set()
@@ -323,6 +319,11 @@ class SettingsRepositoryFailureTests(unittest.IsolatedAsyncioTestCase):
         database_engine = Mock(dispose=AsyncMock())
         with (
             patch("app.bootstrap.VoiceProviderRuntime", return_value=runtime),
+            patch(
+                "app.bootstrap.AiSettingsRepository.load",
+                new_callable=AsyncMock,
+                return_value=AiPreferences(),
+            ),
             patch(
                 "app.bootstrap.SettingsRepository.load",
                 new_callable=AsyncMock,
@@ -434,34 +435,10 @@ class SettingsTurnTests(unittest.IsolatedAsyncioTestCase):
 
 
 @unittest.skipUnless(os.getenv("RUN_POSTGRES_TESTS") == "1", "Opt-in isolated PostgreSQL checks")
-class PostgresSettingsTests(unittest.IsolatedAsyncioTestCase):
+class PostgresSettingsTests(EmptySchemaTest):
     async def asyncSetUp(self):
-        self.connection = await engine.connect()
-        self.transaction = await self.connection.begin()
-        self.schema = "settings_test_" + uuid4().hex
-        await self.connection.execute(text(f'CREATE SCHEMA "{self.schema}"'))
-        await self.connection.execute(text(f'SET LOCAL search_path TO "{self.schema}"'))
-        scripts = ScriptDirectory.from_config(Config("alembic.ini"))
-        self.revision = scripts.get_revision("e8a4c7b2d910")
-        await self.migrate()
-        self.factory = async_sessionmaker(
-            bind=self.connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
-        )
+        await super().asyncSetUp()
         self.store = SettingsRepository(self.factory)
-
-    async def migrate(self, downgrade=False):
-        def run(connection):
-            with Operations.context(MigrationContext.configure(connection)):
-                (self.revision.module.downgrade if downgrade else self.revision.module.upgrade)()
-
-        await self.connection.run_sync(run)
-
-    async def asyncTearDown(self):
-        try:
-            await self.transaction.rollback()
-        finally:
-            await self.connection.close()
-            await engine.dispose()
 
     async def test_defaults_upserts_restart_and_timestamps(self):
         self.assertEqual(await self.store.load(), LearnerPreferences())
@@ -500,8 +477,13 @@ class PostgresSettingsTests(unittest.IsolatedAsyncioTestCase):
                     )
         self.assertEqual(await self.store.load(), LearnerPreferences())
         await self.migrate(downgrade=True)
-        self.assertIsNone(await self.connection.scalar(text("SELECT to_regclass('learner_settings')")))
+        remaining = await self.connection.scalar(
+            text("SELECT count(*) FROM information_schema.tables WHERE table_schema = :schema"),
+            {"schema": self.schema},
+        )
+        self.assertEqual(remaining, 0)
         await self.migrate()
+        await self.connection.execute(text("DELETE FROM learner_settings"))
         # SQL defaults must agree with the application's defaults.
         await self.connection.execute(text("INSERT INTO learner_settings DEFAULT VALUES"))
         self.assertEqual(await self.store.load(), LearnerPreferences())

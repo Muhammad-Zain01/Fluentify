@@ -11,14 +11,13 @@ from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from support.database import RolledBackDatabaseTest
 from support.providers import voice_providers
 from support.speech import FakeSpeech, RecordingSink
 
 from app.contracts.llm import Completed, LlmJsonError, TextDelta
 from app.contracts.vocabulary import DuplicateVocabulary, VocabularyError, VocabularyNotFound
 from app.domain.vocabulary import CATEGORIES, normalize_term
-from app.lib.database import engine
 from app.lib.seed_files import SeedError, load_vocabulary_seed
 from app.main import create_app
 from app.repositories.vocabulary import VocabularyRepository
@@ -553,21 +552,10 @@ class VocabularySeedTests(unittest.TestCase):
 
 
 @unittest.skipUnless(os.getenv("RUN_POSTGRES_TESTS") == "1", "Opt-in local PostgreSQL checks")
-class PostgresVocabularyTests(unittest.IsolatedAsyncioTestCase):
+class PostgresVocabularyTests(RolledBackDatabaseTest):
     async def _setup(self):
-        self.connection = await engine.connect()
-        self.transaction = await self.connection.begin()
-        factory = async_sessionmaker(
-            bind=self.connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
-        )
-        self.store = VocabularyRepository(factory)
-
-    async def asyncTearDown(self):
-        try:
-            await self.transaction.rollback()
-        finally:
-            await self.connection.close()
-            await engine.dispose()
+        await RolledBackDatabaseTest.asyncSetUp(self)
+        self.store = VocabularyRepository(self.factory)
 
     async def add(self, term, item_type="word", **fields):
         # A per-test marker keeps these rows apart from the learner's real vocabulary.

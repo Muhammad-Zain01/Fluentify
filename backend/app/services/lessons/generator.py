@@ -148,7 +148,8 @@ def fallback_lesson(request: GenerateRequest) -> LessonSpec:
 class LessonGenerator:
     def __init__(self, llm: LlmClient, *, model: str | None = None, timeout: float | None = None) -> None:
         self._llm = llm
-        self._model = model or settings.LESSON_GENERATE_MODEL
+        # None means the tutor model chosen in Settings.
+        self._model = model
         self._timeout = timeout or settings.LESSON_GENERATE_TIMEOUT_SECONDS
         self._prompt = PromptLoader("lessons/generator")
 

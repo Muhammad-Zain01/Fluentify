@@ -1,12 +1,14 @@
 """Application-owned settings cache, validation, and isolated voice previews."""
 
 import asyncio
+import logging
 from dataclasses import replace
 
 from app.contracts.settings import InvalidVoice, SettingsChanges, SettingsError, SettingsVoiceProvider
 from app.contracts.tts import TtsConfigError, TtsConnectionError
 from app.domain.settings import LearnerPreferences, selectable_voice
 from app.lib.audio import pcm16_to_wav
+from app.lib.logger import app_logger
 from app.repositories.settings import SettingsRepository
 
 
@@ -28,7 +30,13 @@ class SettingsService:
         async with self._save_lock:
             stored = await self._store.load()
             if stored.voice_id is not None:
-                await self._require_voice(stored.voice_id)
+                try:
+                    await self._require_voice(stored.voice_id)
+                except InvalidVoice:
+                    raise
+                except SettingsError:
+                    # The local speech service may be off, for example with cloud voices.
+                    app_logger.event("settings.voice.unchecked", level=logging.WARNING)
             self._current = self._effective(stored)
 
     def _effective(self, preferences: LearnerPreferences) -> LearnerPreferences:
@@ -77,7 +85,7 @@ class SettingsService:
         await self._require_voice(voice)
         adapter = None
         try:
-            adapter = self._provider.create_tts_for_voice(voice)
+            adapter = self._provider.create_local_tts(voice)
             async with asyncio.timeout(90):
                 pcm, rate = await adapter.synthesize(text)
             if not pcm or len(pcm) % 2 or rate <= 0:

@@ -51,7 +51,7 @@ def download_parakeet() -> None:
         raise RuntimeError("download finished without config.json and model.safetensors")
     size = sum(path.stat().st_size for path in TARGET_DIR.iterdir() if path.is_file())
     print(f"  done ({size / 1e9:.2f} GB)")
-    print("  Next: set STT_PROVIDER=parakeet in backend/.env and restart the backend.")
+    print("  Next: in the app, open Settings → Voice & speech and choose This computer.")
 
 
 if __name__ == "__main__":

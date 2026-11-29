@@ -51,13 +51,14 @@ in contracts. Tutor prompt composition belongs in application services.
 app/
   main.py
   bootstrap.py
-  settings.py                       # environment configuration
+  settings.py                       # environment configuration (never provider keys)
   api/
     dependencies.py                 # typed application-resource accessors
     voice.py
     vocabulary.py
     memory.py
     settings.py
+    ai_settings.py                  # provider choices, API keys, model lists
     dashboard.py
     lessons.py                      # lessons, attempts, personal lessons, study plan
   schemas/
@@ -74,12 +75,14 @@ app/
   repositories/
     sessions.py
     settings.py
+    ai_settings.py
     vocabulary.py
     memory.py                       # personal memories, mistake groups, memory vectors
     lessons.py                      # attempts, evidence, reviews, plans, generated lessons
     dashboard.py                    # read-only practice and vocabulary aggregates
   services/
     settings.py
+    ai_settings.py
     dashboard.py                    # the whole dashboard in one read
     performance_evaluator.py
     performance_tracker.py
@@ -125,9 +128,12 @@ app/
     tasks.py
     prompts.py                      # file loading only
     seed_files.py
-    llm/
-    stt/
-    tts/
+    secret_store.py                 # API keys in an owner-only local file
+    provider_urls.py                # the only addresses keys are sent to
+    provider_directory.py           # key checks and model lists
+    llm/                            # router, Chat Completions and Anthropic adapters
+    stt/                            # local Parakeet and cloud transcription
+    tts/                            # shared PCM streaming, Kokoro and cloud speech
 ```
 
 Use one module for a cohesive feature and a feature package when it has several

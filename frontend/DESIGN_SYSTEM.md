@@ -1,6 +1,6 @@
-# English Learning design system
+# Fluentify design system
 
-This is the implementation contract for the frontend. The overview screens are minimal: a pale canvas, white rounded cards, blue accents, quiet dividers, small tinted icon squares, four summary metric cards, a daily practice chart, an interactive practice donut and a row of practice panels, all from real stored data. Motion is limited to small, purposeful micro-interactions that honor prefers-reduced-motion (see §6, Motion and micro-interactions). The product uses the neutral “English Learning” name and a small outlined book icon; it has no marketing tagline in the shell. The dashboard fills the available main area, with a small outer inset and breathing room between cards. Typography and actions stay compact and light.
+This is the implementation contract for the frontend. The overview screens are minimal: a pale canvas, white rounded cards, blue accents, quiet dividers, small tinted icon squares, four summary metric cards, a daily practice chart, an interactive practice donut and a row of practice panels, all from real stored data. Motion is limited to small, purposeful micro-interactions that honor prefers-reduced-motion (see §6, Motion and micro-interactions). The product is named Fluentify. The shell shows its logo (`public/logo.svg`), or only the speech-bubble mascot (`public/favicon.svg`) in the collapsed sidebar; there is no marketing tagline in the shell. Master logo files live in [`brand/`](../brand). Clickable things feel pressable (see §5, Pressable controls). The dashboard fills the available main area, with a small outer inset and breathing room between cards. Typography and actions stay compact and light.
 
 The overview has no top header, global search box, profile bar, or Local practice tag. The previously removed Keep going sidebar promotion stays removed. Those exclusions take precedence over copying those parts of the screenshot. A dashboard page title is part of the requested dashboard content, not a global header.
 
@@ -18,7 +18,7 @@ The overview has no top header, global search box, profile bar, or Local practic
 | Dashboard data | `GET /api/dashboard` via `src/features/dashboard/` | One request; the backend counts everything, `presentation.js` only formats. No sample or fixture data |
 | Motion | `src/index.css` | Charts don't animate; the few CSS transitions sit behind a `prefers-reduced-motion` override |
 
-All UI uses Ant Design: Layout, Flex, Row/Col, Typography, Card, Statistic, Avatar, Badge, Tag, Segmented, Button, Input, Select, Drawer, Menu, Modal, Alert, Skeleton, Spin and the App message API. Icons come from `@ant-design/icons`. Recharts owns chart rendering. Do not recreate controls or icons with CSS or custom SVG.
+All UI uses Ant Design: Layout, Flex, Row/Col, Typography, Card, Statistic, Avatar, Badge, Tag, Segmented, Button, Input, Select, Drawer, Menu, Modal, Alert, Skeleton, Spin and the App message API. Icons come from `@ant-design/icons`. Recharts owns chart rendering. Do not recreate controls or icons with CSS or custom SVG; the logo files are the only custom artwork, and navigation icons stay the outlined Ant Design set.
 
 ## 2. Color system
 
@@ -59,10 +59,10 @@ Overview pages use bundled Poppins Latin weights 400, 500 and 600. `main.jsx` im
 | Card labels, list titles, metadata, trends, legends, chart ticks | fontSizeSM | 12px / 400 or 500 |
 | Metric value | Statistic.contentFontSize | 24px / 500 |
 | Metric suffix, such as / 100 | Typography.Text + fontSize | 13px / 400, secondary |
-| Buttons, including New session and View all | Button.fontWeight + fontSize/fontSizeSM | 13px default / 12px small, weight 400 |
+| Buttons, including New session and View all | Button.fontWeight + fontSize/fontSizeSM | 13px default / 12px small, weight 500 |
 | Session chat | Root fontFamily / appTheme | Poppins, same 13px body and 12px metadata as dashboard |
 
-The shared strong weight is 500, so hierarchy comes from size, alignment and color rather than heavy bold text. Buttons use normal weight 400. Explicit fontSizeSM 12px preserves legible metadata even though the base font is 13px.
+The shared strong weight is 500, so hierarchy comes from size, alignment and color rather than heavy bold text. Buttons use weight 500. Explicit fontSizeSM 12px preserves legible metadata even though the base font is 13px.
 
 Use Typography components for text and semantic headings. Compact list titles wrap rather than truncate. Reset page/panel heading margins through the layout-only `.page-title` class. Do not use zoom/transforms to shrink a page, and do not reduce font sizes below 12px to fit information.
 
@@ -84,7 +84,7 @@ Use Flex gaps and Row gutters. The dashboard uses 16px between sections and card
 - Radii: borderRadiusSM 6px, borderRadius 8px, borderRadiusLG 12px.
 - Surfaces: white cards on the pale canvas, a quiet 1px outline. Chart areas use a vertical primary gradient from 22% to 0% opacity (an SVG `linearGradient` inside the chart is allowed); there are no other decorative gradients.
 - Shadows: root boxShadow is `0 4px 20px rgba(30, 65, 110, 0.04)`; boxShadowSecondary is `0 2px 12px rgba(30, 65, 110, 0.03)`. The only added shadow is Ant Design's `--ant-box-shadow-tertiary` on metric-card hover; chart tooltips use boxShadowSecondary.
-- Avatars: metric cards use 28px rounded squares (8px radius, 13px icon) tinted with `semanticTone`; the sidebar brand uses a 32px primary-tinted square; Sessions table rows use a 32px neutral square (colorTextSecondary on colorFillAlter).
+- Avatars: metric cards use 28px rounded squares (8px radius, 13px icon) tinted with `semanticTone`; the sidebar brand is the logo image (44px high, 36px mascot when collapsed); Sessions table rows use a 32px neutral square (colorTextSecondary on colorFillAlter).
 - Tags: use `variant="filled"` (borderless) for trends, counts and score deltas. Status uses Ant Badge dots instead of Tags.
 - Numbers: metric values, chart headlines, legends and table numbers use `font-variant-numeric: tabular-nums` so they don't shift while sorting or updating.
 - Controls: small/default/large heights are 28/32/44px. Use large inputs for primary mobile text entry. Ant Design owns disabled, focus, hover, loading and error presentation.
@@ -98,11 +98,33 @@ Use Flex gaps and Row gutters. The dashboard uses 16px between sections and card
 | Card | 16px body padding, 44px default header, 14px default header font |
 | Statistic | 24px content, 13px title; weight 500 from the shared strong token |
 | Table | Middle size through DataTable: 12px block / 16px inline cell padding; white header with muted labels and no column dividers, pale hover, primary-tinted selected rows, shared border color |
-| Button | 400 weight, 13px default text, 32px default height, no primary shadow; Ant Design shapes and interaction states |
+| Button | 500 weight, 13px default text, 32px default height, 8/10/12px radius (small/default/large), pale blue-grey default border, Ant Design shadows off (see Pressable controls) |
 
 Elevation tokens, tinted with the text color: `boxShadow` (Modal, Drawer, Message), `boxShadowSecondary` (every popup: Select, Dropdown, DatePicker, Popover, Popconfirm, Tooltip) and `boxShadowTertiary` (subtle surfaces). Input, InputNumber, DatePicker and Select share one 3px focus ring (primary at 12%) and a primary hover border. Select options are 32px, selected options use colorPrimaryBg with primary 500 text, and the hovered option uses colorFillAlter. Segmented uses a pale track with a white selected item. Tags default to `variant="filled"` with no trailing margin through `componentDefaults` on the root ConfigProvider, so don't repeat those props. Square Avatars already use `borderRadius`. Put new shared component styling in `appTheme.components` or `componentDefaults`, not in inline styles. For small supporting text (metadata, captions, hints) use `components/Caption.jsx`: Typography.Text, secondary, 12px by default, accepting any Typography.Text props (`type`, `strong`, `italic`, extra `style`).
 
-Dashboard cards use `PanelHeading` inside their bodies instead of Card's divided title bar. This matches the reference's uninterrupted card surface. Do not use CSS overrides to redraw Ant Design controls.
+Dashboard cards use `PanelHeading` inside their bodies instead of Card's divided title bar. This matches the reference's uninterrupted card surface. Do not use CSS overrides to redraw Ant Design controls, apart from the shared pressable styles below.
+
+### Pressable controls
+
+The learning feel comes from one shared rule: **a solid bottom edge means “you can click this”**, and pressing sinks the control into its edge. Depths and the neutral edge color are `pressable` in `designSystem.js`; `App.jsx` publishes them and the token-derived edge colors as CSS variables on the root element, so drawers and modals get them too. The styles live at the end of `index.css`. Don't restyle individual buttons.
+
+| Element | Treatment |
+| --- | --- |
+| Solid, outlined, dashed and filled buttons | 3px edge (2px when small): darker primary under primary buttons, soft red under outlined danger, neutral otherwise. Pressing moves the button down by the edge depth |
+| Text and link buttons | Flat and unchanged |
+| Disabled buttons | Flat, no edge |
+| Clickable (hoverable) cards | 3px edge; hover lifts 2px with a primary-tinted border and edge; press sinks, unless a button inside the card is what's pressed |
+| Other bordered cards | 2px bottom border only. They never lift or sink |
+| Sidebar menu | The selected item has a primary-tinted border and 2px edge; items sink 2px when pressed |
+| Segmented | The selected choice has a 2px neutral edge |
+
+### Settings
+
+One page with a section menu: Profile & learning, API keys, AI model, and Voice & speech (`?section=` keeps the choice in the address). From md the menu is a vertical Ant Menu in a card beside the settings (200px, sticky), with thin outlined icons and the same raised selected item as the sidebar; below md it is a block Segmented above them. Content uses `SettingsGroup` and `SettingsRow`; the layout is 920px at most.
+
+API keys are password inputs with their own Save button. A saved key shows only as “Saved …1234” and can be replaced or removed (with a confirmation); never show or store a full key in the browser. Cloud providers stay disabled until their key exists. A warning at the top names any provider in use without a key. Model and provider choices save immediately.
+
+Each speech card ends with “What each option needs” (`SetupGuide`): a small Collapse with one panel per provider, a status Tag (Ready, Needs setup, Not supported here, Not checked) and “In use” on the current one. Steps use a success check, a warning mark or an info mark for things the app can't check, and each unfinished step shows a copyable command or an Add API key button. The chosen option opens by itself while it still needs something. Keep the requirements in `features/settings/speechSetup.js`.
 
 ## 6. Dashboard composition
 
@@ -126,10 +148,11 @@ The page uses Flex for its vertical stack and Ant Design Row/Col for grids.
 
 ### Motion and micro-interactions
 
-Overview screens are deliberately still: no entrance animations, card lift, count-up or chart draw animations (`isAnimationActive={false}` on every chart). The only allowed motion is below. CSS transitions are disabled under `prefers-reduced-motion`.
+Overview screens are deliberately still: no entrance animations, count-up or chart draw animations, and no lift on cards that can't be clicked (`isAnimationActive={false}` on every chart). The only allowed motion is below. CSS transitions are disabled under `prefers-reduced-motion`.
 
 | Interaction | Spec |
 | --- | --- |
+| Pressable controls | An 80ms press and release; clickable cards lift on hover |
 | Donut and legend | Linked hover/focus highlight with a 0.2s opacity transition |
 | Table rows | Clickable rows (resumable sessions, vocabulary items) use the table's row hover background, a pointer cursor and a primary focus outline |
 | Status | The In progress Badge uses Ant Design's built-in processing pulse |

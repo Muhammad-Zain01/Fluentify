@@ -7,12 +7,11 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from support.database import RolledBackDatabaseTest
 from support.providers import voice_providers
 
 from app.contracts.persistence import PersistenceError
 from app.controllers.voice_session import VoiceSession
-from app.lib.database import engine
 from app.models import Message, Session
 from app.repositories.sessions import SessionRepository
 from app.services.voice.conversation import ConversationBuffer, ConversationResumeStore
@@ -167,22 +166,11 @@ class ResumeIdentityTests(unittest.TestCase):
 
 
 @unittest.skipUnless(os.getenv("RUN_POSTGRES_TESTS") == "1", "Opt-in local PostgreSQL checks")
-class PostgresPersistenceTests(unittest.IsolatedAsyncioTestCase):
+class PostgresPersistenceTests(RolledBackDatabaseTest):
     async def asyncSetUp(self):
-        self.connection = await engine.connect()
-        self.transaction = await self.connection.begin()
-        self.factory = async_sessionmaker(
-            bind=self.connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
-        )
+        await super().asyncSetUp()
         self.persistence = SessionRepository(self.factory)
         self.identity = uuid4()
-
-    async def asyncTearDown(self):
-        try:
-            await self.transaction.rollback()
-        finally:
-            await self.connection.close()
-            await engine.dispose()
 
     async def test_persistence_order_defaults_and_completion(self):
         await self.persistence.start(self.identity)

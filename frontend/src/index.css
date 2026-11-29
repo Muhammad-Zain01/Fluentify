@@ -14,8 +14,10 @@ body {
   padding: 24px 16px;
 }
 
-.sider-brand.ant-typography {
-  margin: 0 8px;
+.brand-logo {
+  display: block;
+  max-width: 100%;
+  flex-shrink: 0;
 }
 
 .app-content {
@@ -172,8 +174,65 @@ body {
 
 .settings-layout {
   width: 100%;
-  max-width: 640px;
+  max-width: 920px;
   margin-inline: auto;
+}
+
+/* A section menu beside the settings; it stacks above them on narrow screens. */
+.settings-shell {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-lg);
+}
+
+.settings-nav {
+  position: sticky;
+  top: var(--space);
+  min-width: 0;
+}
+
+.settings-content {
+  min-width: 0;
+}
+
+.settings-intro {
+  flex: 1 1 320px;
+}
+
+.setup-step {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.setup-command {
+  white-space: normal;
+}
+
+.settings-model-field {
+  width: 280px;
+  max-width: 100%;
+}
+
+.settings-inline-link.ant-btn {
+  height: auto;
+  padding: 0;
+  font-size: inherit;
+}
+
+.settings-row-control-block > .ant-typography {
+  display: block;
+  margin-top: var(--space-xs);
+}
+
+@media (max-width: 767px) {
+  .settings-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-nav {
+    position: static;
+  }
 }
 
 /* The level card fades in once; skill rings lift slightly on hover. Both respect reduced motion. */
@@ -607,17 +666,9 @@ body {
   pointer-events: none;
 }
 
-.lesson-microphone:active:not(:disabled) {
-  transform: scale(0.92);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .voice-waveform[data-active="true"] .voice-waveform-bar {
     animation: none;
-  }
-
-  .lesson-microphone:active:not(:disabled) {
-    transform: none;
   }
 }
 
@@ -683,6 +734,7 @@ body {
 
   .settings-row-control,
   .settings-field,
+  .settings-model-field,
   .settings-field-narrow,
   .settings-name {
     width: 100%;
@@ -747,4 +799,83 @@ body {
 
 .performance-metric > span {
   width: 100%;
+}
+
+/* Pressable controls. Text and link buttons stay flat; disabled buttons lose
+   their edge so they stop looking clickable. */
+.ant-btn:is(.ant-btn-variant-solid, .ant-btn-variant-outlined, .ant-btn-variant-dashed, .ant-btn-variant-filled):not(:disabled, .ant-btn-disabled) {
+  --edge: var(--press-edge);
+  --depth: var(--press-depth);
+  box-shadow: 0 var(--depth) 0 var(--edge);
+}
+
+.ant-btn.ant-btn-sm:is(.ant-btn-variant-solid, .ant-btn-variant-outlined, .ant-btn-variant-dashed, .ant-btn-variant-filled):not(:disabled, .ant-btn-disabled) {
+  --depth: var(--press-depth-sm);
+}
+
+.ant-btn.ant-btn-variant-solid.ant-btn-color-primary:not(:disabled, .ant-btn-disabled) {
+  --edge: var(--press-edge-primary);
+}
+
+.ant-btn.ant-btn-color-dangerous:not(:disabled, .ant-btn-disabled) {
+  --edge: var(--press-edge-danger-soft);
+}
+
+.ant-btn.ant-btn-variant-solid.ant-btn-color-dangerous:not(:disabled, .ant-btn-disabled) {
+  --edge: var(--press-edge-danger);
+}
+
+.ant-btn:is(.ant-btn-variant-solid, .ant-btn-variant-outlined, .ant-btn-variant-dashed, .ant-btn-variant-filled):not(:disabled, .ant-btn-disabled, .ant-btn-loading):active {
+  transform: translateY(var(--depth));
+  box-shadow: 0 0 0 var(--edge);
+}
+
+/* Cards rest on a slightly heavier bottom line. Clickable cards also lift on
+   hover and sink on press, unless the press is on a button inside them. */
+.ant-card.ant-card-bordered {
+  border-bottom-width: 2px;
+}
+
+.ant-card.ant-card-hoverable {
+  box-shadow: 0 var(--press-depth) 0 var(--press-edge);
+}
+
+.ant-card.ant-card-hoverable:hover,
+.ant-card.ant-card-hoverable:focus-visible {
+  border-color: var(--press-edge-primary-soft);
+  box-shadow: 0 calc(var(--press-depth) + 2px) 0 var(--press-edge-primary-soft);
+  transform: translateY(-2px);
+}
+
+.ant-card.ant-card-hoverable:active:not(:has(.ant-btn:active)) {
+  box-shadow: 0 0 0 var(--press-edge-primary-soft);
+  transform: translateY(var(--press-depth));
+}
+
+/* Navigation and segmented choices: the selected one reads as a raised key. */
+:is(.overview-sider, .settings-menu) .ant-menu-item {
+  border: 1px solid transparent;
+}
+
+:is(.overview-sider, .settings-menu) .ant-menu-item.ant-menu-item-selected {
+  border-color: var(--press-edge-primary-soft);
+  box-shadow: 0 var(--press-depth-sm) 0 var(--press-edge-primary-soft);
+  font-weight: 500;
+}
+
+:is(.overview-sider, .settings-menu) .ant-menu-item:active {
+  transform: translateY(var(--press-depth-sm));
+  box-shadow: none;
+}
+
+.ant-segmented .ant-segmented-item-selected {
+  box-shadow: 0 var(--press-depth-sm) 0 var(--press-edge);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ant-btn.ant-btn:not(.ant-btn-variant-text, .ant-btn-variant-link),
+  .ant-card.ant-card-hoverable,
+  :is(.overview-sider, .settings-menu) .ant-menu-item.ant-menu-item {
+    transition: background-color 0.2s, border-color 0.2s, color 0.2s, transform 0.08s ease, box-shadow 0.08s ease;
+  }
 }

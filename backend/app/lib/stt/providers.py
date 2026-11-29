@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import platform
 import threading
 import wave
 from importlib.util import find_spec
@@ -88,6 +89,15 @@ def _decode_wav(audio: bytes, sample_rate: int) -> np.ndarray:
         target = round(samples.size * sample_rate / source_rate)
         samples = np.interp(np.linspace(0, samples.size - 1, target), np.arange(samples.size), samples)
     return samples.astype(np.float32, copy=False)
+
+
+def apple_silicon() -> bool:
+    return platform.system() == "Darwin" and platform.machine() == "arm64"
+
+
+def parakeet_setup() -> tuple[bool, bool]:
+    """Whether the package and the model files are installed."""
+    return find_spec("parakeet_mlx") is not None, _parakeet_files_present(Path(settings.PARAKEET_MODEL))
 
 
 def _parakeet_files_present(model_dir: Path) -> bool:

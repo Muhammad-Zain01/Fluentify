@@ -1,4 +1,4 @@
-# Fluent — English conversation POC
+# Fluentify frontend
 
 A React + Ant Design app with routed dashboard, sessions, and conversation pages, hands-free voice input, automatic streamed voice playback, and replay. Voice replies are always enabled. Sessions and text messages are stored by the backend in PostgreSQL; replay audio remains browser-session-only. Frontend UI conventions are documented in [AGENTS.md](../AGENTS.md).
 
@@ -10,7 +10,7 @@ After completing frontend and backend setup, run `./start.sh` from the project
 root to start both together. It runs this frontend with `yarn dev`; Ctrl+C stops
 both services. See the [project guide](../README.md).
 
-Start the backend and its local Kokoro-FastAPI speech service using the commands in [backend/README.md](../backend/README.md). Download the Parakeet transcription model (`python scripts/download_parakeet.py`) and configure the OpenRouter LLM key in the backend. Speech replies use the local female `af_heart` voice; ElevenLabs is no longer needed. The combined launcher waits for speech readiness before starting the backend on port 8000.
+Start the backend and its local Kokoro-FastAPI speech service using the commands in [backend/README.md](../backend/README.md). For local speech, download the Parakeet transcription model (`python scripts/download_parakeet.py`). Then open **Settings** in the app to add an OpenRouter, OpenAI or Anthropic API key and, if you like, switch speech to a cloud provider. The combined launcher waits for speech readiness before starting the backend on port 8000.
 
 Then:
 

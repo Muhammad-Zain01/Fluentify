@@ -1,85 +1,72 @@
-import { Alert, Button, Flex, Form, Grid, Input, Segmented, Select, Spin, Typography, theme } from 'antd'
-import { useEffect, useRef } from 'react'
+import { AudioOutlined, KeyOutlined, RobotOutlined, UserOutlined } from '@ant-design/icons'
+import { Alert, App, Button, Card, Flex, Grid, Menu, Segmented, Skeleton, theme } from 'antd'
+import { useSearchParams } from 'react-router'
 import PageHeader from '../components/overview/PageHeader'
-import { SettingsGroup, SettingsRow } from '../components/settings/SettingsGroup'
-import VoiceSettingsGroup from '../components/settings/VoiceSettingsGroup'
-import { DAILY_GOAL_OPTIONS, DIFFICULTY_OPTIONS } from '../features/settings/preferences'
-import { useLearnerSettings } from '../features/settings/useLearnerSettings'
+import ApiKeysSection from '../components/settings/ApiKeysSection'
+import ModelsSection from '../components/settings/ModelsSection'
+import ProfileSection from '../components/settings/ProfileSection'
+import SpeechSection from '../components/settings/SpeechSection'
+import { missingKeys, providerName, settingsSection } from '../features/settings/aiSettings'
+import { useAiSettings } from '../features/settings/useAiSettings'
 
-const GOAL_CHOICES = DAILY_GOAL_OPTIONS.map(({ value }) => ({ value, label: `${value} min` }))
-const LEVEL_CHOICES = DIFFICULTY_OPTIONS.map(({ value, label }) => ({ value, label }))
+const SECTIONS = [
+  { key: 'profile', label: 'Profile & learning', short: 'Profile', icon: <UserOutlined />, description: 'Who you are and how you like to practise.' },
+  { key: 'keys', label: 'API keys', short: 'Keys', icon: <KeyOutlined />, description: 'Connect the AI providers you want to use.' },
+  { key: 'models', label: 'AI model', short: 'Model', icon: <RobotOutlined />, description: 'Choose what thinks and writes for your tutor.' },
+  { key: 'speech', label: 'Voice & speech', short: 'Voice', icon: <AudioOutlined />, description: 'Choose how your tutor listens and speaks.' },
+]
+
+/** Sections that depend on the backend's AI settings share its loading and error states. */
+function AiSection({ section, ai, mobile, size, onOpenKeys }) {
+  const { message } = App.useApp()
+  if (!ai.settings) {
+    return ai.loading
+      ? <Card><Skeleton active aria-label="Loading AI settings" /></Card>
+      : <Alert type="error" showIcon title={ai.error ?? 'AI settings could not be loaded.'} action={<Button size="small" onClick={ai.retry}>Retry</Button>} />
+  }
+  if (section === 'keys') return <ApiKeysSection ai={ai} size={size} />
+  const save = changes => { ai.update(changes).catch(error => message.error(error.message)) }
+  const Section = section === 'models' ? ModelsSection : SpeechSection
+  return <Section ai={ai} save={save} mobile={mobile} size={size} onOpenKeys={onOpenKeys} />
+}
 
 export default function SettingsPage() {
   const { token } = theme.useToken()
-  const mobile = Grid.useBreakpoint().sm === false
-  const [form] = Form.useForm()
-  const editingName = useRef(false)
-  const preferences = useLearnerSettings()
-  const difficulty = Form.useWatch('difficulty', form)
-  const fullName = Form.useWatch('fullName', form)
-  const nameChanged = preferences.settings && typeof fullName === 'string'
-    && fullName.trim() !== preferences.settings.fullName
-
-  // Apply committed server values after all queued edits finish, keeping newer typing intact.
-  useEffect(() => {
-    if (preferences.settings && !preferences.saving) {
-      const fields = { ...preferences.settings }
-      // Server normalization must not remove a space while the learner is typing their name.
-      if (editingName.current) delete fields.fullName
-      form.setFieldsValue(fields)
-    }
-  }, [form, preferences.settings, preferences.saving])
-
-  async function saveName() {
-    if (!nameChanged) return
-    await preferences.save({ fullName })
-  }
-
-  function saveChangedPreferences(changes) {
-    const autosaved = Object.fromEntries(Object.entries(changes).filter(([key]) => key !== 'fullName'))
-    if (Object.keys(autosaved).length) void preferences.save(autosaved)
-  }
+  const screens = Grid.useBreakpoint()
+  const mobile = screens.sm === false
+  // The section menu moves above the content when there is no room beside it.
+  const stacked = screens.md === false
+  const size = mobile ? 'large' : 'middle'
+  const [params, setParams] = useSearchParams()
+  const selected = settingsSection(params.get('section'))
+  const section = SECTIONS.find(item => item.key === selected)
+  const ai = useAiSettings()
+  const open = key => setParams(key === 'profile' ? {} : { section: key }, { replace: true })
+  const missing = ai.settings ? missingKeys(ai.settings) : []
 
   return <Flex vertical className="page-content overview-page settings-page">
-    <Flex vertical gap={token.marginXL} className="settings-layout">
-      <PageHeader title="Settings" description="Save your name when you’re ready. Other learning preferences save automatically." />
-      <Form form={form} onValuesChange={saveChangedPreferences} size={mobile ? 'large' : 'middle'} aria-label="Settings">
-        <Flex vertical gap={token.marginLG}>
-          {preferences.error && <Alert type="error" showIcon title={preferences.error}
-            action={<Button size="small" onClick={preferences.retry} loading={preferences.loading}>Retry</Button>} />}
-          {(preferences.loading || preferences.saving) && <Flex align="center" gap="small" role="status">
-            <Spin size="small" /><Typography.Text type="secondary">{preferences.saving ? 'Saving settings…' : 'Loading settings…'}</Typography.Text>
-          </Flex>}
-          <SettingsGroup id="settings-profile" title="Profile">
-            <SettingsRow key="name" id="setting-name" label="Name" description="How the tutor addresses you.">
-              <Flex gap="small" className="settings-name">
-                <Form.Item name="fullName" noStyle>
-                  <Input disabled={!preferences.settings} maxLength={60} placeholder="Your name" autoComplete="name" aria-labelledby="setting-name" className="settings-field"
-                    onFocus={() => { editingName.current = true }} onBlur={() => { editingName.current = false }} onPressEnter={() => { void saveName() }} />
-                </Form.Item>
-                <Button type="primary" loading={preferences.saving} disabled={!nameChanged || !preferences.settings} onClick={() => { void saveName() }} aria-label="Save name">
-                  Save
-                </Button>
-              </Flex>
-            </SettingsRow>
-          </SettingsGroup>
-
-          <SettingsGroup id="settings-learning" title="Learning">
-            <SettingsRow key="goal" id="setting-goal" label="Daily goal" description="Practice time you aim for each day.">
-              <Form.Item name="dailyGoal" noStyle>
-                <Select disabled={!preferences.settings} options={GOAL_CHOICES} aria-labelledby="setting-goal" className="settings-field-narrow" />
-              </Form.Item>
-            </SettingsRow>
-            <SettingsRow key="level" id="setting-level" label="Level" description={DIFFICULTY_OPTIONS.find(option => option.value === difficulty)?.description}>
-              <Form.Item name="difficulty" noStyle>
-                <Segmented disabled={!preferences.settings} options={LEVEL_CHOICES} block={mobile} vertical={mobile} aria-labelledby="setting-level" />
-              </Form.Item>
-            </SettingsRow>
-          </SettingsGroup>
-
-          <VoiceSettingsGroup size={mobile ? 'large' : 'middle'} />
+    <Flex vertical gap={token.marginLG} className="settings-layout">
+      <PageHeader title="Settings" description={section.description} />
+      <div className="settings-shell">
+        <nav aria-label="Settings sections" className="settings-nav">
+          {stacked
+            ? <Segmented block value={selected} onChange={open} size={size}
+              options={SECTIONS.map(item => ({ value: item.key, label: item.short }))} />
+            : <Card styles={{ body: { padding: token.paddingXXS } }}>
+              <Menu mode="inline" selectedKeys={[selected]} onClick={({ key }) => open(key)} className="settings-menu"
+                items={SECTIONS.map(({ key, label, icon }) => ({ key, label, icon }))} style={{ borderInlineEnd: 0 }} />
+            </Card>}
+        </nav>
+        <Flex vertical gap="middle" className="settings-content">
+          {missing.length > 0 && <Alert type="warning" showIcon
+            title={`Add your ${missing.map(providerName).join(' and ')} API key`}
+            description="The app is set to use this provider, so its features won’t work until the key is saved."
+            action={selected !== 'keys' && <Button size="small" type="primary" onClick={() => open('keys')}>Add key</Button>} />}
+          {selected === 'profile'
+            ? <ProfileSection mobile={mobile} />
+            : <AiSection section={selected} ai={ai} mobile={mobile} size={size} onOpenKeys={() => open('keys')} />}
         </Flex>
-      </Form>
+      </div>
     </Flex>
   </Flex>
 }

@@ -7,7 +7,7 @@ import json
 from pydantic import ValidationError
 
 from app import settings
-from app.contracts.llm import LlmClient
+from app.contracts.llm import HELPER_MODEL, LlmClient
 from app.domain.evidence import normalize_quote
 from app.domain.lessons import (
     LessonAssessment,
@@ -51,7 +51,7 @@ def build_request(spec: LessonSpec, progress: LessonProgress, tutor_text: str, l
 class LessonAssessor:
     def __init__(self, llm: LlmClient, *, model: str | None = None, timeout: float | None = None) -> None:
         self._llm = llm
-        self._model = model or settings.LESSON_ASSESS_MODEL
+        self._model = model or HELPER_MODEL
         self._timeout = timeout or settings.LESSON_ASSESS_TIMEOUT_SECONDS
         self._prompt = PromptLoader("lessons/assessor")
 

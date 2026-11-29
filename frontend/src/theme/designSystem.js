@@ -23,6 +23,10 @@ export const shellDimensions = {
   content: 1280,
 }
 
+// Pressable controls stand on a solid bottom edge and sink into it when pressed.
+// Only things that can be clicked get the full depth, so the edge itself means "click me".
+export const pressable = { depth: 3, depthSmall: 2, neutralEdge: '#d3deed' }
+
 // Conversation text reads larger than UI text: messages are the content of a session.
 export const chatText = { fontSize: 15, lineHeight: 1.6 }
 
@@ -155,7 +159,11 @@ export const appTheme = {
       cellPaddingBlock: 12, cellPaddingInline: 16, cellPaddingBlockSM: 8, cellPaddingInlineSM: 16,
       borderColor: colors.border,
     },
-    Button: { primaryShadow: 'none', defaultShadow: 'none', dangerShadow: 'none', fontWeight: 400 },
+    // The pressable edge is drawn in index.css, so Ant Design's own button shadows stay off.
+    Button: {
+      primaryShadow: 'none', defaultShadow: 'none', dangerShadow: 'none', fontWeight: 500,
+      borderRadius: 10, borderRadiusLG: 12, borderRadiusSM: 8, defaultBorderColor: pressable.neutralEdge,
+    },
     // Inputs share one focus ring and a primary hover border.
     Input: { activeShadow: focusShadow, hoverBorderColor: colors.primary },
     InputNumber: { activeShadow: focusShadow, hoverBorderColor: colors.primary },

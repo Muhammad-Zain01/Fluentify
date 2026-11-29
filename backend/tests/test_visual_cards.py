@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 from sqlalchemy import select, update
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from support.database import RolledBackDatabaseTest
 from support.providers import voice_providers
 from support.speech import FakeSpeech, RecordingSink
 
@@ -650,26 +650,13 @@ class SessionCardTests(unittest.IsolatedAsyncioTestCase):
 
 
 @unittest.skipUnless(os.getenv("RUN_POSTGRES_TESTS") == "1", "Opt-in local PostgreSQL checks")
-class PostgresPartsTests(unittest.IsolatedAsyncioTestCase):
+class PostgresPartsTests(RolledBackDatabaseTest):
     async def asyncSetUp(self):
-        from app.lib.database import engine
         from app.repositories.sessions import SessionRepository
 
-        self.engine = engine
-        self.connection = await engine.connect()
-        self.transaction = await self.connection.begin()
-        self.factory = async_sessionmaker(
-            bind=self.connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
-        )
+        await super().asyncSetUp()
         self.persistence = SessionRepository(self.factory)
         self.identity = uuid4()
-
-    async def asyncTearDown(self):
-        try:
-            await self.transaction.rollback()
-        finally:
-            await self.connection.close()
-            await self.engine.dispose()
 
     async def test_parts_round_trip_and_invalid_parts_fall_back_to_text(self):
         from app.models import Message

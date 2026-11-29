@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from support.database import RolledBackDatabaseTest
 from support.providers import voice_providers
 from support.speech import FakeSpeech, RecordingSink
 
@@ -17,8 +17,7 @@ from app.contracts.llm import Completed, EmbeddingError, LlmClient, LlmJsonError
 from app.contracts.persistence import PersistenceError
 from app.contracts.vocabulary import EMBEDDING_DIMENSIONS, VocabularyError
 from app.domain.vocabulary_suggestions import SuggestionState, embedding_text, uses_term
-from app.lib.database import engine
-from app.lib.llm.openrouter import OpenRouterLlm
+from app.lib.llm.chat_completions import ChatCompletionsLlm
 from app.lib.tasks import TaskSupervisor
 from app.repositories.sessions import SessionRepository
 from app.repositories.vocabulary import VocabularyRepository
@@ -136,7 +135,7 @@ class SuggestionStateTests(unittest.TestCase):
 class EmbeddingAdapterTests(unittest.IsolatedAsyncioTestCase):
     def llm(self, create):
         client = SimpleNamespace(embeddings=SimpleNamespace(create=create))
-        return OpenRouterLlm(client)
+        return ChatCompletionsLlm(client, model="openai/gpt-6-luna")
 
     async def test_vectors_come_back_in_input_order(self):
         data = [
@@ -501,24 +500,14 @@ class SuggestedTutorContextTests(unittest.IsolatedAsyncioTestCase):
 
 
 @unittest.skipUnless(os.getenv("RUN_POSTGRES_TESTS") == "1", "Opt-in local PostgreSQL checks")
-class PostgresSuggestionTests(unittest.IsolatedAsyncioTestCase):
+class PostgresSuggestionTests(RolledBackDatabaseTest):
     async def asyncSetUp(self):
-        self.connection = await engine.connect()
-        self.transaction = await self.connection.begin()
-        factory = async_sessionmaker(
-            bind=self.connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
-        )
+        await super().asyncSetUp()
+        factory = self.factory
         self.store = VocabularyRepository(factory)
         self.sessions = SessionRepository(factory)
         self.marker = f"zz{uuid4().hex[:8]}"
         self.model = f"test/{self.marker}"
-
-    async def asyncTearDown(self):
-        try:
-            await self.transaction.rollback()
-        finally:
-            await self.connection.close()
-            await engine.dispose()
 
     @staticmethod
     def vector(*values):

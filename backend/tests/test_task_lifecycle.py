@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from support.providers import voice_providers
 
+from app.domain.ai_settings import AiPreferences
 from app.lib.tasks import TaskSupervisor
 from app.main import create_app
 from app.services.performance_tracker import PerformanceTracker
@@ -81,6 +82,11 @@ class TaskLifecycleTests(unittest.IsolatedAsyncioTestCase):
         database = Mock(dispose=AsyncMock())
         with (
             patch("app.bootstrap.VoiceProviderRuntime", return_value=runtime),
+            patch(
+                "app.bootstrap.AiSettingsRepository.load",
+                new_callable=AsyncMock,
+                return_value=AiPreferences(),
+            ),
             patch("app.bootstrap.SessionRegistry", return_value=registry),
             patch("app.bootstrap.SettingsService.load", new_callable=AsyncMock),
             patch("app.bootstrap.ProgressReportService.recover", new_callable=AsyncMock),

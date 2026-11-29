@@ -5,7 +5,7 @@ import { fetchVoicePreview } from './api'
  * Plays one voice sample at a time. Starting a new preview or calling stop()
  * cancels the pending request and silences the current sample; leaving the page does too.
  */
-export function useVoicePreview() {
+export function useVoicePreview(fetchPreview = fetchVoicePreview) {
   const [status, setStatus] = useState('idle')
   const [error, setError] = useState(null)
   const current = useRef({ controller: null, audio: null, url: null })
@@ -34,7 +34,7 @@ export function useVoicePreview() {
     setError(null)
     setStatus('loading')
     try {
-      const blob = await fetchVoicePreview({ voice, text, signal: controller.signal })
+      const blob = await fetchPreview({ voice, text, signal: controller.signal })
       if (controller.signal.aborted) return
       const url = URL.createObjectURL(blob)
       const audio = new Audio(url)
@@ -52,7 +52,7 @@ export function useVoicePreview() {
       setStatus('idle')
       setError(failure?.name === 'NotAllowedError' ? 'Your browser blocked playback. Press Preview again.' : failure.message)
     }
-  }, [release, stop])
+  }, [fetchPreview, release, stop])
 
   useEffect(() => release, [release])
 

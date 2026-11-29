@@ -1,11 +1,26 @@
+# Python
+__pycache__/
+.pytest_cache/
+.ruff_cache/
 backend/.venv/
-backend/.runtime/
+
+# Local data, models and secrets: never commit these
 backend/.env
+backend/.runtime/
+backend/.secrets/
 backend/logs/
-frontend/.env.local
+/models/
+
+# Frontend
 frontend/node_modules/
 frontend/dist/
-/models/
+frontend/*.local
+*.log
+
+# Editors, operating system and personal tool notes
+.DS_Store
+.vscode/
+.idea/
+/.commandcode/
 /inspirations
-__pycache__/
 /plans

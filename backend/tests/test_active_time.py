@@ -6,18 +6,15 @@ import unittest
 from unittest.mock import AsyncMock, Mock
 from uuid import UUID, uuid4
 
-from alembic.config import Config
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
-from alembic.script import ScriptDirectory
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from support.database import EmptySchemaTest
 from support.providers import voice_providers
 
 from app.contracts.persistence import DurationError, PersistenceError
 from app.controllers.voice_session import VoiceSession
-from app.lib.database import database_url, engine
+from app.lib.database import database_url
 from app.models import Session
 from app.repositories.sessions import SessionRepository
 from app.services.voice.registry import SessionRegistry
@@ -225,83 +222,12 @@ class TimingProtocolTests(unittest.IsolatedAsyncioTestCase):
 
 
 @unittest.skipUnless(os.getenv("RUN_POSTGRES_TESTS") == "1", "Opt-in PostgreSQL checks")
-class PostgresActiveTimeTests(unittest.IsolatedAsyncioTestCase):
+class PostgresActiveTimeTests(EmptySchemaTest):
     async def asyncSetUp(self):
-        self.connection = await engine.connect()
-        self.transaction = await self.connection.begin()
-        self.schema = "timing_test_" + uuid4().hex
-        await self.connection.execute(text(f'CREATE SCHEMA "{self.schema}"'))
-        await self.connection.execute(text(f'SET LOCAL search_path TO "{self.schema}"'))
-        config = Config("alembic.ini")
-        revisions = list(reversed(list(ScriptDirectory.from_config(config).walk_revisions())))
-        # Test this revision itself; later revisions are applied when a test needs the current schema.
-        index = next(i for i, revision in enumerate(revisions) if revision.revision == "c6a91f3b8d20")
-        self.active_time, self.later = revisions[index], revisions[index + 1 :]
-        await self.migrate(revisions[:index])
-        self.factory = async_sessionmaker(
-            bind=self.connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
-        )
+        await super().asyncSetUp()
         self.persistence = SessionRepository(self.factory)
 
-    async def migrate(self, revisions, downgrade=False):
-        def run(connection):
-            with Operations.context(MigrationContext.configure(connection)):
-                for revision in revisions:
-                    (revision.module.downgrade if downgrade else revision.module.upgrade)()
-
-        await self.connection.run_sync(run)
-
-    async def asyncTearDown(self):
-        await self.transaction.rollback()
-        await self.connection.close()
-        await engine.dispose()
-
-    async def test_migration_backfills_nulls_preserves_values_and_downgrades(self):
-        await self.connection.execute(
-            text("INSERT INTO sessions (id, duration_seconds) VALUES (:id, NULL), (:other, 42)"),
-            {"id": uuid4(), "other": uuid4()},
-        )
-        await self.migrate([self.active_time])
-        rows = (
-            (
-                await self.connection.execute(
-                    text("SELECT duration_seconds FROM sessions ORDER BY duration_seconds")
-                )
-            )
-            .scalars()
-            .all()
-        )
-        self.assertEqual(rows, [0, 42])
-        identity = uuid4()
-        await self.connection.execute(text("INSERT INTO sessions (id) VALUES (:id)"), {"id": identity})
-        self.assertEqual(await self.persistence.duration(identity), 0)
-        for value in [None, -1]:
-            with self.assertRaises(IntegrityError):
-                async with self.factory.begin() as session:
-                    await session.execute(
-                        text("INSERT INTO sessions (id, duration_seconds) VALUES (:id, :value)"),
-                        {"id": uuid4(), "value": value},
-                    )
-        await self.migrate([self.active_time], downgrade=True)
-        nullable = await self.connection.scalar(
-            text(
-                "SELECT is_nullable FROM information_schema.columns WHERE table_schema = :schema AND table_name = 'sessions' AND column_name = 'duration_seconds'"
-            ),
-            {"schema": self.schema},
-        )
-        default = await self.connection.scalar(
-            text(
-                "SELECT column_default FROM information_schema.columns WHERE table_schema = :schema AND table_name = 'sessions' AND column_name = 'duration_seconds'"
-            ),
-            {"schema": self.schema},
-        )
-        self.assertEqual(nullable, "YES")
-        self.assertIsNone(default)
-        self.assertEqual(await self.connection.scalar(text("SELECT MAX(duration_seconds) FROM sessions")), 42)
-        await self.migrate([self.active_time])
-
     async def test_cumulative_writes_finalization_and_inactive_rows(self):
-        await self.migrate([self.active_time, *self.later])
         identity = uuid4()
         await self.persistence.start(identity)
         self.assertEqual(await self.persistence.duration(identity), 0)
@@ -320,7 +246,6 @@ class PostgresActiveTimeTests(unittest.IsolatedAsyncioTestCase):
             await self.persistence.update_duration(identity, True)
 
     async def test_independent_concurrent_retry_transactions_remain_monotonic(self):
-        await self.migrate([self.active_time, *self.later])
         identity = uuid4()
         await self.persistence.start(identity)
         # Independent connections must see the fixture. Only this random schema

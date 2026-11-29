@@ -4,6 +4,8 @@ python-dotenv
 python-multipart
 openai
 httpx
+# Used by speech audio handling; also present without the Apple-only transcriber.
+numpy
 websockets>=17,<18
 SQLAlchemy[asyncio]>=2.0,<2.1
 asyncpg>=0.30,<1

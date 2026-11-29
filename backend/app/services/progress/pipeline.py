@@ -69,7 +69,7 @@ class ProgressReportService:
         writer: ReportWriter,
         tasks: TaskSupervisor,
         *,
-        model: str,
+        model: Callable[[], str],
         segment_tokens: int,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
@@ -112,13 +112,13 @@ class ProgressReportService:
             latest is not None
             and latest["last_message_at"] == newest
             and latest["prompt_version"] == REPORT_PROMPT_VERSION
-            and latest["model"] == self._model
+            and latest["model"] == self._model()
         ):
             return RefreshOutcome(latest, started=False)
         report_id = await self._store.start(
             period_start=since,
             period_end=now,
-            model=self._model,
+            model=self._model(),
             prompt_version=REPORT_PROMPT_VERSION,
         )
         self._tasks.start(self._run(report_id, since, now, messages))

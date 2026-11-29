@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from pydantic import ValidationError
@@ -70,7 +70,7 @@ class SegmentAnalyser:
         llm: LlmClient,
         store: ProgressRepository,
         *,
-        model: str,
+        model: Callable[[], str],
         prompt_version: str,
         concurrency: int,
         timeout: float,
@@ -88,7 +88,7 @@ class SegmentAnalyser:
 
     async def analyse(self, segments: Sequence[Segment]) -> AnalysisRun:
         cached = await self._store.cached_segments(
-            (segment.key for segment in segments), prompt_version=self._prompt_version, model=self._model
+            (segment.key for segment in segments), prompt_version=self._prompt_version, model=self._model()
         )
         system = segment_prompt(self._prompt.load())
         results = await asyncio.gather(
@@ -116,7 +116,7 @@ class SegmentAnalyser:
                         segment_json_schema(),
                         schema_name=SCHEMA_NAME,
                         timeout=self._timeout,
-                        model=self._model,
+                        model=self._model(),
                         max_tokens=SEGMENT_MAX_TOKENS,
                     )
                 analysis = SegmentAnalysis.model_validate(raw).verified(segment.learner_texts)
@@ -132,7 +132,7 @@ class SegmentAnalyser:
             await self._store.save_segment(
                 segment.key,
                 prompt_version=self._prompt_version,
-                model=self._model,
+                model=self._model(),
                 learner_words=segment.learner_words,
                 analysis=json.loads(analysis.model_dump_json()),
             )

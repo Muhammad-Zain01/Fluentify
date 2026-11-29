@@ -1,5 +1,6 @@
 """Export all models so importing this package registers Alembic metadata."""
 
+from app.models.ai_settings import AiSettings
 from app.models.learner_settings import LearnerSettings
 from app.models.lessons import (
     CustomLesson,
@@ -20,6 +21,7 @@ __all__ = [
     "Message",
     "VocabularyItem",
     "LearnerSettings",
+    "AiSettings",
     "PersonalMemory",
     "MistakePattern",
     "ProgressReport",

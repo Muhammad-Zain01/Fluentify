@@ -23,6 +23,10 @@ class SttConfigError(RuntimeError):
     """The selected transcriber is misconfigured."""
 
 
+class SttProviderError(RuntimeError):
+    """A cloud transcriber is unavailable or rejected the request."""
+
+
 class BatchStt(Protocol):
     """Interface: complete audio bytes to final transcript."""
 

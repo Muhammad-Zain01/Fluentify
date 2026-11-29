@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi.testclient import TestClient
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from support.database import RolledBackDatabaseTest
 
 from app.contracts.dashboard import DashboardStorageError
 from app.domain.dashboard import (
@@ -20,7 +20,6 @@ from app.domain.dashboard import (
     streak_days,
 )
 from app.domain.settings import LearnerPreferences
-from app.lib.database import engine
 from app.lib.llm.openrouter_usage import OpenRouterCredits, OpenRouterUsageClient, OpenRouterUsageError
 from app.lib.seed_files import load_lesson_seed
 from app.main import create_app
@@ -358,7 +357,7 @@ class OpenRouterCreditsTests(unittest.IsolatedAsyncioTestCase):
         client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
         try:
             credits = await OpenRouterUsageClient(
-                client, api_key="test-key", base_url="https://openrouter.ai/api/v1"
+                client, api_key=lambda: "test-key", base_url="https://openrouter.ai/api/v1"
             ).get_credits()
         finally:
             await client.aclose()
@@ -378,7 +377,7 @@ class OpenRouterCreditsTests(unittest.IsolatedAsyncioTestCase):
             )
             try:
                 with self.assertRaisesRegex(OpenRouterUsageError, "OpenRouter credits are unavailable"):
-                    await OpenRouterUsageClient(client, api_key="test-key").get_credits()
+                    await OpenRouterUsageClient(client, api_key=lambda: "test-key").get_credits()
             finally:
                 await client.aclose()
 
@@ -390,31 +389,20 @@ class OpenRouterCreditsTests(unittest.IsolatedAsyncioTestCase):
         )
         try:
             with self.assertRaisesRegex(OpenRouterUsageError, "OpenRouter credits are unavailable"):
-                await OpenRouterUsageClient(client, api_key="test-key").get_credits()
+                await OpenRouterUsageClient(client, api_key=lambda: "test-key").get_credits()
         finally:
             await client.aclose()
 
     async def test_missing_api_key_is_safe(self):
         with self.assertRaisesRegex(OpenRouterUsageError, "OpenRouter credits are unavailable"):
-            await OpenRouterUsageClient(api_key="").get_credits()
+            await OpenRouterUsageClient(api_key=lambda: "").get_credits()
 
 
 @unittest.skipUnless(os.getenv("RUN_POSTGRES_TESTS") == "1", "Opt-in local PostgreSQL checks")
-class PostgresDashboardTests(unittest.IsolatedAsyncioTestCase):
+class PostgresDashboardTests(RolledBackDatabaseTest):
     async def asyncSetUp(self):
-        self.connection = await engine.connect()
-        self.transaction = await self.connection.begin()
-        self.factory = async_sessionmaker(
-            bind=self.connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
-        )
+        await super().asyncSetUp()
         self.store = DashboardRepository(self.factory)
-
-    async def asyncTearDown(self):
-        try:
-            await self.transaction.rollback()
-        finally:
-            await self.connection.close()
-            await engine.dispose()
 
     async def test_queries_run_against_the_schema(self):
         since = datetime.now(UTC) - timedelta(days=366)

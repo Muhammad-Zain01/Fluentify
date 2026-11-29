@@ -49,14 +49,17 @@ async def seed_vocabulary(dry_run: bool) -> None:
         print(f"vocabulary: {len(entries)} valid items (dry run, nothing written)")
         return
     # Imported here so --dry-run works without a database configuration.
+    from app import settings
     from app.contracts.llm import EmbeddingError
+    from app.domain.ai_settings import AiPreferences
     from app.lib.database import engine, session_factory
-    from app.lib.llm.openrouter import OpenRouterLlm
+    from app.lib.llm.router import LlmRouter
+    from app.lib.secret_store import FileSecretStore
     from app.repositories.vocabulary import VocabularyError, VocabularyRepository
     from app.services.vocabulary.embeddings import VocabularyEmbeddings
 
     repository = VocabularyRepository(session_factory)
-    llm = OpenRouterLlm()
+    llm = LlmRouter(AiPreferences, FileSecretStore(settings.SECRETS_FILE).get)
     try:
         added = await repository.import_missing(entries)
         print(f"vocabulary: added {added}, skipped {len(entries) - added} already in your list")

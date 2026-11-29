@@ -10,7 +10,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from support.database import RolledBackDatabaseTest
 
 from app.contracts.llm import EmbeddingError
 from app.contracts.memory import MemoryNotFound, MemoryStorageError
@@ -25,7 +25,6 @@ from app.domain.mistakes import (
     observations_from_parts,
 )
 from app.domain.performance import CATEGORIES, PerformanceSnapshot, Scores
-from app.lib.database import engine
 from app.main import create_app
 from app.models import Message, MistakePattern, PersonalMemory
 from app.repositories.memory import MemoryRepository, record_mistakes, save_personal_memories
@@ -384,24 +383,13 @@ class MemoryApiTests(unittest.TestCase):
 
 
 @unittest.skipUnless(os.getenv("RUN_POSTGRES_TESTS") == "1", "Opt-in local PostgreSQL checks")
-class PostgresMemoryTests(unittest.IsolatedAsyncioTestCase):
+class PostgresMemoryTests(RolledBackDatabaseTest):
     async def asyncSetUp(self):
-        self.connection = await engine.connect()
-        self.transaction = await self.connection.begin()
-        self.factory = async_sessionmaker(
-            bind=self.connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
-        )
+        await super().asyncSetUp()
         self.store = MemoryRepository(self.factory)
         self.sessions = SessionRepository(self.factory)
         # A per-test slug keeps these rows apart from the learner's real memory.
         self.marker = f"t{uuid4().hex[:12]}"
-
-    async def asyncTearDown(self):
-        try:
-            await self.transaction.rollback()
-        finally:
-            await self.connection.close()
-            await engine.dispose()
 
     def draft(self, value="Nurse", **fields):
         return PersonalMemoryDraft.model_validate(

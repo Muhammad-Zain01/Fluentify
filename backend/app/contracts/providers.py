@@ -21,3 +21,6 @@ class VoiceProviders:
     batch_stt_available: Callable[[], bool]
     settings_snapshot: Callable[[], LearnerPreferences] | None = None
     create_tts_for_voice: Callable[[str], StreamingTts] | None = None
+    # Changes whenever the speech provider, model or cloud voice changes, so a
+    # session knows its open speech adapter is out of date.
+    speech_identity: Callable[[], str] | None = None

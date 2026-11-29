@@ -1,9 +1,9 @@
-export const siteName = 'English Learning'
+export const siteName = 'Fluentify'
 
 // Shown before the app loads and for routes without their own metadata.
 // Keep in sync with the defaults in index.html.
 export const defaultMeta = {
-  title: 'English Learning — Practice English Through Voice Conversations',
+  title: 'Fluentify — Practice English Through Voice Conversations',
   description: 'Build confident English speaking skills through natural voice conversations with Mira, your AI tutor, plus vocabulary practice and progress reports.',
 }
 
@@ -46,7 +46,7 @@ export const pageMeta = {
   },
   settings: {
     title: 'Settings',
-    description: 'Set your name, learning preferences and Mira’s tutor voice so every English speaking practice session is tailored to you.',
+    description: 'Set your learning preferences, connect OpenRouter, OpenAI or Anthropic, and choose the AI model and voice for your English practice with Mira.',
   },
   notFound: {
     title: 'Page Not Found',

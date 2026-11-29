@@ -1,9 +1,0 @@
-- Improve my English communication through natural voice conversations, vocabulary practice, shadowing, and debates.
-- Identify and keep a history of my recurring mistakes, with clear corrections and explanations I can revisit.
-- Start focused practice conversations from those mistakes and track my progress until I consistently use the correct patterns independently in later conversations.
-- Focus first on transcript-based improvement in grammar, sentence structure, natural phrasing, useful vocabulary, and clear expression in real-world situations; keep pronunciation assessment outside the current scope.
-- Distinguish actual mistakes from optional suggestions for more natural or precise expression, and practise short excerpts instead of repeating an entire long answer.
-- Maintain my vocabulary list with meanings, examples, and common phrases; use ten new words every three days as a starting target, while continuing to review words that need more practice.
-- Find relevant vocabulary from my list for the current conversation and suggest only a few useful words or phrases at a time, rather than overwhelming me with the whole list.
-- Create natural opportunities to use those words, give feedback on their use, and gradually remove hints so I can retrieve them independently.
-- Revisit vocabulary and recurring mistakes across different situations and later conversations; measure progress through correct independent use rather than repetition counts alone.
