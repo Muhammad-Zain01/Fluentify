@@ -4,8 +4,11 @@ Backend responsibility definitions and folder boundaries are documented
 in [ARCHITECTURE.md](ARCHITECTURE.md), and contributor rules in
 [AGENTS.md](AGENTS.md).
 
+**Setting up for the first time?** Follow the [setup guide](../SETUP.md). This
+page explains how the backend works.
+
 To start the frontend and backend together, run `./start.sh` from the project
-root after completing setup below. See the [project guide](../README.md).
+root after setup. See the [project guide](../README.md).
 
 ## AI providers and API keys
 

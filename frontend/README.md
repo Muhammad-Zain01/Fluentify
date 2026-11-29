@@ -6,7 +6,7 @@ The main tutor instructions live in [backend/prompts/tutor.md](../backend/prompt
 
 ## Run
 
-After completing frontend and backend setup, run `./start.sh` from the project
+For a first installation, follow the [setup guide](../SETUP.md). After completing frontend and backend setup, run `./start.sh` from the project
 root to start both together. It runs this frontend with `npm run dev`; Ctrl+C stops
 both services. See the [project guide](../README.md).
 
